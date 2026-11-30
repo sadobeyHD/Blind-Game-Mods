@@ -1,0 +1,24 @@
+RDR2 - 3D Kirmizi Dusman Isaretci Modu (Erisilebilirlik)
+=========================================================
+
+Ne Yapar?
+- Sadece dusman insan NPC'lerin (ceteler, odul avcilari, size saldiran dusmanlar)
+  etrafinda 3D kirmizi bir silindir, baslarinin uzerinde parlayan 3D kirmizi bir kure
+  ve uzerlerinde yumusak kirmizi bir isik gosterir.
+- Sivilleri, dostlari veya atlari isaretlemez.
+- Hile, trainer veya ekstra menu icermez.
+
+Kurulum:
+1. Red Dead Redemption 2 kurulumunuz tamamen bitsin.
+2. Bu klasordeki "Kurulum.bat" dosyasina cift tiklayin.
+3. Oyunu Hikaye Modunda (Story Mode) acin. Mod otomatik olarak aktif baslar.
+
+Oyun Ici Tuslar:
+- F8 : Isaretciyi Ac / Kapat
+- F9 : Gorunum Modunu Degistir
+       1) Normal (3D Govde + Kafa + Isik)
+       2) Buyuk (Yuksek Gorunurluk)
+       3) Sadece Kafa Isaretcisi + Isik
+
+Kaldirma:
+- Modu tamamen silmek isterseniz "Kaldir.bat" dosyasina cift tiklamaniz yeterli.

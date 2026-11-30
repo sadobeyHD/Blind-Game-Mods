@@ -1,0 +1,16 @@
+﻿SadoMOD - Max Payne 3 Tam Yedek Paketi
+======================================
+
+Kurulum : Kurulum.bat calistirin.
+Kaldirma: Kaldir.bat calistirin.
+
+Oyun Ici Tuslar (Varsayilan: Hepsi Acik):
+- F2 : Yesil Crosshair (Daire -> Arti + -> Daire + Arti -> Kapali)
+- F3 : Tum Ozellikler Ac / Kapat (Olumsuzluk + Kirmizi Dusman Kutulari + Sinirsiz Mermi + 9 Agri Kesici)
+- F4 : Kirmizi Dusman Isaretci Modu (Buyuk Duvar Arkasi -> Normal Duvar Gizli -> Ince Duvar Gizli)
+- F5 : Silah Seti Degistir (5 farkli set - tum Max Payne 3 silahlari + sinirsiz mermi)
+- F6 : Bolum Sec (Bolum 1..14)
+- F7 : Secili Bolume Aninda Gec
+
+Kaynak Kodlar:
+- Kaynak_Kodlar\ klasorunde tum C++ kaynak kodlari, SDK basliklari, ScriptHook.lib ve build.bat bulunur.

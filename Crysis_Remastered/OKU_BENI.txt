@@ -1,0 +1,17 @@
+﻿SadoMOD - Crysis Remastered Paketi
+==================================
+
+Kurulum : Kurulum.bat calistirin.
+Kaldirma: Kaldir.bat calistirin.
+
+Ozellikler (Varsayilan: Hepsi Acik):
+- Olumsuzluk (g_godMode = 1)
+- Sinirsiz Mermi (i_unlimitedammo = 1)
+- Sinirsiz Nanosuit Enerjisi (gorunmezlik / zirh / hiz enerji harcamaz)
+- Yesil Crosshair + Ust Bildirim + Bip Sesi (DirectX 11)
+
+Oyun Ici Tuslar:
+- F2 : Yesil Crosshair (Daire -> Arti + -> Daire + Arti -> Kapali)
+- F3 : SadoMOD Ac / Kapat
+- F4 : Isaretci Modu
+- F5 : Durum Bildirimi

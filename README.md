@@ -1,21 +1,37 @@
 # Blind Game Mods (SadoMOD)
 
-Az gören ve görme engelli oyuncular için tek kişilik (Single Player) oyunlarda görünürlüğü ve oynanabilirliği artırmak amacıyla geliştirilmiş **SadoMOD** erişilebilirlik mod paketleri.
+%10 ve üzeri görme oranına sahip, az gören oyuncular için tek kişilik (Single Player) oyunlarda düşman görünürlüğünü ve nişan almayı kolaylaştırmak amacıyla geliştirilmiş **SadoMOD** erişilebilirlik modları.
 
-> Accessibility mod collection (**SadoMOD**) designed for low-vision / visually impaired players in single-player games — featuring high-contrast enemy highlighting, high-visibility green crosshairs, god mode, unlimited ammo, and one-click install/uninstall scripts.
+> Accessibility mod collection (**SadoMOD**) designed for low-vision / visually impaired players in single-player games — featuring high-contrast enemy highlighting, high-visibility green crosshairs, god mode, unlimited ammo, full source code, and one-click install/uninstall scripts.
 
 ---
 
-## Paketler ve İndirme / Packages
+## Oyun Klasörleri / Game Mods
 
-| Oyun | Paket Dosyası | Boyut | İçerik |
-|---|---|---:|---|
-| **Red Dead Redemption 1 & 2** | [RDR 1-2 SadoMod.rar](./RDR%201-2%20SadoMod.rar) | 66.4 MB | RDR1 & RDR2 SadoMOD dosyaları, kaynak kodlar ve kurulum araçları |
-| **Red Dead Redemption 2** | [RDR2_Mod_Paketi.rar](./RDR2_Mod_Paketi.rar) | 1.0 MB | 3D Kırmızı Düşman İşaretçi + Canlı Türkçe Dublaj + %100 Save |
-| **Max Payne 1 & 2** | [SadoMOD_MaxPayne_Paketi.rar](./SadoMOD_MaxPayne_Paketi.rar) | 0.16 MB | Max Payne 1 & 2 modları, kurulum/kaldırma ve C++ kaynak kodları |
-| **Max Payne 3** | [SadoMOD_MaxPayne3_Paketi.rar](./SadoMOD_MaxPayne3_Paketi.rar) | 0.41 MB | Max Payne 3 ASI modu, kurulum/kaldırma ve C++ kaynak kodları |
-| **Crysis Remastered** | [SadoMOD_CrysisRemastered_Paketi.rar](./SadoMOD_CrysisRemastered_Paketi.rar) | 0.10 MB | Crysis Remastered DX11 modu, kurulum/kaldırma ve C++ kaynak kodları |
-| **Sniper Elite V2 Remastered & 3** | [SadoMOD_SniperElite_2_ve_3_Paketi.rar](./SadoMOD_SniperElite_2_ve_3_Paketi.rar) | 0.18 MB | SE V2R (64-bit) & SE3 (32-bit) modları, kurulum/kaldırma ve kaynak kodları |
+| Oyun | Klasör | İçerik |
+|---|---|---|
+| **Red Dead Redemption 1** | [Red_Dead_Redemption_1](./Red_Dead_Redemption_1/) | Kırmızı düşman işaretçi, yeşil crosshair, ölümsüzlük, sınırsız mermi & Dead Eye, kaynak kod |
+| **Red Dead Redemption 2** | [Red_Dead_Redemption_2](./Red_Dead_Redemption_2/) | 3D kırmızı düşman işaretçi, canlı Türkçe dublaj aracı, %100 save |
+| **Max Payne 1 & 2** | [Max_Payne_1_ve_2](./Max_Payne_1_ve_2/) | Max Payne 1 & 2 modları, kurulum/kaldırma ve C++ kaynak kodları |
+| **Max Payne 3** | [Max_Payne_3](./Max_Payne_3/) | Max Payne 3 ASI modu, kurulum/kaldırma ve C++ kaynak kodları |
+| **Crysis Remastered** | [Crysis_Remastered](./Crysis_Remastered/) | Crysis Remastered DX11 modu, kurulum/kaldırma ve C++ kaynak kodları |
+| **Sniper Elite V2 Remastered & 3** | [Sniper_Elite_V2R_ve_3](./Sniper_Elite_V2R_ve_3/) | SE V2R (64-bit) & SE3 (32-bit) modları, kurulum/kaldırma ve C++ kaynak kodları |
+
+---
+
+## Nasıl İndirilir ve Kurulur?
+
+1. Sağ üstteki yeşil **`<> Code`** butonuna tıklayıp **`Download ZIP`** seçeneğiyle tüm modları tek seferde indirin ve klasöre çıkartın.
+2. Oynayacağınız oyunun klasörüne girin (örneğin `Max_Payne_3`).
+3. Oyun kapalıyken **`Kurulum.bat`** dosyasına çift tıklayın.
+4. Kaldırmak için **`Kaldir.bat`** dosyasına çift tıklayın.
+5. Detaylı kullanım için ilgili klasördeki `OKU_BENI.txt` dosyasına göz atabilirsiniz.
+
+> [!TIP]
+> **Otomatik Oyun Klasörü Algılama:**
+> Tüm klasörlerdeki `Kurulum.bat` ve `Kaldir.bat` dosyaları `C:`–`J:` disklerindeki Steam, Epic Games, Rockstar Games, `Games` ve `Oyunlar` dizinlerini otomatik tarar. Oyununuz farklı bir klasördeyse otomatik olarak **klasör seçme penceresi** açılır (veya klasörü pencereye sürükleyip bırakabilirsiniz).
+>
+> Dilerseniz `Mod_Dosyalari` / `mod_files` içeriğini doğrudan oyun klasörünüze elle de kopyalayabilirsiniz *(Crysis Remastered için `Bin64`, Sniper Elite V2R ve Sniper Elite 3 için `bin`, diğer oyunlar için oyunun `.exe` dosyasının bulunduğu ana klasör)*.
 
 ---
 
@@ -46,19 +62,6 @@ Az gören ve görme engelli oyuncular için tek kişilik (Single Player) oyunlar
 - **Tuşlar:** `F2` Yeşil Crosshair • `F3` Tüm Özellikler • `F4` Kırmızı Düşman • `F5` Ölümsüzlük • `F6` Sınırsız Şarjör
 
 ---
-
-## Kurulum ve Kaldırma
-
-1. İlgili `.rar` paketini indirip bir klasöre çıkartın.
-2. Oyun kapalıyken paket içindeki **`Kurulum.bat`** dosyasına çift tıklayın.
-3. Kaldırmak için **`Kaldir.bat`** dosyasına çift tıklayın.
-4. Detaylar için her paketin içindeki `OKU_BENI.txt` dosyasına göz atabilirsiniz.
-
-> [!TIP]
-> **Otomatik Oyun Klasörü Algılama:**
-> Tüm paketlerdeki `Kurulum.bat` ve `Kaldir.bat` dosyaları `C:`–`J:` disklerindeki Steam, Epic Games, Rockstar Games, `Games` ve `Oyunlar` klasörlerini otomatik tarar. Oyununuz farklı özel bir dizindeyse otomatik olarak **klasör seçme penceresi** açılır (veya klasörü pencereye sürükleyip bırakabilirsiniz).
->
-> Dilerseniz `Mod_Dosyalari` / `mod_files` içeriğini doğrudan oyun klasörünüze elle de kopyalayabilirsiniz *(Crysis Remastered için `Bin64`, Sniper Elite V2R ve Sniper Elite 3 için `bin`, diğer oyunlar için oyunun `.exe` dosyasının bulunduğu ana klasör)*.
 
 > [!WARNING]
 > Tüm modlar yalnızca **Tek Kişilik (Single Player)** hikaye modu için hazırlanmıştır. Çok oyunculu (Online/Multiplayer) modlarda kullanmayınız.

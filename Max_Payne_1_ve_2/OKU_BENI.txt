@@ -1,0 +1,31 @@
+﻿SadoMOD - Max Payne 1 & Max Payne 2 Tam Yedek Paketi
+====================================================
+
+1) MAX PAYNE 1 (1_Max_Payne_1)
+------------------------------
+Kurulum : 1_Max_Payne_1\Kurulum.bat calistirin
+          (d3d8.dll dosyasini hem oyun ana klasorune hem e2driver klasorune kopyalar).
+Kaldirma: 1_Max_Payne_1\Kaldir.bat calistirin.
+Not     : Dogrudan oyun motoru uzerinden calisir, konsol/-developer gerekmez.
+
+Oyun Ici Tuslar (Varsayilan: Hepsi Acik):
+- F2 : Yesil Crosshair (Daire -> Arti + -> Daire + Arti -> Kapali)
+- F3 : Olumsuzluk + Tum Silahlar + Sinirsiz Mermi (Ac / Kapat)
+- F4 : Tum Silahlar + Mermi + Agri Kesici Yenile
+
+
+2) MAX PAYNE 2 (2_Max_Payne_2)
+------------------------------
+Kurulum : 2_Max_Payne_2\Kurulum.bat calistirin.
+Kaldirma: 2_Max_Payne_2\Kaldir.bat calistirin.
+
+Oyun Ici Tuslar (Varsayilan: Hepsi Acik):
+- F2 : Yesil Crosshair (Daire -> Arti + -> Daire + Arti -> Kapali)
+- F3 : Tum Ozellikler Ac / Kapat (Olumsuzluk + Sinirsiz Mermi + Tum Silahlar + Kirmizi Taktik Cerceve)
+- F4 : Dusman Isaretci Modu (Normal Duvar Gizli -> Buyuk Duvar Arkasi -> Ince Duvar Gizli)
+
+
+3) KAYNAK KODLAR (3_Kaynak_Kodlar)
+----------------------------------
+- SadoMOD_MP1.cpp, SadoMOD_MP2.cpp, d3d8_min.h, d3d8.def, build.bat
+  (MSVC x86 Developer Command Prompt ile derlenir)

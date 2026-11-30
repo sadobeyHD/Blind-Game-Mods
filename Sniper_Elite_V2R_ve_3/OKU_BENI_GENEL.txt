@@ -1,0 +1,21 @@
+﻿================================================================
+  SadoMOD - Sniper Elite V2 Remastered & Sniper Elite 3 Paketi
+================================================================
+Bu paket her iki oyun icin hazirlanmis SadoMOD dosyalarini,
+kaynak kodlarini ve tek tikla kurulum/kaldirma araclarini icerir:
+
+1) Sniper_Elite_V2_Remastered\
+   - 64-bit dinput8.dll + kaynak kodlar + Kurulum.bat / Kaldir.bat
+
+2) Sniper_Elite_3\
+   - 32-bit dinput8.dll + kaynak kodlar + Kurulum.bat / Kaldir.bat
+
+ORTAK OYUN ICI TUSLAR (Varsayilan: HEPSI ACIK):
+  F2 : Yesil Crosshair (Daire / Arti + / Daire+Arti / Kapali)
+  F3 : Tum Ozellikler Ac / Kapat
+  F4 : Kirmizi Dusman Ac / Kapat
+  F5 : Olumsuzluk (God Mode) Ac / Kapat
+  F6 : Sinirsiz Sarjor (No Reload) Ac / Kapat
+
+UYARI: Sadece TEK KISILIK (Single Player) modda kullanin!
+================================================================

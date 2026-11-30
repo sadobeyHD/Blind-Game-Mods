@@ -1,0 +1,20 @@
+SadoMOD RDR1 - Erisilebilirlik + Olumsuzluk + Sinirsiz Mermi + Crosshair + Tum Silahlar
+=======================================================================================
+
+Oyun Ici Tuslar (SadoMOD RDR2 ile birebir ayni):
+- F6  : Kirmizi Dusman Isaretci Ac / Kapat (Acik baslar)
+        Dusman insan NPC'lerin etrafinda mesafeye gore olceklenen parlak kirmizi cerceve,
+        yari saydam kirmizi govde ve bas ustu noktasi cizer. Sivilleri ve atlari isaretlemez.
+- F7  : Olumsuzluk + Sinirsiz Mermi + Sinirsiz Dead Eye Ac / Kapat (Acik baslar)
+- F9  : Kirmizi Isaretci Boyut / Parlaklik Modu (Normal -> Buyuk / Cok Parlak -> Ince / Hafif)
+- F10 : Yesil Crosshair Cesidi (Daire -> Arti (+) -> Daire + Arti -> Kapali)
+        Ele atesli silah alinca veya sag tik ile nisan alinca otomatik gorunur.
+- F11 : Tum Hikaye Silahlarini ve Mermilerini Verir.
+
+Kurulum:
+1. Red Dead Redemption 1 kurulumunuz tamamen bitsin (F:\Games\Red Dead Redemption\RDR.exe olussun).
+2. "Kurulum.bat" dosyasina cift tiklayin.
+3. Oyunu acin. SadoMOD otomatik olarak aktif baslar.
+
+Kaldirma:
+- "Kaldir.bat" dosyasina cift tiklayin.

@@ -1,0 +1,20 @@
+﻿================================================================
+  SadoMOD - Sniper Elite V2 Remastered (64-bit, Tek Kisilik)
+================================================================
+OZELLIKLER (Varsayilan olarak HEPSI ACIK baslar):
+  * Parlak Kirmizi Dusman Gorunurlugu (Temiz, bozulmasiz)
+  * Olumsuzluk (God Mode - Sadece oyuncu)
+  * Sinirsiz Sarjor / Mermi Bitmez (No Reload)
+  * Yuksek Kontrastli Yesil Crosshair
+
+OYUN ICI TUSLAR:
+  F2 : Yesil Crosshair (Daire / Arti + / Daire+Arti / Kapali)
+  F3 : Tum Ozellikler Ac / Kapat
+  F4 : Kirmizi Dusman Ac / Kapat
+  F5 : Olumsuzluk (God Mode) Ac / Kapat
+  F6 : Sinirsiz Sarjor (No Reload) Ac / Kapat
+
+KURULUM: Kurulum.bat dosyasina cift tiklayin (oyun kapaliyken).
+KALDIRMA: Kaldir.bat dosyasina cift tiklayin.
+UYARI: Sadece TEK KISILIK (Single Player) modda kullanin!
+================================================================
