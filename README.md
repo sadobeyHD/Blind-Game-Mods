@@ -54,11 +54,11 @@ Az gören ve görme engelli oyuncular için tek kişilik (Single Player) oyunlar
 3. Kaldırmak için **`Kaldir.bat`** dosyasına çift tıklayın.
 4. Detaylar için her paketin içindeki `OKU_BENI.txt` dosyasına göz atabilirsiniz.
 
-> [!IMPORTANT]
-> **Önemli Kurulum Notu (Farklı Klasör / Disk Kullananlar İçin):**
-> `Kurulum.bat` ve `Kaldir.bat` dosyaları varsayılan Steam (`C:\Program Files (x86)\Steam\steamapps\common\...`) veya `F:\Games\...` dizinlerine göre ayarlıdır. Oyununuz farklı bir diskte/klasörde kuruluysa `Kurulum.bat` **"oyun bulunamadı"** uyarısı verir. Bu durumda iki kolay yöntemden birini kullanabilirsiniz:
-> 1. **Elle Kurulum:** Paket içindeki `Mod_Dosyalari` / `mod_files` klasöründeki dosyaları doğrudan kendi oyun klasörünüze kopyalayın *(Crysis Remastered için `Bin64`, Sniper Elite V2R ve Sniper Elite 3 için `bin`, diğer oyunlar için oyunun `.exe` dosyasının bulunduğu ana klasör)*.
-> 2. **`.bat` Yolunu Düzenleme:** `Kurulum.bat` ve `Kaldir.bat` dosyalarına sağ tıklayıp **Düzenle** (Not Defteri) diyerek üst satırdaki `GAME_DIR` / `DEST` / `RDR2_DIR` yolunu kendi oyun klasörünüzle değiştirip kaydedebilirsiniz.
+> [!TIP]
+> **Otomatik Oyun Klasörü Algılama:**
+> Tüm paketlerdeki `Kurulum.bat` ve `Kaldir.bat` dosyaları `C:`–`J:` disklerindeki Steam, Epic Games, Rockstar Games, `Games` ve `Oyunlar` klasörlerini otomatik tarar. Oyununuz farklı özel bir dizindeyse otomatik olarak **klasör seçme penceresi** açılır (veya klasörü pencereye sürükleyip bırakabilirsiniz).
+>
+> Dilerseniz `Mod_Dosyalari` / `mod_files` içeriğini doğrudan oyun klasörünüze elle de kopyalayabilirsiniz *(Crysis Remastered için `Bin64`, Sniper Elite V2R ve Sniper Elite 3 için `bin`, diğer oyunlar için oyunun `.exe` dosyasının bulunduğu ana klasör)*.
 
 > [!WARNING]
 > Tüm modlar yalnızca **Tek Kişilik (Single Player)** hikaye modu için hazırlanmıştır. Çok oyunculu (Online/Multiplayer) modlarda kullanmayınız.
