@@ -45,7 +45,7 @@ namespace EnemyMarker3DMod
 
         private bool _menuOpen = false;
         private int _menuIndex = 0;
-        private const int MenuItemCount = 18;
+        private const int MenuItemCount = 19;
 
         private const float MaxDistance = 150.0f;
         private const int ScanIntervalMs = 150;
@@ -147,6 +147,21 @@ namespace EnemyMarker3DMod
                 return;
             }
 
+            if (e.KeyCode == Keys.F7)
+            {
+                _flyModeEnabled = !_flyModeEnabled;
+                if (!_flyModeEnabled)
+                {
+                    RestoreFlyEntity();
+                    RDR2.UI.Screen.DisplaySubtitle("[SadoMOD] Ucma Modu: Kapali");
+                }
+                else
+                {
+                    RDR2.UI.Screen.DisplaySubtitle("~COLOR_GREEN~[SadoMOD] Ucma Modu Acik! WASD + Space (Yukari) + Ctrl/C (Asagi) + Shift (Hiz)");
+                }
+                return;
+            }
+
             if (!_menuOpen)
                 return;
 
@@ -188,7 +203,7 @@ namespace EnemyMarker3DMod
                     _markersEnabled = !_markersEnabled;
                     break;
                 case 1:
-                    _visualMode = (_visualMode + dir + 4) % 4;
+                    _visualMode = (_visualMode + dir + 5) % 5;
                     break;
                 case 2:
                     _enemyColorIndex = (_enemyColorIndex + dir + 4) % 4;
@@ -270,7 +285,32 @@ namespace EnemyMarker3DMod
                         PLAYER.SET_MAX_WANTED_LEVEL(5);
                     }
                     break;
+                case 18:
+                    if (dir > 0)
+                        TeleportToWaypoint();
+                    break;
             }
+        }
+
+        private void TeleportToWaypoint()
+        {
+            if (!MAP.IS_WAYPOINT_ACTIVE())
+            {
+                RDR2.UI.Screen.DisplaySubtitle("[SadoMOD] Haritada isaretli bir nokta yok!");
+                return;
+            }
+
+            Vector3 wp = Function.Call<Vector3>(0x29B30D07C3F7873BUL);
+            Ped player = Game.Player != null ? Game.Player.Character : null;
+            if (player == null || !player.Exists())
+                return;
+
+            Entity target = player.IsOnMount && player.CurrentMount != null && player.CurrentMount.Exists()
+                ? (Entity)player.CurrentMount
+                : (Entity)player;
+
+            target.PositionNoOffset = new Vector3(wp.X, wp.Y, 150.0f);
+            RDR2.UI.Screen.DisplaySubtitle("~COLOR_GREEN~[SadoMOD] Harita isaretine isinlanildi!");
         }
 
         private void ApplyWeatherPreset(int index)
@@ -812,7 +852,8 @@ namespace EnemyMarker3DMod
                     if (_visualMode == 0) valText = "< Insan Vucut >";
                     else if (_visualMode == 1) valText = "< Ince + Kafa >";
                     else if (_visualMode == 2) valText = "< Kirmizi Isik >";
-                    else valText = "< Silindir >";
+                    else if (_visualMode == 3) valText = "< Silindir >";
+                    else valText = "< Ince Kutu >";
                     valColor = cyan;
                     break;
                 case 2:
@@ -915,6 +956,11 @@ namespace EnemyMarker3DMod
                     valText = _neverWantedEnabled ? "[Acik]" : "[Kapali]";
                     valColor = _neverWantedEnabled ? green : red;
                     break;
+                case 18:
+                    label = "Harita Isaretine Isinlan";
+                    valText = "[Uygula]";
+                    valColor = gold;
+                    break;
                 default:
                     label = "";
                     valText = "";
@@ -932,7 +978,7 @@ namespace EnemyMarker3DMod
             const float xLeft = 0.50f - (panelWidth * 0.5f);
             const float headerY = 0.05f;
             const float headerH = 0.068f;
-            const float rowH = 0.041f;
+            const float rowH = 0.039f;
             const float sepH = 0.002f;
             const float footerH = 0.054f;
             const float totalH = headerH + (rowH * MenuItemCount) + footerH;
@@ -1219,6 +1265,32 @@ namespace EnemyMarker3DMod
             if (_enemyColorIndex == 1) { er = 30; eg = 140; eb = 255; }
             else if (_enemyColorIndex == 2) { er = 20; eg = 255; eb = 80; }
             else if (_enemyColorIndex == 3) { er = 255; eg = 255; eb = 255; }
+
+            if (_visualMode == 4)
+            {
+                Vector3 topW = new Vector3(basePos.X, basePos.Y, basePos.Z + 0.95f);
+                Vector3 botW = new Vector3(basePos.X, basePos.Y, basePos.Z - 0.95f);
+                PointF topS = RDR2.UI.Screen.WorldToScreen(topW);
+                PointF botS = RDR2.UI.Screen.WorldToScreen(botW);
+                if (topS.X > 0.0f && topS.X < 1.0f && botS.X > 0.0f && botS.X < 1.0f &&
+                    topS.Y > 0.0f && topS.Y < 1.0f && botS.Y > 0.0f && botS.Y < 1.0f)
+                {
+                    float aspect = 16.0f / 9.0f;
+                    if (RDR2.UI.Screen.Resolution.Height > 0)
+                        aspect = (float)RDR2.UI.Screen.Resolution.Width / (float)RDR2.UI.Screen.Resolution.Height;
+                    float bh = Math.Max(0.025f, Math.Abs(botS.Y - topS.Y));
+                    float bw = (bh * 0.48f) / aspect;
+                    float cx = (topS.X + botS.X) * 0.5f;
+                    float cy = (topS.Y + botS.Y) * 0.5f;
+                    float thY = 0.0022f;
+                    float thX = thY / aspect;
+                    DrawRectNorm(cx, cy - bh * 0.5f, bw, thY, er, eg, eb, 235);
+                    DrawRectNorm(cx, cy + bh * 0.5f, bw, thY, er, eg, eb, 235);
+                    DrawRectNorm(cx - bw * 0.5f, cy, thX, bh, er, eg, eb, 235);
+                    DrawRectNorm(cx + bw * 0.5f, cy, thX, bh, er, eg, eb, 235);
+                }
+                return;
+            }
 
             if (_visualMode == 2)
             {
