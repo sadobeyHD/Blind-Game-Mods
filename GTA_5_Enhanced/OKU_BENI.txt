@@ -1,0 +1,55 @@
+SadoMOD GTA 5 (Enhanced & Legacy) - Erisilebilirlik + Olumsuzluk + Sinirsiz Mermi Modu
+=====================================================================================
+
+Ne Yapar?
+- Sadece size saldiran / catismada olan dusman insan NPC'lerin (ceteler, gorev
+  dusmanlari, arandiginizda size saldiran polis/SWAT/asker birimleri) kemik yapisini
+  takip ederek kafa, govde, kol ve bacak seklinde kirmizi 3D siluet ve kirmizi isik
+  gosterir. Masum sivilleri veya dostlari isaretlemez.
+- Ele atesli silah alinca veya nisan alinca yuksek kontrastli yesil crosshair gosterir.
+- Karakter ve icinde bulundugunuz arac icin olumsuzluk (God Mode), sinirsiz mermi,
+  sinirsiz sarjor (sarjor degistirmeme) ve sinirsiz ozel yetenek varsayilan olarak aciktir.
+- Az goren oyuncular icin tek tusla acilan BUYUK YAZILI ve yuksek kontrastli oyun ici
+  menu sunar.
+- Hem GTA 5 Enhanced (GTA5_Enhanced.exe) hem GTA 5 Legacy (GTA5.exe) ile uyumludur.
+
+Kurulum:
+1. Oyun kapaliyken "Kurulum.bat" dosyasina cift tiklayin.
+2. Oyunu Hikaye Modunda (Story Mode) acin. Mod otomatik aktif baslar.
+
+Oyun Ici Menu Kontrolu:
+- F5                      : Buyuk SadoMOD Menusunu Ac / Kapat
+- Yukari / Asagi Ok (veya Numpad 8 / 2) : Secenekler arasinda gezin
+- Enter / Sag-Sol Ok (veya Numpad 5/6/4): Ac-Kapat / Mod degistir / Uygula
+- Backspace / F5 (veya Numpad 0)        : Menuyu kapat
+
+Menu Secenekleri:
+1) 3D DUSMAN ISARETCI          : [ACIK] / [KAPALI]       (Varsayilan: ACIK)
+2) DUSMAN GORUNUMU              : Normal Vucut / Buyuk Parlak / Kirmizi Isik / Silindir
+3) YESIL CROSSHAIR              : Daire / Arti (+) / Daire + Arti / Kapali
+4) OLUMSUZLUK (KARAKTER+ARAC)   : [ACIK] / [KAPALI]       (Varsayilan: ACIK)
+5) SINIRSIZ SARJOR / MERMI      : [ACIK] / [KAPALI]       (Varsayilan: ACIK)
+6) POLIS / ARANMA YOK           : [ACIK] / [KAPALI]       (Varsayilan: ACIK)
+7) UCMA MODU (SERBEST)          : [ACIK] / [KAPALI]       (Varsayilan: KAPALI - Istege Bagli)
+   -> Acikken: W/A/S/D (Yon) + Space (Yukari) + Ctrl veya C (Asagi) + Shift (Ekstra Hiz)
+   -> Hem yururken hem aractayken calisir.
+8) UCMA HIZI                    : Yavas / Normal / Hizli / Cok Hizli
+9) TUM SILAHLARI VE ZIRHI VER   : [UYGULA] (Tum hikaye silahlari + 9999 mermi + zirh)
+10) CAN + ZIRH + ARAC TAMIR     : [UYGULA] (Full can, full zirh ve araci tamir eder)
+
+BattlEye ve Guvenlik Uyarisi:
+- Bu mod YALNIZCA Tek Kisilik (Story Mode) oyun icindir. GTA Online'a girmeyin;
+  girmek isterseniz once "Kaldir.bat" ile modu kaldirin.
+- Epic Games uzerinden acarken oyun otomatik olarak Rockstar Games Launcher'i baslatir.
+  Mod_Dosyalari icindeki args.txt (-nobattleye -noBE) cogu sistemde BattlEye'i
+  otomatik devre disi birakir. Yine de BattlEye engeli cikarsa:
+  1) Rockstar Games Launcher > Ayarlar icinden BattlEye secenegini kapatin.
+  2) Epic Games Launcher > GTA V Enhanced > (...) > Yonet > Baslatma Secenekleri
+     kismindan "-nobattleye" ekleyin.
+
+Kaldirma:
+- Modu tamamen silmek icin "Kaldir.bat" dosyasina cift tiklamaniz yeterlidir.
+
+Kaynak Kodlar:
+- Kaynak_Kodlar\ klasorunde tum C++ kaynak kodlari, ScriptHookV SDK basliklari ve
+  build.bat bulunur.
