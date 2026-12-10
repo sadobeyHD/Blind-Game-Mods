@@ -16,6 +16,8 @@
 | **Max Payne 3** | [Max_Payne_3](./Max_Payne_3/) | Max Payne 3 ASI modu, kurulum/kaldırma ve C++ kaynak kodları |
 | **Crysis Remastered** | [Crysis_Remastered](./Crysis_Remastered/) | Crysis Remastered DX11 modu, kurulum/kaldırma ve C++ kaynak kodları |
 | **Sniper Elite V2 Remastered & 3** | [Sniper_Elite_V2R_ve_3](./Sniper_Elite_V2R_ve_3/) | SE V2R (64-bit) & SE3 (32-bit) modları, kurulum/kaldırma ve C++ kaynak kodları |
+| **Grand Theft Auto IV (Complete Edition)** | [GTA_4](./GTA_4/) | Canlı renk modu, 3D/2D kırmızı düşman işaretçi, yeşil crosshair, karakter+araç ölümsüzlük, sınırsız mermi/şarjör, aranma kapatma, uçma modu, kaynak kod |
+| **Grand Theft Auto V (Enhanced & Legacy)** | [GTA_5_Enhanced](./GTA_5_Enhanced/) | 3D kırmızı düşman vücut işaretçisi, yeşil crosshair, karakter+araç ölümsüzlük, sınırsız mermi/şarjör, aranma kapatma, kaynak kod |
 
 ---
 
@@ -42,8 +44,8 @@
 - **Tuşlar:** `F6` Düşman İşaretçi • `F7` Ölümsüzlük & Sınırsız Mermi/Dead Eye • `F9` İşaretçi Boyutu • `F10` Yeşil Crosshair • `F11` Tüm Silahlar
 
 ### Red Dead Redemption 2
-- **Özellikler:** Düşman insan NPC'ler için 3D kırmızı silindir + kafa küresi + ışık işaretçisi, canlı Türkçe dublaj aracı (`rdr2_live_dub.py`), %100 save dosyası.
-- **Tuşlar:** `F8` İşaretçi Aç/Kapat • `F9` Görünüm Modu (Normal / Büyük / Sadece Kafa)
+- **Özellikler:** Tek tuşla açılan **büyük yazılı SadoMOD menüsü**, düşman insan NPC'ler için 3D kırmızı kemik/vücut işaretçisi (sivilleri/atları işaretlemez), yeşil crosshair, ölümsüzlük + sınırsız mermi & Dead Eye, sınırsız şarjör, **sınırsız at dayanıklılığı + at koruması**, **atını yanına ışınlama**, isteğe bağlı **uçma modu (Noclip)** + hız ayarı, canlı Türkçe dublaj aracı (`rdr2_live_dub.py`), %100 save dosyası.
+- **Menü Kontrolü:** `F5` Büyük SadoMOD Menüsü Aç/Kapat • `Yukarı/Aşağı` Seç • `Enter / Sağ-Sol` Değiştir/Uygula • `Backspace / F5` Kapat
 
 ### Max Payne 1 & 2
 - **Özellikler:** Yüksek kontrastlı yeşil crosshair, ölümsüzlük, sınırsız mermi, tüm silahlar, (MP2) kırmızı taktik düşman çerçevesi.
@@ -60,6 +62,14 @@
 ### Sniper Elite V2 Remastered & Sniper Elite 3
 - **Özellikler:** Parlak kırmızı düşman görünürlüğü, ölümsüzlük (God Mode), sınırsız şarjör (No Reload), yüksek kontrastlı yeşil crosshair.
 - **Tuşlar:** `F2` Yeşil Crosshair • `F3` Tüm Özellikler • `F4` Kırmızı Düşman • `F5` Ölümsüzlük • `F6` Sınırsız Şarjör
+
+### Grand Theft Auto IV (Complete Edition / Steam)
+- **Özellikler:** Tek tuşla açılan **20 seçenekli büyük yazılı, kaydırmalı SadoMOD menüsü**, **Canlı Renk Modu** (oyunun koyu/soluk kahverengi filtresini anlık olarak temizleyip renkleri canlandırır), saldıran düşman NPC'ler için **DirectX 9 yumuşak kenarlı 7 farklı düşman görünüm modu** (`İnsan Vücut`, `İnsan Vücut (Kalın)`, `Sadece Kafa`, `Ok + Kafa Halkası`, `Düz Çerçeve (Kutu)`, `Köşesel Çerçeve`, `Sadece Işık`) + **Düşman Rengi & Dolgu/Parlaklık** ayarları (sivilleri işaretlemez), **tam özelleştirilebilir yüksek kontrastlı Crosshair** (6 şekil, 4 boyut, 4 kalınlık, 5 renk, Her Zaman / Silah-Nişan gösterimi + `F2` hızlı geçiş), karakter + araç ölümsüzlüğü & sınırsız dayanıklılık, sınırsız mermi & şarjör + hızlı doldurma, polis/aranma kapatma, serbest **uçma modu (Noclip - `F6` kısayolu)** + hız ayarı, harita işaretine ışınlanma, hava durumu & saat kontrolü, tek tıkla tüm silahlar (TLAD & TBoGT dahil) ve can/zırh/araç tamiri.
+- **Menü Kontrolü:** `F5` Büyük SadoMOD Menüsü Aç/Kapat • `F2` Hızlı Crosshair Değiştir • `F6` Hızlı Uçma Modu Aç/Kapat • `Yukarı/Aşağı` Seç • `Enter / Sağ-Sol` Değiştir/Uygula • `Backspace / F5` Kapat
+
+### Grand Theft Auto V (Enhanced & Legacy)
+- **Özellikler:** Tek tuşla açılan **büyük yazılı, yüksek kontrastlı SadoMOD menüsü**, saldıran düşman NPC'ler için 3D kırmızı kemik/vücut silueti ve kırmızı ışık (sivilleri işaretlemez), yüksek kontrastlı yeşil crosshair, karakter + araç ölümsüzlüğü, sınırsız mermi & şarjör, sınırsız özel yetenek, polis/aranma kapatma, isteğe bağlı serbest **uçma modu (Noclip)** + hız ayarı, tek tıkla tüm hikaye silahları ve can/zırh/araç tamiri.
+- **Menü Kontrolü:** `F5` Büyük SadoMOD Menüsü Aç/Kapat • `Yukarı/Aşağı` Seç • `Enter / Sağ-Sol` Değiştir/Uygula • `Backspace / F5` Kapat
 
 ---
 

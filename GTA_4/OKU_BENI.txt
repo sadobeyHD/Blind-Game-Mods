@@ -1,0 +1,47 @@
+================================================================
+ SadoMOD - Grand Theft Auto IV (Complete Edition / Steam)
+ Az Goren Oyuncular Icin Erisilebilirlik Modu
+================================================================
+
+KURULUM:
+1. Oyun kapaliyken "Kurulum.bat" dosyasina cift tiklayin.
+2. Steam / Rockstar oyun klasorunuz otomatik bulunur.
+   (Isterseniz Mod_Dosyalari icindeki SadoMOD_GTA4.asi ve dinput8.dll
+    dosyalarini dogrudan GTAIV.exe'nin yanina da kopyalayabilirsiniz.)
+
+KULLANIM (OYUN ICI):
+- F5              : Buyuk Yazili Yuksek Kontrastli SadoMOD Menusunu Ac / Kapat
+- F2              : Crosshair Seklini Hizli Degistir (Menu disindayken)
+- F6              : Ucma Modunu (Noclip) Hizli Ac / Kapat (Menu disindayken)
+- Yukari / Asagi  : Menu Secenekleri Arasinda Gezinme (Numpad 8 / 2)
+- Enter / Sag-Sol : Secenegi Ac-Kapat veya Mod Degistir (Numpad 5 / 4 / 6)
+- Backspace / F5  : Menuyu Kapat
+
+MENUDEKI TUM OZELLIKLER (20 SECENEK - KAYDIRMALI BUYUK MENU):
+1.  CANLI RENK MODU (Yuksek Canli / Dogal Canli / Maksimum Canli / Kapali)
+2.  3D DUSMAN ISARETCI ([ACIK] / [KAPALI] - Sivilleri isaretlemez)
+3.  DUSMAN GORUNUMU (7 Mod - Tek Renk Net GPU Cizim + Isik):
+    - Insan Vucut / Insan Vucut (Kalin) / Sadece Kafa /
+      Ok + Kafa Halkasi / Duz Cerceve (Kutu) / Kosesel Cerceve / Sadece Isik
+4.  DUSMAN RENGI (Kirmizi / Mavi / Yesil / Beyaz)
+5.  DUSMAN DOLGU / PARLAKLIK (Hafif / Orta / Yuksek / Tam Parlak)
+6.  CROSSHAIR SEKLI (F2) (Daire / Arti + / Daire+Arti / Nokta+Daire / T-Nisangah / Kapali)
+7.  CROSSHAIR BOYUTU (0.75x / 1.00x / 1.35x Buyuk / 1.75x Cok Buyuk)
+8.  CROSSHAIR KALINLIGI (Ince / Normal / Kalin / Cok Kalin)
+9.  CROSSHAIR RENGI (Parlak Yesil / Sari / Turkuaz / Beyaz / Kirmizi)
+10. CROSSHAIR GOSTERIMI (Her Zaman / Sadece Silah - Nisan Alirken)
+11. OLUMSUZLUK (KARAKTER + ARAC + SINIRSIZ DAYANIKLILIK)
+12. SINIRSIZ SARJOR / MERMI + HIZLI DOLDURMA
+13. POLIS / ARANMA YOK
+14. UCMA MODU (F6) & UCMA HIZI (WASD + Space + Ctrl/C + Shift)
+15. TUM SILAHLARI VE ZIRHI VER (TLAD ve TBoGT dahil)
+16. CAN + ZIRH + ARAC TAMIR
+17. HARITA ISARETINE ISINLAN (Waypoint Teleport)
+18. HAVA DURUMU (Gunesli / Acik / Bulutlu / Yagmurlu / Firtinali / Sisli)
+19. SAAT (GUNUN ZAMANI) (Ogle 12:00 / Gun Batimi 18:30 / Gece 00:00 / Sabah 07:00)
+
+KALDIRMA:
+- "Kaldir.bat" dosyasina cift tiklayin.
+
+NOT: Yalnizca Tek Kisilik (Single Player / Hikaye) modda kullanin.
+================================================================
