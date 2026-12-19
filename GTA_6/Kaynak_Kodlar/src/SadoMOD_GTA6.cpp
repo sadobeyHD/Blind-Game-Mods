@@ -135,6 +135,12 @@ namespace
     Vehicle g_LastGodVehicle = {};
     Entity g_LastFlyEntity = {};
     Vector3 g_FlyPos = {};
+    int g_FlyCam = 0;
+    float g_FlyCamYaw = 0.0f;
+    float g_FlyCamPitch = 0.0f;
+    bool g_FlyMouseInit = false;
+    float g_FlyPrevMouseX = 0.5f;
+    float g_FlyPrevMouseY = 0.5f;
     Entity g_FlyLandEntity = {};
     Ped g_FlyLandPed = {};
     double g_FlyLandUntil = 0.0;
@@ -809,8 +815,20 @@ namespace
     }
 
     // ---- Serbest Ucma Modu (Noclip) ----
+    void DestroyFlyCamera()
+    {
+        if (g_FlyCam != 0)
+        {
+            CAM::RENDER_SCRIPT_CAMS(FALSE, FALSE, 0, TRUE, FALSE, 0);
+            CAM::DESTROY_CAM(g_FlyCam, FALSE);
+            g_FlyCam = 0;
+        }
+        g_FlyMouseInit = false;
+    }
+
     void ReleaseFlyEntity(const Ped& me)
     {
+        DestroyFlyCamera();
         if (SafeExists(g_LastFlyEntity))
         {
             ENTITY::FREEZE_ENTITY_POSITION(g_LastFlyEntity, FALSE);
@@ -858,6 +876,10 @@ namespace
         {
             g_LastFlyEntity = target;
             g_FlyPos = SafeCoords(target);
+            Vector3 initRot = CAM::GET_FINAL_RENDERED_CAM_ROT(2);
+            g_FlyCamYaw = initRot.z;
+            g_FlyCamPitch = std::clamp(initRot.x, -80.0f, 80.0f);
+            g_FlyMouseInit = false;
         }
         else
         {
@@ -873,17 +895,41 @@ namespace
             ENTITY::SET_ENTITY_INVINCIBLE(me, TRUE);
 
         if (g_MenuOpen)
+        {
+            g_FlyMouseInit = false;
             return;
+        }
 
-        blockGameInput(VH_BLOCK_KEYBOARD);
+        blockGameInput(VH_BLOCK_KEYBOARD | VH_BLOCK_MOUSE_POINTER);
 
-        Vector3 camRot = CAM::GET_GAMEPLAY_CAM_ROT(2);
-        constexpr float kDegToRad = 0.01745329252f;
-        float pitch = camRot.x * kDegToRad;
-        float yaw = camRot.z * kDegToRad;
-
-        Vector3 fwd{ -std::sin(yaw) * std::cos(pitch), std::cos(yaw) * std::cos(pitch), std::sin(pitch), 0.0f };
-        Vector3 right{ std::cos(yaw), std::sin(yaw), 0.0f, 0.0f };
+        // Mouse ile kamera dondurme
+        VhMouse ms{};
+        ms.size = sizeof(VhMouse);
+        if (getMouseState(&ms) && ms.inside)
+        {
+            if (!g_FlyMouseInit)
+            {
+                g_FlyPrevMouseX = ms.x;
+                g_FlyPrevMouseY = ms.y;
+                g_FlyMouseInit = true;
+            }
+            else
+            {
+                float dx = ms.x - g_FlyPrevMouseX;
+                float dy = ms.y - g_FlyPrevMouseY;
+                g_FlyPrevMouseX = ms.x;
+                g_FlyPrevMouseY = ms.y;
+                if (std::fabs(dx) < 0.35f && std::fabs(dy) < 0.35f)
+                {
+                    g_FlyCamYaw -= dx * 240.0f;
+                    g_FlyCamPitch = std::clamp(g_FlyCamPitch - dy * 170.0f, -80.0f, 80.0f);
+                }
+            }
+        }
+        else
+        {
+            g_FlyMouseInit = false;
+        }
 
         float moveFwd = 0.0f, moveRight = 0.0f, moveUp = 0.0f;
         if (IsKeyHeld('W')) moveFwd += 1.0f;
@@ -903,6 +949,13 @@ namespace
             };
             moveRight += axis(pad.thumbLX);
             moveFwd += axis(pad.thumbLY);
+            float rx = axis(pad.thumbRX);
+            float ry = axis(pad.thumbRY);
+            if (rx != 0.0f || ry != 0.0f)
+            {
+                g_FlyCamYaw -= rx * 140.0f * dt;
+                g_FlyCamPitch = std::clamp(g_FlyCamPitch + ry * 100.0f * dt, -80.0f, 80.0f);
+            }
             if (pad.rightTrigger > 30 || (pad.buttons & 0x1000) != 0 || (pad.buttons & 0x0200) != 0)
                 moveUp += 1.0f;
             if (pad.leftTrigger > 30 || (pad.buttons & 0x0100) != 0)
@@ -910,6 +963,12 @@ namespace
             if ((pad.buttons & 0x0040) != 0)
                 fastBoost = true;
         }
+
+        constexpr float kDegToRad = 0.01745329252f;
+        float pitch = g_FlyCamPitch * kDegToRad;
+        float yaw = g_FlyCamYaw * kDegToRad;
+        Vector3 fwd{ -std::sin(yaw) * std::cos(pitch), std::cos(yaw) * std::cos(pitch), std::sin(pitch), 0.0f };
+        Vector3 right{ std::cos(yaw), std::sin(yaw), 0.0f, 0.0f };
 
         moveFwd   = std::clamp(moveFwd,   -1.0f, 1.0f);
         moveRight = std::clamp(moveRight, -1.0f, 1.0f);
@@ -920,7 +979,7 @@ namespace
         if (fastBoost)
             speed *= 3.0f;
 
-        float headingDeg = std::fmod(camRot.z + 360.0f, 360.0f);
+        float headingDeg = std::fmod(g_FlyCamYaw + 3600.0f, 360.0f);
         ENTITY::SET_ENTITY_HEADING(target, headingDeg);
 
         if (moveFwd != 0.0f || moveRight != 0.0f || moveUp != 0.0f)
@@ -931,6 +990,28 @@ namespace
             g_FlyPos.z += (fwd.z * moveFwd + moveUp) * step;
         }
         ENTITY::SET_ENTITY_COORDS(target, g_FlyPos, FALSE, FALSE, FALSE, FALSE, -1.0f);
+
+        // Serbest script kamerayi guncelle (baktigin yone doner)
+        float camDist = (target == me) ? 3.2f : 6.0f;
+        float camUp   = (target == me) ? 0.9f : 1.8f;
+        Vector3 camPos{
+            g_FlyPos.x - fwd.x * camDist,
+            g_FlyPos.y - fwd.y * camDist,
+            g_FlyPos.z - fwd.z * camDist + camUp,
+            0.0f
+        };
+        Vector3 camRotVec{ g_FlyCamPitch, 0.0f, g_FlyCamYaw, 0.0f };
+        if (g_FlyCam == 0)
+        {
+            g_FlyCam = CAM::CREATE_CAMERA_WITH_PARAMS(Joaat("DEFAULT_SCRIPTED_CAMERA"), camPos, camRotVec, 55.0f, TRUE, 2);
+            if (g_FlyCam != 0)
+                CAM::RENDER_SCRIPT_CAMS(TRUE, FALSE, 0, TRUE, FALSE, 0);
+        }
+        if (g_FlyCam != 0)
+        {
+            CAM::SET_CAM_COORD(g_FlyCam, camPos, TRUE);
+            CAM::SET_CAM_ROT(g_FlyCam, camRotVec, 2, TRUE);
+        }
     }
 
     // ---- Dusman Tarama (Sadece Dusmanlar - Sivil ve Hayvan Haric) ----
