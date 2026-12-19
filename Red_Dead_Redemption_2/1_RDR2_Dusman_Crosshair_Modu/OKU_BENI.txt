@@ -1,24 +1,43 @@
-RDR2 - 3D Kirmizi Dusman Isaretci Modu (Erisilebilirlik)
-=========================================================
+SadoMOD RDR2 - Buyuk Yazili Erisilebilirlik Menusu + At Dayanikliligi + Ucma Modu
+=====================================================================================
 
 Ne Yapar?
 - Sadece dusman insan NPC'lerin (ceteler, odul avcilari, size saldiran dusmanlar)
-  etrafinda 3D kirmizi bir silindir, baslarinin uzerinde parlayan 3D kirmizi bir kure
-  ve uzerlerinde yumusak kirmizi bir isik gosterir.
+  kemik yapisini takip ederek kendi insan vucut sekillerinde (kafa, govde, kollar,
+  bacaklar) kirmizi 3D siluet ve kirmizi aydinlatma gosterir.
 - Sivilleri, dostlari veya atlari isaretlemez.
-- Hile, trainer veya ekstra menu icermez.
+- Olumsuzluk, sinirsiz mermi, sinirsiz Dead Eye, sinirsiz sarjor (tekli ve cift
+  tabanca/revolver dahil) ve sinirsiz at dayanikliligi + at korumasi varsayilan
+  olarak aciktir.
+- Ele silah alinca veya nisan alinca yesil yuksek kontrastli crosshair gosterir.
+- Az goren oyuncular icin tek tusla acilan BUYUK YAZILI ve yuksek kontrastli oyun ici
+  menu sunar.
 
 Kurulum:
 1. Red Dead Redemption 2 kurulumunuz tamamen bitsin.
 2. Bu klasordeki "Kurulum.bat" dosyasina cift tiklayin.
 3. Oyunu Hikaye Modunda (Story Mode) acin. Mod otomatik olarak aktif baslar.
 
-Oyun Ici Tuslar:
-- F8 : Isaretciyi Ac / Kapat
-- F9 : Gorunum Modunu Degistir
-       1) Normal (3D Govde + Kafa + Isik)
-       2) Buyuk (Yuksek Gorunurluk)
-       3) Sadece Kafa Isaretcisi + Isik
+Oyun Ici Menu Kontrolu:
+- F5                      : Buyuk SadoMOD Menusunu Ac / Kapat
+- Yukari / Asagi Ok (veya Numpad 8 / 2) : Secenekler arasinda gezin
+- Enter / Sag-Sol Ok (veya Numpad 5/6/4): Ac-Kapat / Mod degistir / Uygula
+- Backspace / F5 (veya Numpad 0)        : Menuyu kapat
+
+Menu Secenekleri:
+1) 3D DUSMAN ISARETCI          : [ACIK] / [KAPALI]       (Varsayilan: ACIK)
+2) DUSMAN GORUNUMU              : Insan Vucut / Ince + Kafa / Kirmizi Isik / Silindir
+3) YESIL CROSSHAIR              : Daire / Arti (+) / Daire + Arti / Kapali
+4) OLUMSUZLUK + DEAD EYE        : [ACIK] / [KAPALI]       (Varsayilan: ACIK)
+5) SINIRSIZ SARJOR / MERMI      : [ACIK] / [KAPALI]       (Varsayilan: ACIK)
+6) AT DAYANIKLILIGI + KORUMA    : [ACIK] / [KAPALI]       (Varsayilan: ACIK)
+7) UCMA MODU (SERBEST)          : [ACIK] / [KAPALI]       (Varsayilan: KAPALI - Istege Bagli)
+   -> Acikken: W/A/S/D (Yon) + Space (Yukari) + Ctrl veya C (Asagi) + Shift (Ekstra Hiz)
+   -> Hem yururken hem at ustundeyken calisir.
+8) UCMA HIZI                    : Yavas / Normal / Hizli / Cok Hizli
+9) TUM SILAHLARI VE MERMI VER   : [UYGULA] (Tum hikaye silahlari + full mermi)
+10) CAN + DEAD EYE + AT YENILE  : [UYGULA] (Karakter + Dead Eye + At can/dayaniklilik yeniler)
+11) ATINI YANINA CAGIR (ISINLA) : [UYGULA] (Atini hemen onune isinlar; at yoksa yeni at cagirir)
 
 Kaldirma:
 - Modu tamamen silmek isterseniz "Kaldir.bat" dosyasina cift tiklamaniz yeterli.

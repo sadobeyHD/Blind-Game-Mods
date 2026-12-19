@@ -1,0 +1,51 @@
+========================================================================
+  SADOMOD GTA 6  —  AZ GOREN OYUNCULAR ICIN ERISILEBILIRLIK MODU
+========================================================================
+
+Tek oyunculu (Offline / Story) mod icin tasarlanmistir.
+Vodka (v0.7.7+), Americas Launcher, Turkce Yama (winmm.dll) ve
+NVIDIA DLSS Frame Generation (Streamline / MFGUnlocker) ile tam uyumludur.
+
+------------------------------------------------------------------------
+  KISAYOL TUSLARI (Vodka F9/F10 ve MFG F11 ile cakismaz)
+------------------------------------------------------------------------
+  F5          : Buyuk Yazili Yuksek Kontrastli Erisilebilirlik Menusu
+  F2          : Yesil Crosshair Ac / Stil Degistir (Daire, Arti, T, vb.)
+  F3          : Dusman Isaretci (ESP) Ac / Kapat
+  F6          : Serbest Ucma Modu (Noclip) Ac / Kapat
+  F7          : Harita Isaretine (Waypoint) Guvenli Isinlanma
+  F8          : Aydinlik Gunduz Kilidi (12:00 + Gunesli Hava) Ac / Kapat
+  Insert      : ViceHook Hot-Reload (oyunu kapatmadan modu yeniler)
+
+------------------------------------------------------------------------
+  MENU KONTROLLERI (F5 ile acikken)
+------------------------------------------------------------------------
+  Yukari / Asagi Ok (veya Numpad 8 / 2, Gamepad D-Pad) : Satir Sec
+  Sag / Sol Ok veya Enter (Numpad 4 / 6 / 5, Gamepad A): Degistir / Uygula
+  F5 / Backspace / Numpad 0 / Gamepad B                : Menuyu Kapat
+
+------------------------------------------------------------------------
+  UCMA MODU (F6) KONTROLLERI
+------------------------------------------------------------------------
+  W / A / S / D                 : Kameranin baktigi yone uc
+  Space / E / Page Up           : Dikey olarak YUKARI yuksel
+  Sol Ctrl / Q / C / Page Down  : Dikey olarak ASAGI in
+  Sol Shift                     : 3x Hizli uc
+  (Gamepad: Sol Analog = Yon, RT / A / RB = Yukari, LT / LB = Asagi)
+
+------------------------------------------------------------------------
+  OZELLIKLER
+------------------------------------------------------------------------
+  * Sol uste sabitlenen kompakt modern yan-kart menusu (Menu Boyutu:
+    Kompakt / Orta / Buyuk secenekleri).
+  * Sadece dusmanlari (saldiran/catisan NPC ve polisler) isaretler;
+    sivilleri, hayvanlari ve hikaye karakterini es gecer.
+  * 5 yuksek kontrastli dusman gorunum stili + kirmizi nokta isik +
+    ekran disi tehdit yon oklari.
+  * Her zaman acik veya sadece nisan alirken gorunen kalin dis cizgili
+    yuksek kontrastli yesil crosshair.
+  * Olumsuzluk (karakter + arac + dusmeme + motordan dusmeme),
+    sinirsiz sarjor/mermi, polis/aranma yok, can/zirh/arac tamir,
+    silah seti doldurma ve karanlik geceleri aydinlatan Gunduz Kilidi.
+  * Ayarlar otomatik olarak mods\SadoMOD_GTA6.ini dosyasina kaydedilir.
+========================================================================

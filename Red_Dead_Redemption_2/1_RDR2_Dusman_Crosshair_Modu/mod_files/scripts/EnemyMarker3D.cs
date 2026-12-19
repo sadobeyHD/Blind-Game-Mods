@@ -42,10 +42,14 @@ namespace EnemyMarker3DMod
         private bool _horseStaminaEnabled = true;
         private bool _flyModeEnabled = false;
         private int _flySpeedIndex = 1;    // 0 = Yavas, 1 = Normal, 2 = Hizli, 3 = Cok Hizli
+        private int _uiScaleIndex = 1;     // 0 = Kompakt, 1 = Orta, 2 = Buyuk, 3 = Cok Buyuk
 
         private bool _menuOpen = false;
         private int _menuIndex = 0;
-        private const int MenuItemCount = 19;
+        private int _menuScroll = 0;
+        private int _lastF5Tick = 0;
+        private const int MenuItemCount = 20;
+        private const int VisibleRows = 10;
 
         private const float MaxDistance = 150.0f;
         private const int ScanIntervalMs = 150;
@@ -142,12 +146,16 @@ namespace EnemyMarker3DMod
 
             if (e.KeyCode == Keys.F5)
             {
+                int tick = Environment.TickCount;
+                if (tick - _lastF5Tick < 220)
+                    return;
+                _lastF5Tick = tick;
                 _menuOpen = !_menuOpen;
                 PlayMenuSound(_menuOpen ? "SELECT" : "BACK");
                 return;
             }
 
-            if (e.KeyCode == Keys.F7)
+            if (e.KeyCode == Keys.F6 || e.KeyCode == Keys.F7)
             {
                 _flyModeEnabled = !_flyModeEnabled;
                 if (!_flyModeEnabled)
@@ -157,7 +165,7 @@ namespace EnemyMarker3DMod
                 }
                 else
                 {
-                    RDR2.UI.Screen.DisplaySubtitle("~COLOR_GREEN~[SadoMOD] Ucma Modu Acik! WASD + Space (Yukari) + Ctrl/C (Asagi) + Shift (Hiz)");
+                    RDR2.UI.Screen.DisplaySubtitle("~COLOR_GREEN~[SadoMOD] Ucma Modu Acik! SPACE/E: Yukari | CTRL/Q/C: Asagi | SHIFT: Hiz");
                 }
                 return;
             }
@@ -172,14 +180,17 @@ namespace EnemyMarker3DMod
                 return;
             }
 
+            int maxVis = (_uiScaleIndex >= 2) ? 9 : VisibleRows;
             if (e.KeyCode == Keys.Up || e.KeyCode == Keys.NumPad8)
             {
                 _menuIndex = (_menuIndex - 1 + MenuItemCount) % MenuItemCount;
+                ClampMenuScroll(maxVis);
                 PlayMenuSound("NAV_UP");
             }
             else if (e.KeyCode == Keys.Down || e.KeyCode == Keys.NumPad2)
             {
                 _menuIndex = (_menuIndex + 1) % MenuItemCount;
+                ClampMenuScroll(maxVis);
                 PlayMenuSound("NAV_DOWN");
             }
             else if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Return || e.KeyCode == Keys.NumPad5 ||
@@ -289,7 +300,24 @@ namespace EnemyMarker3DMod
                     if (dir > 0)
                         TeleportToWaypoint();
                     break;
+                case 19:
+                    _uiScaleIndex = (_uiScaleIndex + dir + 4) % 4;
+                    ClampMenuScroll((_uiScaleIndex >= 2) ? 9 : VisibleRows);
+                    break;
             }
+        }
+
+        private void ClampMenuScroll(int maxVis)
+        {
+            if (_menuIndex < _menuScroll)
+                _menuScroll = _menuIndex;
+            else if (_menuIndex >= _menuScroll + maxVis)
+                _menuScroll = _menuIndex - maxVis + 1;
+            if (_menuScroll < 0)
+                _menuScroll = 0;
+            int maxScroll = Math.Max(0, MenuItemCount - maxVis);
+            if (_menuScroll > maxScroll)
+                _menuScroll = maxScroll;
         }
 
         private void TeleportToWaypoint()
@@ -697,9 +725,9 @@ namespace EnemyMarker3DMod
                 moveRight += 1.0f;
             if (IsVkPressed((int)Keys.A) || Game.IsControlPressed(eInputType.MoveLeftOnly))
                 moveRight -= 1.0f;
-            if (IsVkPressed((int)Keys.Space) || Game.IsDisabledControlPressed(eInputType.Jump))
+            if (IsVkPressed((int)Keys.Space) || IsVkPressed((int)Keys.E) || IsVkPressed((int)Keys.PageUp) || Game.IsDisabledControlPressed(eInputType.Jump))
                 moveUp += 1.0f;
-            if (IsVkPressed(0xA2) || IsVkPressed((int)Keys.C) || Game.IsDisabledControlPressed(eInputType.Duck))
+            if (IsVkPressed(0xA2) || IsVkPressed((int)Keys.Q) || IsVkPressed((int)Keys.C) || IsVkPressed((int)Keys.PageDown) || Game.IsDisabledControlPressed(eInputType.Duck))
                 moveUp -= 1.0f;
 
             float speed = FlySpeeds[(_flySpeedIndex >= 0 && _flySpeedIndex < 4) ? _flySpeedIndex : 1];
@@ -814,7 +842,8 @@ namespace EnemyMarker3DMod
                 }
             }
 
-            // 3. Buyuk Yazili Yuksek Kontrastli Menu
+            // 3. Modern Yuksek Kontrastli Menu & Ucma HUD
+            DrawFlyModeHud();
             DrawAccessibleMenu();
         }
 
@@ -833,22 +862,25 @@ namespace EnemyMarker3DMod
             HUD._DISPLAY_TEXT(varStr, x, y);                               // 0xD79334A4BB99BAD1
         }
 
-        private void GetMenuItemDisplay(int index, out string label, out string valText, out Color valColor)
+        private void GetMenuItemDisplay(int index, out string label, out string valText, out Color valColor, out string desc)
         {
-            Color green = Color.FromArgb(255, 0, 255, 95);
-            Color red = Color.FromArgb(255, 255, 90, 90);
-            Color cyan = Color.FromArgb(255, 120, 235, 255);
-            Color gold = Color.FromArgb(255, 255, 230, 80);
+            Color green = Color.FromArgb(255, 46, 232, 138);
+            Color slate = Color.FromArgb(255, 148, 163, 184);
+            Color cyan = Color.FromArgb(255, 56, 189, 248);
+            Color gold = Color.FromArgb(255, 251, 191, 36);
+            desc = "";
 
             switch (index)
             {
                 case 0:
-                    label = "Dusman Isaretci";
-                    valText = _markersEnabled ? "[Acik]" : "[Kapali]";
-                    valColor = _markersEnabled ? green : red;
+                    label = "Dusman Isaretci (F3)";
+                    desc = "Sadece saldiran dusmanlari isaretler (sivil ve atlari atlar).";
+                    valText = _markersEnabled ? "[ACIK]" : "[KAPALI]";
+                    valColor = _markersEnabled ? green : slate;
                     break;
                 case 1:
                     label = "Dusman Gorunumu";
+                    desc = "Dusmanlarin ekranda nasil vurgulanacagini secer.";
                     if (_visualMode == 0) valText = "< Insan Vucut >";
                     else if (_visualMode == 1) valText = "< Ince + Kafa >";
                     else if (_visualMode == 2) valText = "< Kirmizi Isik >";
@@ -858,6 +890,7 @@ namespace EnemyMarker3DMod
                     break;
                 case 2:
                     label = "Dusman Rengi";
+                    desc = "Isaretci ve isik rengini degistirir.";
                     if (_enemyColorIndex == 0) valText = "< Kirmizi >";
                     else if (_enemyColorIndex == 1) valText = "< Mavi >";
                     else if (_enemyColorIndex == 2) valText = "< Yesil >";
@@ -866,6 +899,7 @@ namespace EnemyMarker3DMod
                     break;
                 case 3:
                     label = "Dusman Dolgu";
+                    desc = "3D dusman isaretcisinin gorunurluk yogunlugunu ayarlar.";
                     if (_enemyAlphaIndex == 0) valText = "< Hafif >";
                     else if (_enemyAlphaIndex == 1) valText = "< Orta >";
                     else if (_enemyAlphaIndex == 2) valText = "< Yuksek >";
@@ -874,6 +908,7 @@ namespace EnemyMarker3DMod
                     break;
                 case 4:
                     label = "Yesil Crosshair";
+                    desc = "Ekran ortasi yuksek kontrastli nisangah stili.";
                     if (_crosshairStyle == 0) valText = "< Daire >";
                     else if (_crosshairStyle == 1) valText = "< Arti (+) >";
                     else if (_crosshairStyle == 2) valText = "< Daire + Arti >";
@@ -882,36 +917,43 @@ namespace EnemyMarker3DMod
                     break;
                 case 5:
                     label = "Crosshair Boyutu";
+                    desc = "Nisangah buyuklugunu olceklendirir.";
                     valText = string.Format("< {0:0.00}x >", _crosshairSizeScale);
                     valColor = cyan;
                     break;
                 case 6:
                     label = "Crosshair Kalinligi";
+                    desc = "Nisangah cizgi kalinligini ayarlar.";
                     valText = string.Format("< {0:0.00}x >", _crosshairThicknessScale);
                     valColor = cyan;
                     break;
                 case 7:
                     label = "Olumsuzluk + Dead Eye";
-                    valText = _godAndAmmoEnabled ? "[Acik]" : "[Kapali]";
-                    valColor = _godAndAmmoEnabled ? green : red;
+                    desc = "Karakter olmez, Dead Eye ve dayaniklilik sinirsiz kalir.";
+                    valText = _godAndAmmoEnabled ? "[ACIK]" : "[KAPALI]";
+                    valColor = _godAndAmmoEnabled ? green : slate;
                     break;
                 case 8:
                     label = "Sinirsiz Sarjor / Mermi";
-                    valText = _infiniteClipEnabled ? "[Acik]" : "[Kapali]";
-                    valColor = _infiniteClipEnabled ? green : red;
+                    desc = "Sarjor degistirmeden kesintisiz ates et.";
+                    valText = _infiniteClipEnabled ? "[ACIK]" : "[KAPALI]";
+                    valColor = _infiniteClipEnabled ? green : slate;
                     break;
                 case 9:
                     label = "At Dayanikliligi + Koruma";
-                    valText = _horseStaminaEnabled ? "[Acik]" : "[Kapali]";
-                    valColor = _horseStaminaEnabled ? green : red;
+                    desc = "Atin yorulmaz ve hasar almaz.";
+                    valText = _horseStaminaEnabled ? "[ACIK]" : "[KAPALI]";
+                    valColor = _horseStaminaEnabled ? green : slate;
                     break;
                 case 10:
-                    label = "Ucma Modu (Serbest)";
-                    valText = _flyModeEnabled ? "[Acik]" : "[Kapali]";
-                    valColor = _flyModeEnabled ? green : red;
+                    label = "Ucma Modu (F6 / F7)";
+                    desc = "SPACE/E: Yukari  |  CTRL/Q/C: Asagi  |  SHIFT: Hizli";
+                    valText = _flyModeEnabled ? "[ACIK]" : "[KAPALI]";
+                    valColor = _flyModeEnabled ? green : slate;
                     break;
                 case 11:
                     label = "Ucma Hizi";
+                    desc = "Serbest ucma modundaki hareket hizini ayarlar.";
                     if (_flySpeedIndex == 0) valText = "< Yavas >";
                     else if (_flySpeedIndex == 1) valText = "< Normal >";
                     else if (_flySpeedIndex == 2) valText = "< Hizli >";
@@ -920,21 +962,25 @@ namespace EnemyMarker3DMod
                     break;
                 case 12:
                     label = "Tum Silahlari ve Mermi Ver";
-                    valText = "[Uygula]";
+                    desc = "Tum hikaye silahlarini tam mermi ile verir.";
+                    valText = "[UYGULA]";
                     valColor = gold;
                     break;
                 case 13:
                     label = "Can + Dead Eye + At Yenile";
-                    valText = "[Uygula]";
+                    desc = "Canini, Dead Eye ve atinin cekirdeklerini doldurur.";
+                    valText = "[UYGULA]";
                     valColor = gold;
                     break;
                 case 14:
                     label = "Atini Yanina Cagir (Isinla)";
-                    valText = "[Uygula]";
+                    desc = "Atini hemen bulundugun yere getirir.";
+                    valText = "[UYGULA]";
                     valColor = gold;
                     break;
                 case 15:
                     label = "Hava Durumu";
+                    desc = "Oyun ici hava durumunu aninda degistirir.";
                     if (_weatherIndex == 0) valText = "< Gunesli >";
                     else if (_weatherIndex == 1) valText = "< Bulutlu >";
                     else if (_weatherIndex == 2) valText = "< Yagmurlu >";
@@ -945,21 +991,33 @@ namespace EnemyMarker3DMod
                     break;
                 case 16:
                     label = "Saat (Gunun Zamani)";
+                    desc = "Gunun saatini hizlica ayarlar.";
                     if (_timePresetIndex == 0) valText = "< Ogle (12:00) >";
-                    else if (_timePresetIndex == 1) valText = "< Gun Batimi (18:30) >";
+                    else if (_timePresetIndex == 1) valText = "< Gun Batimi >";
                     else if (_timePresetIndex == 2) valText = "< Gece (00:00) >";
                     else valText = "< Sabah (07:00) >";
                     valColor = cyan;
                     break;
                 case 17:
                     label = "Polis Aranmasi Engelle";
-                    valText = _neverWantedEnabled ? "[Acik]" : "[Kapali]";
-                    valColor = _neverWantedEnabled ? green : red;
+                    desc = "Aranma seviyesi cikmaz, kanun adamlari saldirmaz.";
+                    valText = _neverWantedEnabled ? "[ACIK]" : "[KAPALI]";
+                    valColor = _neverWantedEnabled ? green : slate;
                     break;
                 case 18:
                     label = "Harita Isaretine Isinlan";
-                    valText = "[Uygula]";
+                    desc = "Haritada isaretli noktaya isinlar.";
+                    valText = "[UYGULA]";
                     valColor = gold;
+                    break;
+                case 19:
+                    label = "Menu Boyutu";
+                    desc = "Menu panelinin ve yazilarin boyutunu ayarlar.";
+                    if (_uiScaleIndex == 0) valText = "< Kompakt >";
+                    else if (_uiScaleIndex == 1) valText = "< Orta >";
+                    else if (_uiScaleIndex == 2) valText = "< Buyuk >";
+                    else valText = "< Cok Buyuk >";
+                    valColor = cyan;
                     break;
                 default:
                     label = "";
@@ -969,94 +1027,182 @@ namespace EnemyMarker3DMod
             }
         }
 
+        private void DrawFlyModeHud()
+        {
+            if (!_flyModeEnabled || _menuOpen)
+                return;
+            string[] speedLabels = new string[] { "Yavas", "Normal", "Hizli", "Cok Hizli" };
+            string sp = speedLabels[(_flySpeedIndex >= 0 && _flySpeedIndex < 4) ? _flySpeedIndex : 1];
+            string hud = string.Format(
+                "UCMA MODU [{0}]  |  Yuksel: SPACE / E / PgUp  |  Alcal: CTRL / Q / C  |  Hizli: SHIFT  |  F6/F7: Kapat",
+                sp);
+            const float w = 0.66f;
+            const float h = 0.036f;
+            const float x = 0.50f - w * 0.5f;
+            const float y = 0.938f;
+            GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(1);
+            DrawRectTopLeft(x + 0.002f, y + 0.002f, w, h, 0, 0, 0, 110);
+            DrawRectTopLeft(x, y, w, h, 11, 15, 23, 232);
+            DrawRectTopLeft(x, y, w, 0.0025f, 0, 229, 153, 255);
+            GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(4);
+            DrawHudText(hud, 0.50f, y + 0.007f, 0.32f, 230, 238, 248, 255, true);
+        }
+
         private void DrawAccessibleMenu()
         {
             if (!_menuOpen)
                 return;
 
-            const float panelWidth = 0.58f;
-            const float xLeft = 0.50f - (panelWidth * 0.5f);
-            const float headerY = 0.05f;
-            const float headerH = 0.068f;
-            const float rowH = 0.039f;
-            const float sepH = 0.002f;
-            const float footerH = 0.054f;
-            const float totalH = headerH + (rowH * MenuItemCount) + footerH;
+            float[] kPanelW  = new float[] { 0.375f, 0.435f, 0.495f, 0.555f };
+            float[] kHeaderH = new float[] { 0.058f, 0.066f, 0.074f, 0.082f };
+            float[] kSubH    = new float[] { 0.030f, 0.034f, 0.038f, 0.042f };
+            float[] kRowH    = new float[] { 0.041f, 0.047f, 0.053f, 0.059f };
+            float[] kDescH   = new float[] { 0.040f, 0.045f, 0.050f, 0.055f };
+            float[] kFooterH = new float[] { 0.033f, 0.037f, 0.041f, 0.045f };
+            float[] kTitleSz = new float[] { 0.52f,  0.58f,  0.65f,  0.72f  };
+            float[] kRowSz   = new float[] { 0.38f,  0.43f,  0.48f,  0.54f  };
+            float[] kSmallSz = new float[] { 0.29f,  0.33f,  0.37f,  0.41f  };
+
+            int sc = (_uiScaleIndex >= 0 && _uiScaleIndex <= 3) ? _uiScaleIndex : 1;
+            int maxVis = (sc >= 2) ? 9 : VisibleRows;
+
+            float panelW  = kPanelW[sc];
+            float headerH = kHeaderH[sc];
+            float subH    = kSubH[sc];
+            float rowH    = kRowH[sc];
+            float descH   = kDescH[sc];
+            float footerH = kFooterH[sc];
+            float titleSz = kTitleSz[sc];
+            float rowSz   = kRowSz[sc];
+            float smallSz = kSmallSz[sc];
+
+            int visSlots = Math.Min(maxVis, MenuItemCount);
+            float rowsTotalH = rowH * visSlots;
+            float totalH = headerH + subH + rowsTotalH + descH + footerH;
+            float xLeft = 0.50f - panelW * 0.5f;
+            float xRight = xLeft + panelW;
+            float headerY = Math.Max(0.05f, (1.0f - totalH) * 0.46f);
 
             float aspect = RDR2.UI.Screen.AspectRatio;
             if (aspect < 0.5f || aspect > 4.0f)
                 aspect = 16.0f / 9.0f;
 
-            const float borderY = 0.0045f;
+            const float borderY = 0.0018f;
             float borderX = borderY / aspect;
 
             GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(1);
 
-            // 4 ayri kenar seridi (ic kisimla ust uste binmez, titreme yapmaz)
-            DrawRectTopLeft(xLeft - borderX, headerY - borderY, panelWidth + borderX * 2.0f, borderY, 0, 255, 95, 255);
-            DrawRectTopLeft(xLeft - borderX, headerY + totalH, panelWidth + borderX * 2.0f, borderY, 0, 255, 95, 255);
-            DrawRectTopLeft(xLeft - borderX, headerY, borderX, totalH, 0, 255, 95, 255);
-            DrawRectTopLeft(xLeft + panelWidth, headerY, borderX, totalH, 0, 255, 95, 255);
+            // Golge + koyu cam arka plan + ince cerceve
+            DrawRectTopLeft(xLeft + borderX * 2.0f, headerY + borderY * 2.0f, panelW, totalH, 0, 0, 0, 115);
+            DrawRectTopLeft(xLeft - borderX, headerY - borderY, panelW + borderX * 2.0f, borderY, 37, 51, 70, 232);
+            DrawRectTopLeft(xLeft - borderX, headerY + totalH, panelW + borderX * 2.0f, borderY, 37, 51, 70, 232);
+            DrawRectTopLeft(xLeft - borderX, headerY, borderX, totalH, 37, 51, 70, 232);
+            DrawRectTopLeft(xRight, headerY, borderX, totalH, 37, 51, 70, 232);
 
-            // Baslik cubugu (buyuk yazi)
-            DrawRectTopLeft(xLeft, headerY, panelWidth, headerH, 0, 120, 48, 250);
+            // Iki tonlu koyu lacivert baslik + zumrut yesili alt cizgi
+            DrawRectTopLeft(xLeft, headerY, panelW, headerH * 0.55f, 16, 32, 52, 255);
+            DrawRectTopLeft(xLeft, headerY + headerH * 0.55f, panelW, headerH * 0.45f - 0.0025f, 13, 25, 41, 255);
+            DrawRectTopLeft(xLeft, headerY + headerH - 0.0025f, panelW, 0.0025f, 0, 229, 153, 255);
 
-            // Satirlar (tek katman, ust uste binen dikdortgen yok)
-            float y = headerY + headerH;
-            for (int i = 0; i < MenuItemCount; i++)
+            // Alt baslik cubugu
+            float subY = headerY + headerH;
+            DrawRectTopLeft(xLeft, subY, panelW, subH, 9, 13, 20, 245);
+
+            // Satirlar
+            float y = subY + subH;
+            for (int slot = 0; slot < visSlots; slot++)
             {
+                int i = _menuScroll + slot;
+                if (i >= MenuItemCount)
+                    break;
+
                 bool selected = (i == _menuIndex);
-                float bodyH = rowH - sepH;
+                float bodyH = rowH - 0.001f;
                 if (selected)
                 {
-                    DrawRectTopLeft(xLeft, y, panelWidth, bodyH, 255, 225, 0, 248);
+                    DrawRectTopLeft(xLeft, y, 0.0032f, bodyH, 0, 255, 136, 255);
+                    DrawRectTopLeft(xLeft + 0.0032f, y, panelW - 0.0032f, bodyH, 16, 62, 50, 240);
                 }
-                else if ((i % 2) == 0)
+                else if ((slot % 2) == 0)
                 {
-                    DrawRectTopLeft(xLeft, y, panelWidth, bodyH, 18, 22, 32, 238);
+                    DrawRectTopLeft(xLeft, y, panelW, bodyH, 13, 19, 29, 232);
                 }
                 else
                 {
-                    DrawRectTopLeft(xLeft, y, panelWidth, bodyH, 26, 32, 46, 238);
+                    DrawRectTopLeft(xLeft, y, panelW, bodyH, 17, 24, 36, 232);
                 }
 
-                DrawRectTopLeft(xLeft, y + bodyH, panelWidth, sepH, 60, 80, 100, 210);
+                DrawRectTopLeft(xLeft, y + bodyH, panelW, 0.001f, 30, 41, 59, 155);
                 y += rowH;
             }
 
-            // Alt bilgi cubugu
-            DrawRectTopLeft(xLeft, y, panelWidth, footerH, 10, 14, 22, 248);
-
-            // Yazilari ust katmanda (order 4) ciz - arka planla cakismaz ve titremez
-            GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(4);
-            DrawHudText("SADOMOD RDR2", 0.50f, headerY + 0.017f, 0.65f, 255, 255, 255, 255, true);
-
-            y = headerY + headerH;
-            for (int i = 0; i < MenuItemCount; i++)
+            // Sag kaydirma cubugu
+            if (MenuItemCount > visSlots)
             {
+                float sbW = 0.0028f;
+                float sbX = xRight - 0.0045f;
+                float sbY = subY + subH + 0.002f;
+                float sbH = rowsTotalH - 0.004f;
+                DrawRectTopLeft(sbX, sbY, sbW, sbH, 30, 41, 59, 150);
+                float thumbFrac = (float)visSlots / (float)MenuItemCount;
+                float thumbH = Math.Max(0.016f, sbH * thumbFrac);
+                float maxScroll = (float)(MenuItemCount - visSlots);
+                float scrollFrac = (maxScroll > 0.0f) ? ((float)_menuScroll / maxScroll) : 0.0f;
+                float thumbY = sbY + (sbH - thumbH) * scrollFrac;
+                DrawRectTopLeft(sbX, thumbY, sbW, thumbH, 0, 229, 153, 220);
+            }
+
+            // Aciklama & Alt bilgi cubuklari
+            DrawRectTopLeft(xLeft, y, panelW, 0.0012f, 37, 51, 70, 232);
+            DrawRectTopLeft(xLeft, y + 0.0012f, panelW, descH - 0.0012f, 9, 13, 20, 245);
+            y += descH;
+
+            DrawRectTopLeft(xLeft, y, panelW, 0.0012f, 30, 41, 59, 205);
+            DrawRectTopLeft(xLeft, y + 0.0012f, panelW, footerH - 0.0012f, 7, 10, 16, 250);
+
+            // Yazilari ust katmanda (order 4) ciz
+            GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(4);
+            float badgeCenterX = xRight - 0.062f;
+
+            DrawHudText("SADOMOD RDR2", xLeft + 0.012f, headerY + (headerH - 0.030f) * 0.42f, titleSz, 255, 255, 255, 255, false);
+            DrawHudText("v1.2 | F5", xRight - 0.036f, headerY + (headerH - 0.020f) * 0.48f, smallSz, 0, 229, 153, 255, true);
+
+            DrawHudText("ERISILEBILIRLIK YARDIMCISI", xLeft + 0.012f, subY + (subH - 0.018f) * 0.42f, smallSz, 140, 168, 200, 255, false);
+            DrawHudText(string.Format("{0} / {1}", _menuIndex + 1, MenuItemCount), xRight - 0.036f, subY + (subH - 0.018f) * 0.42f, smallSz, 140, 168, 200, 255, true);
+
+            y = subY + subH;
+            string activeDesc = "";
+            for (int slot = 0; slot < visSlots; slot++)
+            {
+                int i = _menuScroll + slot;
+                if (i >= MenuItemCount)
+                    break;
+
                 bool selected = (i == _menuIndex);
                 string label;
                 string valText;
                 Color valColor;
-                GetMenuItemDisplay(i, out label, out valText, out valColor);
-
-                float textY = y + 0.011f;
+                string itemDesc;
+                GetMenuItemDisplay(i, out label, out valText, out valColor, out itemDesc);
                 if (selected)
-                {
-                    DrawHudText("> " + label, xLeft + 0.022f, textY, 0.48f, 0, 0, 0, 255, false);
-                    DrawHudText(valText, xLeft + 0.44f, textY, 0.48f, 0, 0, 0, 255, false);
-                }
-                else
-                {
-                    DrawHudText(label, xLeft + 0.022f, textY, 0.48f, 255, 255, 255, 255, false);
-                    DrawHudText(valText, xLeft + 0.44f, textY, 0.48f, valColor.R, valColor.G, valColor.B, 255, false);
-                }
+                    activeDesc = itemDesc;
+
+                float textY = y + (rowH - 0.020f) * 0.42f;
+                int lr = selected ? 255 : 216;
+                int lg = selected ? 255 : 226;
+                int lb = selected ? 255 : 240;
+                DrawHudText(label, xLeft + 0.012f, textY, rowSz, lr, lg, lb, 255, false);
+                DrawHudText(valText, badgeCenterX, textY, rowSz, valColor.R, valColor.G, valColor.B, 255, true);
 
                 y += rowH;
             }
 
-            DrawHudText("Yukari/Asagi: Sec  |  Enter / Sag-Sol: Degistir  |  F5 / Backspace: Kapat",
-                0.50f, y + 0.014f, 0.38f, 235, 245, 255, 255, true);
+            if (!string.IsNullOrEmpty(activeDesc))
+                DrawHudText(activeDesc, xLeft + 0.012f, y + (descH - 0.018f) * 0.42f, smallSz, 203, 213, 225, 255, false);
+            y += descH;
+
+            DrawHudText("Yukari/Asagi Sec  |  Sag/Sol/Enter Degistir  |  ESC / F5 Kapat",
+                xLeft + panelW * 0.5f, y + (footerH - 0.018f) * 0.42f, smallSz, 148, 163, 184, 255, true);
         }
 
         private bool IsHoldingWeaponOrAiming(Player playerObj, Ped player)

@@ -17,7 +17,8 @@
 | **Crysis Remastered** | [Crysis_Remastered](./Crysis_Remastered/) | Crysis Remastered DX11 modu, kurulum/kaldırma ve C++ kaynak kodları |
 | **Sniper Elite V2 Remastered & 3** | [Sniper_Elite_V2R_ve_3](./Sniper_Elite_V2R_ve_3/) | SE V2R (64-bit) & SE3 (32-bit) modları, kurulum/kaldırma ve C++ kaynak kodları |
 | **Grand Theft Auto IV (Complete Edition)** | [GTA_4](./GTA_4/) | Canlı renk modu, 3D/2D kırmızı düşman işaretçi, yeşil crosshair, karakter+araç ölümsüzlük, sınırsız mermi/şarjör, aranma kapatma, uçma modu, kaynak kod |
-| **Grand Theft Auto V (Enhanced & Legacy)** | [GTA_5_Enhanced](./GTA_5_Enhanced/) | 3D kırmızı düşman vücut işaretçisi, yeşil crosshair, karakter+araç ölümsüzlük, sınırsız mermi/şarjör, aranma kapatma, kaynak kod |
+| **Grand Theft Auto V (Enhanced & Legacy)** | [GTA_5_Enhanced](./GTA_5_Enhanced/) | 3D kırmızı düşman vücut işaretçisi, yeşil crosshair, araç çağırma, ölümsüzlük, sınırsız mermi/şarjör, aranma kapatma, modern ortalı menü, kaynak kod |
+| **Grand Theft Auto VI (Vodka / ViceHook)** | [GTA_6](./GTA_6/) | 5 stilli düşman işaretçi, özelleştirilebilir crosshair, 290+ araç çağırma (canlı arama), ölümsüzlük, sınırsız mermi, uçma modu, gündüz kilidi, modern ortalı menü, kaynak kod |
 
 ---
 
@@ -68,8 +69,12 @@
 - **Menü Kontrolü:** `F5` Büyük SadoMOD Menüsü Aç/Kapat • `F2` Hızlı Crosshair Değiştir • `F6` Hızlı Uçma Modu Aç/Kapat • `Yukarı/Aşağı` Seç • `Enter / Sağ-Sol` Değiştir/Uygula • `Backspace / F5` Kapat
 
 ### Grand Theft Auto V (Enhanced & Legacy)
-- **Özellikler:** Tek tuşla açılan **büyük yazılı, yüksek kontrastlı SadoMOD menüsü**, saldıran düşman NPC'ler için 3D kırmızı kemik/vücut silueti ve kırmızı ışık (sivilleri işaretlemez), yüksek kontrastlı yeşil crosshair, karakter + araç ölümsüzlüğü, sınırsız mermi & şarjör, sınırsız özel yetenek, polis/aranma kapatma, isteğe bağlı serbest **uçma modu (Noclip)** + hız ayarı, tek tıkla tüm hikaye silahları ve can/zırh/araç tamiri.
-- **Menü Kontrolü:** `F5` Büyük SadoMOD Menüsü Aç/Kapat • `Yukarı/Aşağı` Seç • `Enter / Sağ-Sol` Değiştir/Uygula • `Backspace / F5` Kapat
+- **Özellikler:** Tek tuşla açılan **modern koyu cam, ekran ortalı, 4 boyutlu (`Kompakt / Orta / Büyük / Çok Büyük`) SadoMOD menüsü**, saldıran düşman NPC'ler için 3D kırmızı kemik/vücut silueti ve kırmızı ışık (sivilleri işaretlemez), yüksek kontrastlı yeşil crosshair, **60+ araçlı kategorili araç çağırma menüsü**, karakter + araç ölümsüzlüğü, sınırsız mermi & şarjör, sınırsız özel yetenek, polis/aranma kapatma, serbest **uçma modu (`F6`)** + hız ayarı, tek tıkla tüm hikaye silahları ve can/zırh/araç tamiri.
+- **Menü Kontrolü:** `F5` SadoMOD Menüsü Aç/Kapat • `Yukarı/Aşağı` Seç • `Enter / Sağ-Sol` Değiştir/Uygula • `ESC / Backspace / F5` Kapat
+
+### Grand Theft Auto VI (Vodka / ViceHook)
+- **Özellikler:** Tek tuşla açılan **modern koyu cam, ekran ortalı, 4 boyutlu (`Kompakt / Orta / Büyük / Çok Büyük`) SadoMOD menüsü**, saldıran düşman NPC'ler için 5 farklı görünüm stili + yön okları (sivilleri ve hayvanları işaretlemez), tam özelleştirilebilir yüksek kontrastlı crosshair (`F2`), **290+ araçlı kategorili ve canlı aramalı Araç Çağırma alt menüsü**, karakter + araç ölümsüzlüğü ve düşmeme, sınırsız mermi & şarjör, polis/aranma yok, serbest **uçma modu (`F6` - mouse yönüne dönüş)**, harita işaretine ışınlanma (`F7`), **Aydınlık Gündüz Kilidi (`F8`)**, silah seti ve can/zırh/araç tamiri.
+- **Menü Kontrolü:** `F5` SadoMOD Menüsü Aç/Kapat • `F2` Crosshair • `F3` Düşman İşaretçi • `F6` Uçma Modu • `F7` Işınlan • `F8` Gündüz Kilidi • `ESC / Backspace / F5` Kapat
 
 ---
 

@@ -67,8 +67,12 @@ if %ERRORLEVEL% EQU 0 (
     echo [BASARILI] Mod basariyla kuruldu!
     echo.
     echo Oyun ici kisayollar:
-    echo   F8 : 3D Kirmizi Dusman Isaretciyi Ac / Kapat
-    echo   F9 : Boyut / Gorunum Modunu Degistir ^(Normal / Buyuk / Sadece Kafa^)
+    echo   F5  : Sinirsiz Sarjor ^(Sarjor Degistirmeme^) Ac / Kapat
+    echo   F6  : 3D Dusman Vucut Sekli Isaretcisi Ac / Kapat
+    echo   F7  : Olumsuzluk + Sinirsiz Mermi Ac / Kapat
+    echo   F9  : Gorunum Modu ^(Vucut Sekli / Ince Vucut / Saf Model + Isik / Silindir^)
+    echo   F10 : Yesil Crosshair Cesidi ^(Daire / Arti / Daire+Arti / Kapali^)
+    echo   F11 : Tum Silahlari ve Mermileri Ver
     echo.
     echo Not: Sadece Hikaye Modu ^(Story Mode^) icin kullanin.
 ) else (
