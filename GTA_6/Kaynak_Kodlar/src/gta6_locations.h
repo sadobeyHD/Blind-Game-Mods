@@ -18,7 +18,7 @@ struct Gta6LocationDef {
     const char* desc;
     float       x;
     float       y;
-    float       z;
+    float       z; // <= -900.0f => otomatik zemin (ground Z) bul
     uint8_t     cat;
 };
 
@@ -26,7 +26,10 @@ static const Gta6LocationDef kGta6Locations[] = {
     { "Acai Dreams Skybar", "South Beach high-rise rooftop bar overlooking ocean (133m)", 1968.68f, -293.68f, 132.94f, 1 },
     { "Barrage Gun Supply", "Far Keys island gun supply store", -6421.26f, -6345.65f, 3.36f, 1 },
     { "Beachside Club Strip", "Sahil kulup ve barlar caddesi", 1585.00f, -1690.00f, 10.00f, 1 },
+    { "Bite Restoran (Rockridge)", "Rockridge bolgesi restoran", -1377.00f, 782.00f, -999.00f, 1 },
+    { "Cafe Carraway (Tequesta)", "Tequesta kafe ve restoran", -902.00f, -1060.00f, -999.00f, 1 },
     { "Capri Country Club", "Upscale Western Leonida golf & country club", -7228.50f, 165.60f, 6.80f, 1 },
+    { "Chacey's Restoran (Southside)", "Southside bolgesi restoran", -1763.00f, -2514.00f, -999.00f, 1 },
     { "Coastal Golf and Country Club", "Sahil golf ve kulup", 1190.00f, -150.00f, 18.00f, 1 },
     { "Delights Cabaret (Strip Club)", "Port Gellhorn strip club & cabaret", -6361.24f, 3588.36f, 7.80f, 1 },
     { "Doigt d'Or (Beach Club)", "South Beach upscale lounge & club", 1941.60f, 1154.50f, 5.30f, 1 },
@@ -36,6 +39,8 @@ static const Gta6LocationDef kGta6Locations[] = {
     { "Jack of Hearts (Club)", "Iconic Vice City nightlife & strip club", -676.60f, 1231.90f, 2.80f, 1 },
     { "Jacob's Tavern", "Northern Leonida roadside tavern", -1106.60f, 6478.30f, 30.70f, 1 },
     { "Kingpin Bowling", "Port Gellhorn bowling alley & arcade", -6414.76f, 3215.65f, 5.50f, 1 },
+    { "Kurt's Barber Shop (Kuafor)", "Hamlet bolgesi kuafor / berber dukkani", -2573.00f, -3556.00f, -999.00f, 1 },
+    { "Lou's Restoran (Rockridge)", "Rockridge bolgesi restoran", -1312.00f, 919.00f, -999.00f, 1 },
     { "Midtown Neon Club Lounge", "Midtown neon kulup ve lounge", 920.00f, -1420.00f, 18.00f, 1 },
     { "Midtown Neon District", "Midtown neon eglence bolgesi", 880.00f, -1350.00f, 19.00f, 1 },
     { "Mount Hailes Club", "Northern Leonida Mount Hailes golf resort", -1147.30f, 5338.39f, 35.48f, 1 },
@@ -44,15 +49,22 @@ static const Gta6LocationDef kGta6Locations[] = {
     { "Palm Strip Boulevard", "Palmiyeli sahil bulvari", 1520.00f, -1420.00f, 10.00f, 1 },
     { "Shore Club", "Vice City waterfront resort & club", -386.07f, 1044.62f, 3.30f, 1 },
     { "Sixth & Harper Shopping Mall", "South Beach open-air shopping center", 1564.53f, 216.90f, 3.10f, 1 },
+    { "The Old Mill Barber Shop (Kuafor)", "Millport bolgesi kuafor / berber dukkani", -1091.00f, 6488.00f, -999.00f, 1 },
     { "The Rusty Anchor", "Leonida Keys waterfront dive bar", -2246.22f, -5274.10f, 4.10f, 1 },
     { "The Thirsty Wolf", "Lake Leonida lakeside tavern & biker bar", -2022.72f, 3899.54f, 26.20f, 1 },
     { "The Vault (Nightclub)", "Downtown Vice City underground bank-vault nightclub", -785.20f, 489.36f, 3.00f, 1 },
     { "Vice City Casino", "Vice City waterfront casino complex", -107.50f, 3136.70f, 3.00f, 1 },
     { "Autograph Aviation", "VCIA west executive aviation terminal", -2707.44f, -56.40f, 4.10f, 2 },
+    { "Bayside Catalan Blvd Duragi", "Catalan Blvd / Bayside Otobus-Metrobus Duragi", -407.00f, 523.00f, -999.00f, 2 },
+    { "Bayside Rialto Cswy Duragi", "Rialto Cswy / Bayside Otobus-Metrobus Duragi", -308.00f, 994.00f, -999.00f, 2 },
     { "Brian's Marina", "Key Lento marina & fence dockyard", -2519.24f, -5888.08f, 3.70f, 2 },
     { "Coastal Harbor Pier", "Coastal Harbor Pier (Menyoo)", -2432.80f, -5869.00f, 4.60f, 2 },
+    { "Crosstown Kuzey Metro Duragi", "Kuzey Crosstown Metro Duragi", -699.00f, 992.00f, -999.00f, 2 },
+    { "Crosstown Metro Istasyonu", "Crosstown Metromover Duragi", -405.00f, -239.00f, -999.00f, 2 },
+    { "Downtown Metro Istasyonu", "Vice City Downtown Metro Duragi", -519.00f, -4.00f, -999.00f, 2 },
     { "East Coast Causeway", "Dogu sahil koprusu", 1150.00f, -680.00f, 16.00f, 2 },
     { "Eastside Cargo Docks", "Dogu kargo rihitimi", 1280.00f, -2810.00f, 9.00f, 2 },
+    { "Fleeca Field Metro Istasyonu", "Rockridge Fleeca Field Metro Duragi", -1531.00f, 1178.00f, -999.00f, 2 },
     { "Flying Whale", "Western coast seaplane tour hangar", -6557.10f, -438.96f, 2.40f, 2 },
     { "H J Edwards Airport", "Regional coastal airport in Southwestern Leonida", -5918.50f, -2384.30f, 2.70f, 2 },
     { "Hangar Services Vice", "VCIA private jet hangar", -1928.99f, -348.50f, 3.40f, 2 },
@@ -63,9 +75,16 @@ static const Gta6LocationDef kGta6Locations[] = {
     { "Northern Bay Overpass", "Kuzey korfez ust gecidi", 210.00f, 1240.00f, 32.00f, 2 },
     { "Pine Valley Airstrip", "Pine Valley ucak pisti", -340.00f, 3220.00f, 48.00f, 2 },
     { "Port VC Terminal", "Port Vice City cruise & cargo terminal", 384.45f, -387.78f, 5.00f, 2 },
+    { "Rockridge Otobus / Metrobus Duragi", "Rockridge Otobus ve Metrobus Duragi", -1326.00f, 748.00f, -999.00f, 2 },
+    { "Salton Otobus / Metrobus Terminali", "Salton Ana Otobus ve Metrobus Istasyonu", -1472.00f, -153.00f, -999.00f, 2 },
     { "South Bay Marina", "South Bay tekne marinasi", 1640.00f, -2450.00f, 8.00f, 2 },
+    { "Stockyard Otobus / Metrobus Duragi", "Stockyard Otobus ve Metrobus Duragi", -1361.00f, 703.00f, -999.00f, 2 },
+    { "Tequesta Metro Istasyonu (Bati)", "Tequesta Bati Metro Duragi", -813.00f, -834.00f, -999.00f, 2 },
+    { "Tequesta Metro Istasyonu (Guney)", "Tequesta Metromover Duragi", -460.00f, -1097.00f, -999.00f, 2 },
     { "VCIA Airfield Apron", "Vice City International Airport runway & apron", -1628.14f, -1280.53f, 2.70f, 2 },
     { "VCIA Central Terminal", "Vice City International Airport main terminal", -2337.45f, -763.49f, 10.10f, 2 },
+    { "VCIA Havalimani Metro Istasyonu", "Salton / VCIA Metromover Duragi", -898.00f, -1214.00f, -999.00f, 2 },
+    { "Vice City Arts Center Metro", "Downtown Arts Center Metromover Duragi", -555.00f, -291.00f, -999.00f, 2 },
     { "Westside Industrial Yard", "Bati sanayi ve demiryolu sahasi", -1680.00f, -1140.00f, 18.00f, 2 },
     { "Wetlands Airboat Dock", "Bataklik airboat iskelesi", -2150.00f, 420.00f, 5.50f, 2 },
     { "Wild Hog Airfield", "Remote dirt airstrip in Northwest Leonida", -7241.46f, 3421.12f, 7.47f, 2 },
@@ -214,19 +233,21 @@ static const Gta6LocationDef kGta6Locations[] = {
 
 static constexpr int kGta6LocationCount = (int)(sizeof(kGta6Locations) / sizeof(kGta6Locations[0]));
 
-static const uint64_t kGta6TransitVehHashes[] = {
-    0x04183f18c5bb63b7ULL, // Whiffler Transit Bus (Damaged)
-    0x0d9ca116d9c1b64aULL, // Metro Train
-    0x36d5b35f2db4decfULL, // Airmule Freight Train
-    0x64784d26585b4c19ULL, // Freight Container Freight Train
-    0x684a6b97b6b0ac27ULL, // Whiffler Transit Bus
-    0x8b94586263ca99c1ULL, // Whiffler Transit Bus (Wrecked)
-    0x8fdcf2bd589c7ca0ULL, // Declasse Rental Bus
-    0x9c1ef98e53d915cfULL, // Freight Train
-    0x9d6ce81487aafe39ULL, // Freight Car Freight Train
-    0xc38702a78b32861bULL, // Vapid Shuttle
-    0xe083106878133705ULL, // Lapwing Nimbus
-    0xeebae6ad3830e800ULL, // Whiffler Airport Bus
-    0xfc6d3606fce5c4b4ULL, // Metromule Freight Train
+// Rastgele Metro / Metrobus Duragina Isinlanma Havuzu (13 dogrulanmis durak)
+static const Gta6LocationDef kGta6TransitStops[] = {
+    { "Downtown Metro Istasyonu", "Vice City Downtown Metro Duragi", -519.00f, -4.00f, -999.00f, 2 },
+    { "Vice City Arts Center Metro", "Downtown Arts Center Metromover Duragi", -555.00f, -291.00f, -999.00f, 2 },
+    { "Crosstown Metro Istasyonu", "Crosstown Metromover Duragi", -405.00f, -239.00f, -999.00f, 2 },
+    { "Crosstown Kuzey Metro Duragi", "Kuzey Crosstown Metro Duragi", -699.00f, 992.00f, -999.00f, 2 },
+    { "Tequesta Metro Istasyonu (Guney)", "Tequesta Metromover Duragi", -460.00f, -1097.00f, -999.00f, 2 },
+    { "Tequesta Metro Istasyonu (Bati)", "Tequesta Bati Metro Duragi", -813.00f, -834.00f, -999.00f, 2 },
+    { "VCIA Havalimani Metro Istasyonu", "Salton / VCIA Metromover Duragi", -898.00f, -1214.00f, -999.00f, 2 },
+    { "Fleeca Field Metro Istasyonu", "Rockridge Fleeca Field Metro Duragi", -1531.00f, 1178.00f, -999.00f, 2 },
+    { "Salton Otobus / Metrobus Terminali", "Salton Ana Otobus ve Metrobus Istasyonu", -1472.00f, -153.00f, -999.00f, 2 },
+    { "Bayside Catalan Blvd Duragi", "Catalan Blvd / Bayside Otobus-Metrobus Duragi", -407.00f, 523.00f, -999.00f, 2 },
+    { "Bayside Rialto Cswy Duragi", "Rialto Cswy / Bayside Otobus-Metrobus Duragi", -308.00f, 994.00f, -999.00f, 2 },
+    { "Rockridge Otobus / Metrobus Duragi", "Rockridge Otobus ve Metrobus Duragi", -1326.00f, 748.00f, -999.00f, 2 },
+    { "Stockyard Otobus / Metrobus Duragi", "Stockyard Otobus ve Metrobus Duragi", -1361.00f, 703.00f, -999.00f, 2 },
 };
-static constexpr int kGta6TransitVehCount = (int)(sizeof(kGta6TransitVehHashes) / sizeof(kGta6TransitVehHashes[0]));
+
+static constexpr int kGta6TransitStopCount = (int)(sizeof(kGta6TransitStops) / sizeof(kGta6TransitStops[0]));

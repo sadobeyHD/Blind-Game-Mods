@@ -2141,13 +2141,54 @@ namespace
             return;
 
         g_TeleportBusy = true;
-        Vector3 dest{ x, y, z + 0.6f, 0.0f };
         ENTITY::FREEZE_ENTITY_POSITION(mover, TRUE);
         ENTITY::SET_ENTITY_INVINCIBLE(mover, TRUE);
+
+        Vector3 dest{ x, y, z + 0.6f, 0.0f };
+        if (z <= -900.0f)
+        {
+            // Otomatik zemin (Ground-Z) tespiti: durak / restoran / kuafor koordinatlari icin
+            static const float kProbeHeights[] = { 35.0f, 110.0f, 10.0f, 220.0f, 400.0f };
+            bool foundGround = false;
+            float groundZ = 8.0f;
+            for (float h : kProbeHeights)
+            {
+                Vector3 probeAt{ x, y, h, 0.0f };
+                ENTITY::SET_ENTITY_COORDS(mover, probeAt, FALSE, FALSE, FALSE, FALSE, -1.0f);
+                double stepEnd = NowSeconds() + 0.45;
+                while (NowSeconds() < stepEnd)
+                {
+                    if (!SafeExists(mover))
+                    {
+                        g_TeleportBusy = false;
+                        return;
+                    }
+                    STREAMING::REQUEST_COLLISION_AT_COORD(probeAt);
+                    ENTITY::SET_ENTITY_COORDS(mover, probeAt, FALSE, FALSE, FALSE, FALSE, -1.0f);
+
+                    alignas(16) float zBuf[4] = {};
+                    alignas(16) float nBuf[4] = {};
+                    Vector3 castFrom{ x, y, 800.0f, 0.0f };
+                    if (MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD(
+                            castFrom, reinterpret_cast<Any>(zBuf), reinterpret_cast<Any>(nBuf)) &&
+                        std::isfinite(zBuf[0]) && zBuf[0] > -20.0f)
+                    {
+                        groundZ = zBuf[0];
+                        foundGround = true;
+                        break;
+                    }
+                    WAIT(0);
+                }
+                if (foundGround)
+                    break;
+            }
+            dest = Vector3{ x, y, groundZ + 1.0f, 0.0f };
+        }
+
         ENTITY::SET_ENTITY_COORDS(mover, dest, FALSE, FALSE, FALSE, FALSE, -1.0f);
 
         // Ic mekan / zemin carpisma yuklenmesini bekle
-        double waitUntil = NowSeconds() + 0.55;
+        double waitUntil = NowSeconds() + 0.50;
         while (NowSeconds() < waitUntil)
         {
             if (!SafeExists(mover))
@@ -2174,77 +2215,34 @@ namespace
 
         char msg[160] = {};
         std::snprintf(msg, sizeof(msg), "Işınlandın: %s", (label && label[0]) ? label : "Hedef Konum");
-        ShowToast(msg, 0x00E599FFu, 3.2);
+        ShowToast(msg, 0x00E599FFu, 3.4);
     }
 
     void TeleportToNearestTransitFiber(const Ped& me)
     {
-        if (!SafeExists(me))
+        (void)me;
+        if (kGta6TransitStopCount <= 0)
             return;
+        static int s_LastStopIdx = -1;
+        static uint32_t s_Rng = 0x5A0D0616u;
+        s_Rng ^= static_cast<uint32_t>(GetTickCount64() & 0xFFFFFFFFu);
+        s_Rng = s_Rng * 1664525u + 1013904223u;
 
-        std::vector<Entity> pool(256);
-        int count = worldGetAll(VH_WORLD_VEHICLES, pool.data(), static_cast<int>(pool.size()));
-        if (count <= 0)
-        {
-            ShowToast("Yakında aktif metro, tren veya otobüs bulunamadı.", 0xFF5A5AFFu, 3.0);
-            return;
-        }
-        if (count > static_cast<int>(pool.size()))
-            count = static_cast<int>(pool.size());
+        int pick = static_cast<int>(s_Rng % static_cast<uint32_t>(kGta6TransitStopCount));
+        if (kGta6TransitStopCount > 1 && pick == s_LastStopIdx)
+            pick = (pick + 1) % kGta6TransitStopCount;
+        s_LastStopIdx = pick;
 
-        Vector3 myPos = SafeCoords(me);
-        Vehicle bestVeh{};
-        float bestDist = 1e9f;
-        bool bestIsTrain = false;
-
-        for (int i = 0; i < count; ++i)
-        {
-            const Entity& v = pool[i];
-            if (!SafeExists(v))
-                continue;
-            Hash model = ENTITY::GET_ENTITY_MODEL(v);
-            bool isTrain = (VEHICLE::IS_THIS_MODEL_A_TRAIN(model) != FALSE);
-            bool isTransit = isTrain;
-            if (!isTransit)
-            {
-                for (int k = 0; k < kGta6TransitVehCount; ++k)
-                {
-                    if (static_cast<uint32_t>(kGta6TransitVehHashes[k] & 0xFFFFFFFFu) == model)
-                    {
-                        isTransit = true;
-                        break;
-                    }
-                }
-            }
-            if (!isTransit)
-                continue;
-
-            float d = Dist3D(myPos, SafeCoords(v));
-            if (d < bestDist)
-            {
-                bestDist = d;
-                bestVeh = v;
-                bestIsTrain = isTrain;
-            }
-        }
-
-        if (!SafeExists(bestVeh))
-        {
-            ShowToast("Yakında aktif metro/tren/otobüs yok — Araç Çağır'dan Whiffler Bus çağırabilirsin.", 0xFBBF24FFu, 3.8);
-            return;
-        }
-
-        Vector3 vPos = SafeCoords(bestVeh);
-        TeleportToCoordsFiber(vPos.x + 2.5f, vPos.y + 2.5f, vPos.z + 1.0f,
-            bestIsTrain ? "En Yakın Metro / Tren" : "En Yakın Otobüs / Shuttle");
+        const auto& stop = kGta6TransitStops[pick];
+        TeleportToCoordsFiber(stop.x, stop.y, stop.z, stop.name);
     }
 
     const char* LocationCatLabel(int cat)
     {
         static const char* const kCatNames[9] = {
             "Favorilerim (Kayıtlı)",
-            "Yemek, AVM, Bar & Kulüp",
-            "Havalimanı, Liman & Ulaşım",
+            "Kuaför, Restoran, AVM & Bar",
+            "Metro, Metrobüs & Havalimanı",
             "Evler, Moteller & Spor",
             "Modifiye, Oto & Silah",
             "Önemli Yerler & Bankalar",
@@ -2336,9 +2334,9 @@ namespace
         }
         if (index == 3)
         {
-            *outLabel = "En Yakın Metro / Tren / Otobüs";
-            *outDesc = "Çevredeki aktif metro, tren veya otobüsü bulup yanına ışınlar.";
-            std::snprintf(outVal, valCap, "⏎ IŞINLAN");
+            *outLabel = "Rastgele Metro / Metrobüs Durağı";
+            *outDesc = "Vice City'deki 13 Metro, Metromover ve Otobüs/Metrobüs durağından rastgele birine ışınlar.";
+            std::snprintf(outVal, valCap, "⏎ RASTGELE");
             *outCol = 0xFBBF24FFu;
             return;
         }
@@ -2578,8 +2576,8 @@ namespace
             *outCol = 0x00E599FFu;
             break;
         case 9:
-            *outLabel = "Hızlı Işınlanma (187 Mekan)";
-            *outDesc = "AVM, yemek alanı, bar, metro/otobüs, havalimanı, evler ve favori yerlere ışınlan.";
+            *outLabel = "Hızlı Işınlanma (206 Mekan)";
+            *outDesc = "Metro, metrobüs, kuaför, restoran, AVM, bar, havalimanı, evler ve favori yerlere ışınlan.";
             std::snprintf(outVal, valCap, "AÇ ▸");
             *outCol = 0x00E599FFu;
             break;
