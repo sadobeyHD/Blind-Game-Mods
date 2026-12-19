@@ -165,9 +165,18 @@ namespace
     int g_FlyCam = 0;
     float g_FlyCamYaw = 0.0f;
     float g_FlyCamPitch = 0.0f;
+    float g_FlyTargetYaw = 0.0f;
+    float g_FlyTargetPitch = 0.0f;
+    Vector3 g_FlyCamPos = {};
+    bool g_FlyCamPosInit = false;
+    float g_FlyVelX = 0.0f, g_FlyVelY = 0.0f, g_FlyVelZ = 0.0f;
+    float g_FlyCamFov = 56.0f;
+    bool g_FlyFocusActive = false;
     bool g_FlyMouseInit = false;
     float g_FlyPrevMouseX = 0.5f;
     float g_FlyPrevMouseY = 0.5f;
+    bool g_FlyWheelInit = false;
+    int32_t g_FlyPrevWheel = 0;
     Entity g_FlyLandEntity = {};
     Ped g_FlyLandPed = {};
     double g_FlyLandUntil = 0.0;
@@ -892,11 +901,20 @@ namespace
     {
         if (g_FlyCam != 0)
         {
-            CAM::RENDER_SCRIPT_CAMS(FALSE, FALSE, 0, TRUE, FALSE, 0);
+            CAM::RENDER_SCRIPT_CAMS(FALSE, TRUE, 220, TRUE, FALSE, 0);
             CAM::DESTROY_CAM(g_FlyCam, FALSE);
             g_FlyCam = 0;
         }
+        if (g_FlyFocusActive)
+        {
+            STREAMING::CLEAR_FOCUS();
+            g_FlyFocusActive = false;
+        }
+        g_FlyCamPosInit = false;
         g_FlyMouseInit = false;
+        g_FlyWheelInit = false;
+        g_FlyVelX = g_FlyVelY = g_FlyVelZ = 0.0f;
+        g_FlyCamFov = 56.0f;
     }
 
     void ReleaseFlyEntity(const Ped& me)
@@ -1010,20 +1028,94 @@ namespace
 
         if (g_FlyCamMode == 1)
         {
-            // MOD 2: SERBEST MOUSE (%10 HASSASIYET) — 360 derece serbest acili kamera
+            // MOD 2: GELISMIS SERBEST MOUSE (%10 HASSASIYET) — sonsuz 360° donus + gimbal yumusatma + drone ivmesi
             blockGameInput(VH_BLOCK_KEYBOARD | VH_BLOCK_MOUSE_POINTER);
 
             if (g_FlyCam == 0)
             {
                 Vector3 initRot = CAM::GET_FINAL_RENDERED_CAM_ROT(2);
-                g_FlyCamYaw = initRot.z;
-                g_FlyCamPitch = std::clamp(initRot.x, -85.0f, 85.0f);
+                g_FlyCamYaw = g_FlyTargetYaw = initRot.z;
+                g_FlyCamPitch = g_FlyTargetPitch = std::clamp(initRot.x, -85.0f, 85.0f);
+                g_FlyCamPosInit = false;
                 g_FlyMouseInit = false;
+                g_FlyWheelInit = false;
+                g_FlyVelX = g_FlyVelY = g_FlyVelZ = 0.0f;
+                g_FlyCamFov = 56.0f;
             }
 
+            // Mouse tekerlegi ile anlik hiz degistirme (Scroll Up/Down) + yedek fare durumu
             VhMouse ms{};
             ms.size = sizeof(VhMouse);
-            if (getMouseState(&ms) && ms.inside)
+            bool hasVhMouse = (getMouseState(&ms) != FALSE);
+            if (hasVhMouse)
+            {
+                if (!g_FlyWheelInit)
+                {
+                    g_FlyPrevWheel = ms.wheel;
+                    g_FlyWheelInit = true;
+                }
+                else
+                {
+                    int32_t dw = ms.wheel - g_FlyPrevWheel;
+                    if (dw >= 120)
+                    {
+                        g_FlyPrevWheel = ms.wheel;
+                        g_FlySpeedIndex = std::min(3, g_FlySpeedIndex + 1);
+                        SaveSettings();
+                    }
+                    else if (dw <= -120)
+                    {
+                        g_FlyPrevWheel = ms.wheel;
+                        g_FlySpeedIndex = std::max(0, g_FlySpeedIndex - 1);
+                        SaveSettings();
+                    }
+                }
+            }
+
+            // Sonsuz 360° fare okuma: pencere merkezine sabitleyerek kenara dayanmayi tamamen kaldir
+            bool usedWinCursor = false;
+            if (gameInView() && g_GameHwnd && IsWindow(g_GameHwnd))
+            {
+                RECT cr{};
+                if (GetClientRect(g_GameHwnd, &cr) && (cr.right - cr.left) > 200 && (cr.bottom - cr.top) > 200)
+                {
+                    POINT center{ (cr.left + cr.right) / 2, (cr.top + cr.bottom) / 2 };
+                    ClientToScreen(g_GameHwnd, &center);
+                    POINT cur{};
+                    if (GetCursorPos(&cur))
+                    {
+                        if (!g_FlyMouseInit)
+                        {
+                            SetCursorPos(center.x, center.y);
+                            if (hasVhMouse) { g_FlyPrevMouseX = ms.x; g_FlyPrevMouseY = ms.y; }
+                            g_FlyMouseInit = true;
+                            usedWinCursor = true;
+                        }
+                        else
+                        {
+                            int pxDx = cur.x - center.x;
+                            int pxDy = cur.y - center.y;
+                            if (pxDx != 0 || pxDy != 0)
+                            {
+                                SetCursorPos(center.x, center.y);
+                                if (std::abs(pxDx) < 350 && std::abs(pxDy) < 350)
+                                {
+                                    // %10 sakin sinematik hassasiyet (piksel bazli, cozunurlukten bagimsiz)
+                                    float cdx = static_cast<float>(std::clamp(pxDx, -80, 80));
+                                    float cdy = static_cast<float>(std::clamp(pxDy, -80, 80));
+                                    g_FlyTargetYaw -= cdx * 0.042f;
+                                    g_FlyTargetPitch = std::clamp(g_FlyTargetPitch - cdy * 0.032f, -85.0f, 85.0f);
+                                }
+                                if (hasVhMouse) { g_FlyPrevMouseX = ms.x; g_FlyPrevMouseY = ms.y; }
+                                usedWinCursor = true;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Yedek: larp imleci dahili kilitlediyse ViceHook getMouseState delta'sini oku
+            if (!usedWinCursor && hasVhMouse && ms.inside)
             {
                 if (!g_FlyMouseInit)
                 {
@@ -1037,63 +1129,93 @@ namespace
                     float dy = ms.y - g_FlyPrevMouseY;
                     g_FlyPrevMouseX = ms.x;
                     g_FlyPrevMouseY = ms.y;
-                    if (std::fabs(dx) < 0.30f && std::fabs(dy) < 0.30f)
+                    if (std::fabs(dx) < 0.25f && std::fabs(dy) < 0.25f)
                     {
-                        // %10 sakin ve kontrollu hassasiyet
-                        dx = std::clamp(dx, -0.05f, 0.05f);
-                        dy = std::clamp(dy, -0.05f, 0.05f);
-                        g_FlyCamYaw -= dx * 24.0f;
-                        g_FlyCamPitch = std::clamp(g_FlyCamPitch - dy * 17.0f, -85.0f, 85.0f);
+                        dx = std::clamp(dx, -0.04f, 0.04f);
+                        dy = std::clamp(dy, -0.04f, 0.04f);
+                        g_FlyTargetYaw -= dx * 22.0f;
+                        g_FlyTargetPitch = std::clamp(g_FlyTargetPitch - dy * 16.0f, -85.0f, 85.0f);
                     }
                 }
-            }
-            else
-            {
-                g_FlyMouseInit = false;
             }
 
             if (padRX != 0.0f || padRY != 0.0f)
             {
-                g_FlyCamYaw -= padRX * 90.0f * dt;
-                g_FlyCamPitch = std::clamp(g_FlyCamPitch + padRY * 65.0f * dt, -85.0f, 85.0f);
+                g_FlyTargetYaw -= padRX * 85.0f * dt;
+                g_FlyTargetPitch = std::clamp(g_FlyTargetPitch + padRY * 62.0f * dt, -85.0f, 85.0f);
             }
+
+            // Kare hizindan bagimsiz gimbal aci yumusatmasi (sifir titresim!)
+            float rotAlpha = 1.0f - std::exp(-16.0f * dt);
+            g_FlyCamYaw   += (g_FlyTargetYaw   - g_FlyCamYaw)   * rotAlpha;
+            g_FlyCamPitch += (g_FlyTargetPitch - g_FlyCamPitch) * rotAlpha;
 
             float pitchRad = g_FlyCamPitch * kDegToRad;
             float yawRad   = g_FlyCamYaw * kDegToRad;
             Vector3 fwd{ -std::sin(yawRad) * std::cos(pitchRad), std::cos(yawRad) * std::cos(pitchRad), std::sin(pitchRad), 0.0f };
             Vector3 right{ std::cos(yawRad), std::sin(yawRad), 0.0f, 0.0f };
 
+            // Drone tarzi yumusak ivmelenme ve frenleme
+            bool hasInput = (moveFwd != 0.0f || moveRight != 0.0f || moveUp != 0.0f);
+            float wantVx = (fwd.x * moveFwd + right.x * moveRight) * speed;
+            float wantVy = (fwd.y * moveFwd + right.y * moveRight) * speed;
+            float wantVz = (fwd.z * moveFwd + moveUp) * speed;
+            float velAlpha = 1.0f - std::exp((hasInput ? -10.0f : -13.0f) * dt);
+            g_FlyVelX += (wantVx - g_FlyVelX) * velAlpha;
+            g_FlyVelY += (wantVy - g_FlyVelY) * velAlpha;
+            g_FlyVelZ += (wantVz - g_FlyVelZ) * velAlpha;
+            if (!hasInput && std::fabs(g_FlyVelX) + std::fabs(g_FlyVelY) + std::fabs(g_FlyVelZ) < 0.05f)
+                g_FlyVelX = g_FlyVelY = g_FlyVelZ = 0.0f;
+
+            g_FlyPos.x += g_FlyVelX * dt;
+            g_FlyPos.y += g_FlyVelY * dt;
+            g_FlyPos.z += g_FlyVelZ * dt;
+
             float headingDeg = std::fmod(g_FlyCamYaw + 3600.0f, 360.0f);
             ENTITY::SET_ENTITY_HEADING(target, headingDeg);
-
-            if (moveFwd != 0.0f || moveRight != 0.0f || moveUp != 0.0f)
-            {
-                float step = speed * dt;
-                g_FlyPos.x += (fwd.x * moveFwd + right.x * moveRight) * step;
-                g_FlyPos.y += (fwd.y * moveFwd + right.y * moveRight) * step;
-                g_FlyPos.z += (fwd.z * moveFwd + moveUp) * step;
-            }
             ENTITY::SET_ENTITY_COORDS(target, g_FlyPos, FALSE, FALSE, FALSE, FALSE, -1.0f);
 
-            float camDist = (target == me) ? 3.2f : 6.0f;
-            float camUp   = (target == me) ? 0.9f : 1.8f;
-            Vector3 camPos{
+            // Hizli ucusta sehir dokularini onden net yukle
+            STREAMING::SET_FOCUS_POS_AND_VEL(g_FlyPos, Vector3{ g_FlyVelX, g_FlyVelY, g_FlyVelZ, 0.0f });
+            g_FlyFocusActive = true;
+
+            // Yumusak kamera takibi + hiza gore dinamik FOV
+            float camDist = (target == me) ? 3.2f : 6.2f;
+            float camUp   = (target == me) ? 0.95f : 1.95f;
+            Vector3 desiredCamPos{
                 g_FlyPos.x - fwd.x * camDist,
                 g_FlyPos.y - fwd.y * camDist,
                 g_FlyPos.z - fwd.z * camDist + camUp,
                 0.0f
             };
+            if (!g_FlyCamPosInit)
+            {
+                g_FlyCamPos = desiredCamPos;
+                g_FlyCamPosInit = true;
+            }
+            else
+            {
+                float camAlpha = 1.0f - std::exp(-20.0f * dt);
+                g_FlyCamPos.x += (desiredCamPos.x - g_FlyCamPos.x) * camAlpha;
+                g_FlyCamPos.y += (desiredCamPos.y - g_FlyCamPos.y) * camAlpha;
+                g_FlyCamPos.z += (desiredCamPos.z - g_FlyCamPos.z) * camAlpha;
+            }
+
+            float targetFov = (fastBoost && hasInput) ? 65.0f : 56.0f;
+            g_FlyCamFov += (targetFov - g_FlyCamFov) * (1.0f - std::exp(-6.0f * dt));
+
             Vector3 camRotVec{ g_FlyCamPitch, 0.0f, g_FlyCamYaw, 0.0f };
             if (g_FlyCam == 0)
             {
-                g_FlyCam = CAM::CREATE_CAMERA_WITH_PARAMS(Joaat("DEFAULT_SCRIPTED_CAMERA"), camPos, camRotVec, 55.0f, TRUE, 2);
+                g_FlyCam = CAM::CREATE_CAMERA_WITH_PARAMS(Joaat("DEFAULT_SCRIPTED_CAMERA"), g_FlyCamPos, camRotVec, g_FlyCamFov, TRUE, 2);
                 if (g_FlyCam != 0)
-                    CAM::RENDER_SCRIPT_CAMS(TRUE, FALSE, 0, TRUE, FALSE, 0);
+                    CAM::RENDER_SCRIPT_CAMS(TRUE, TRUE, 220, TRUE, FALSE, 0);
             }
             if (g_FlyCam != 0)
             {
-                CAM::SET_CAM_COORD(g_FlyCam, camPos, TRUE);
+                CAM::SET_CAM_COORD(g_FlyCam, g_FlyCamPos, TRUE);
                 CAM::SET_CAM_ROT(g_FlyCam, camRotVec, 2, TRUE);
+                CAM::SET_CAM_FOV(g_FlyCam, g_FlyCamFov);
             }
         }
         else
@@ -2613,9 +2735,9 @@ namespace
         if (!g_FlyModeEnabled || g_MenuOpen)
             return;
         static const char* const kSpeedLabels[] = { "Yavaş", "Normal", "Hızlı", "Çok Hızlı" };
-        char hud[224] = {};
+        char hud[240] = {};
         std::snprintf(hud, sizeof(hud),
-            "UÇMA MODU [%s • %s]   |   SPACE / E: Yukarı   •   CTRL / Q / C: Aşağı   •   WASD: Yön   •   SHIFT: Hızlı   •   F6: Kapat",
+            "UÇMA MODU [%s • %s]   |   SPACE/E: Yukarı   •   CTRL/Q/C: Aşağı   •   Tekerlek: Hız   •   SHIFT: Boost   •   F6: Kapat",
             kSpeedLabels[std::clamp(g_FlySpeedIndex, 0, 3)],
             (g_FlyCamMode == 1) ? "Serbest %10" : "Doğal");
         constexpr float textSize = 0.0195f;
