@@ -13,6 +13,7 @@
 
 #include "natives.h"
 #include "gta6_vehicles.h"
+#include "gta6_locations.h"
 
 namespace
 {
@@ -59,7 +60,7 @@ namespace
     constexpr float kMaxEnemyDistance = 150.0f;
     constexpr ULONGLONG kScanIntervalMs = 150;
     constexpr double kHostileMemorySec = 4.0;
-    constexpr int kMenuItemCount = 18;
+    constexpr int kMenuItemCount = 19;
     constexpr int kVisibleRows = 10;
 
     // ---- Mod Ayarlari ----
@@ -81,7 +82,15 @@ namespace
     bool g_SpawnWarpIn        = true;   // Arac cagirinca icine bin
 
     // ---- Calisma Durumu ----
-    enum SubMenuId { SUB_NONE = 0, SUB_VEHICLE_SPAWNER = 1 };
+    enum SubMenuId { SUB_NONE = 0, SUB_VEHICLE_SPAWNER = 1, SUB_TELEPORT_PLACES = 2 };
+
+    struct SavedFavLoc
+    {
+        std::string name;
+        float x = 0.0f;
+        float y = 0.0f;
+        float z = 0.0f;
+    };
 
     HMODULE g_Module = nullptr;
     bool g_MenuOpen = false;
@@ -96,6 +105,18 @@ namespace
     std::vector<int> g_VehSearchIndices;
     int g_PendingSpawnVehIdx = -1;
     Vehicle g_LastSpawnedVeh = {};
+
+    // Hizli Isinlanma (152+ Mekan + Favoriler + En Yakin Metro/Tren/Otobus)
+    int g_LocMenuIndex = 0;
+    int g_LocMenuScroll = 0;
+    int g_LocCatIndex = LCAT_FOOD_NIGHTLIFE;
+    std::string g_LocSearch;
+    std::vector<int> g_LocSearchIndices; // >=0: kGta6Locations[i], <0: g_FavLocations[-1 - i]
+    std::vector<SavedFavLoc> g_FavLocations;
+    bool g_PendingTeleportCoords = false;
+    float g_PendingTpX = 0.0f, g_PendingTpY = 0.0f, g_PendingTpZ = 0.0f;
+    char g_PendingTpLabel[96] = {};
+    bool g_PendingTpNearestTransit = false;
     bool g_Unloading = false;
 
     std::atomic<bool> g_KeyDown[256] = {};
@@ -1812,6 +1833,305 @@ namespace
         ShowToast(msg, 0x00E599FFu, 3.2);
     }
 
+    // ---- Favori Konumlar (SadoMOD_GTA6_Favoriler.ini) ----
+    std::wstring FavLocPath()
+    {
+        wchar_t path[MAX_PATH] = {};
+        if (g_Module && GetModuleFileNameW(g_Module, path, MAX_PATH) > 0)
+        {
+            std::wstring p(path);
+            size_t slash = p.find_last_of(L"\\/");
+            if (slash != std::wstring::npos)
+                return p.substr(0, slash + 1) + L"SadoMOD_GTA6_Favoriler.ini";
+        }
+        return L"SadoMOD_GTA6_Favoriler.ini";
+    }
+
+    void SaveFavoriteLocations()
+    {
+        std::wstring wpath = FavLocPath();
+        FILE* f = nullptr;
+        if (_wfopen_s(&f, wpath.c_str(), L"w") != 0 || !f)
+            return;
+        std::fprintf(f, "# SadoMOD GTA 6 Kayitli Favori Konumlar (Ad|X|Y|Z)\n");
+        for (const auto& fav : g_FavLocations)
+            std::fprintf(f, "%s|%.2f|%.2f|%.2f\n", fav.name.c_str(), fav.x, fav.y, fav.z);
+        std::fclose(f);
+    }
+
+    void LoadFavoriteLocations()
+    {
+        g_FavLocations.clear();
+        std::wstring wpath = FavLocPath();
+        FILE* f = nullptr;
+        if (_wfopen_s(&f, wpath.c_str(), L"r") != 0 || !f)
+            return;
+        char line[256] = {};
+        while (std::fgets(line, sizeof(line), f))
+        {
+            if (line[0] == '#' || line[0] == ';' || line[0] == '\n' || line[0] == '\r')
+                continue;
+            char nameBuf[128] = {};
+            float x = 0.0f, y = 0.0f, z = 0.0f;
+            if (std::sscanf(line, " %127[^|]|%f|%f|%f", nameBuf, &x, &y, &z) == 4)
+            {
+                g_FavLocations.push_back(SavedFavLoc{ nameBuf, x, y, z });
+            }
+        }
+        std::fclose(f);
+    }
+
+    void TeleportToCoordsFiber(float x, float y, float z, const char* label)
+    {
+        if (g_TeleportBusy)
+        {
+            ShowToast("[SadoMOD] IŞINLANMA DEVAM EDİYOR...", 0xFFE14AFF);
+            return;
+        }
+        Ped me = PLAYER::PLAYER_PED_ID();
+        Vehicle v = PED::GET_VEHICLE_PED_IS_USING(me, FALSE);
+        Entity mover = SafeExists(v) ? static_cast<Entity>(v) : static_cast<Entity>(me);
+        if (!SafeExists(mover) || IsPedDeadOrDown(me))
+            return;
+
+        g_TeleportBusy = true;
+        Vector3 dest{ x, y, z + 0.6f, 0.0f };
+        ENTITY::FREEZE_ENTITY_POSITION(mover, TRUE);
+        ENTITY::SET_ENTITY_INVINCIBLE(mover, TRUE);
+        ENTITY::SET_ENTITY_COORDS(mover, dest, FALSE, FALSE, FALSE, FALSE, -1.0f);
+
+        // Ic mekan / zemin carpisma yuklenmesini bekle
+        double waitUntil = NowSeconds() + 0.55;
+        while (NowSeconds() < waitUntil)
+        {
+            if (!SafeExists(mover))
+            {
+                g_TeleportBusy = false;
+                return;
+            }
+            STREAMING::REQUEST_COLLISION_AT_COORD(dest);
+            ENTITY::SET_ENTITY_COORDS(mover, dest, FALSE, FALSE, FALSE, FALSE, -1.0f);
+            WAIT(0);
+        }
+
+        if (SafeExists(mover))
+        {
+            ENTITY::SET_ENTITY_VELOCITY(mover, Vector3{ 0.0f, 0.0f, 0.0f, 0.0f });
+            if (!g_FlyModeEnabled)
+                ENTITY::FREEZE_ENTITY_POSITION(mover, FALSE);
+            else
+                g_FlyPos = dest;
+            if (!g_GodModeEnabled && !(mover == me && g_FlyModeEnabled))
+                ENTITY::SET_ENTITY_INVINCIBLE(mover, FALSE);
+        }
+        g_TeleportBusy = false;
+
+        char msg[160] = {};
+        std::snprintf(msg, sizeof(msg), "Işınlandın: %s", (label && label[0]) ? label : "Hedef Konum");
+        ShowToast(msg, 0x00E599FFu, 3.2);
+    }
+
+    void TeleportToNearestTransitFiber(const Ped& me)
+    {
+        if (!SafeExists(me))
+            return;
+
+        std::vector<Entity> pool(256);
+        int count = worldGetAll(VH_WORLD_VEHICLES, pool.data(), static_cast<int>(pool.size()));
+        if (count <= 0)
+        {
+            ShowToast("Yakında aktif metro, tren veya otobüs bulunamadı.", 0xFF5A5AFFu, 3.0);
+            return;
+        }
+        if (count > static_cast<int>(pool.size()))
+            count = static_cast<int>(pool.size());
+
+        Vector3 myPos = SafeCoords(me);
+        Vehicle bestVeh{};
+        float bestDist = 1e9f;
+        bool bestIsTrain = false;
+
+        for (int i = 0; i < count; ++i)
+        {
+            const Entity& v = pool[i];
+            if (!SafeExists(v))
+                continue;
+            Hash model = ENTITY::GET_ENTITY_MODEL(v);
+            bool isTrain = (VEHICLE::IS_THIS_MODEL_A_TRAIN(model) != FALSE);
+            bool isTransit = isTrain;
+            if (!isTransit)
+            {
+                for (int k = 0; k < kGta6TransitVehCount; ++k)
+                {
+                    if (static_cast<uint32_t>(kGta6TransitVehHashes[k] & 0xFFFFFFFFu) == model)
+                    {
+                        isTransit = true;
+                        break;
+                    }
+                }
+            }
+            if (!isTransit)
+                continue;
+
+            float d = Dist3D(myPos, SafeCoords(v));
+            if (d < bestDist)
+            {
+                bestDist = d;
+                bestVeh = v;
+                bestIsTrain = isTrain;
+            }
+        }
+
+        if (!SafeExists(bestVeh))
+        {
+            ShowToast("Yakında aktif metro/tren/otobüs yok — Araç Çağır'dan Whiffler Bus çağırabilirsin.", 0xFBBF24FFu, 3.8);
+            return;
+        }
+
+        Vector3 vPos = SafeCoords(bestVeh);
+        TeleportToCoordsFiber(vPos.x + 2.5f, vPos.y + 2.5f, vPos.z + 1.0f,
+            bestIsTrain ? "En Yakın Metro / Tren" : "En Yakın Otobüs / Shuttle");
+    }
+
+    const char* LocationCatLabel(int cat)
+    {
+        static const char* const kCatNames[9] = {
+            "Favorilerim (Kayıtlı)",
+            "Yemek, AVM, Bar & Kulüp",
+            "Havalimanı, Liman & Ulaşım",
+            "Evler, Moteller & Spor",
+            "Modifiye, Oto & Silah",
+            "Önemli Yerler & Bankalar",
+            "Adalar, Yatlar & Manzara",
+            "Askeri, Polis & Hapishane",
+            "Tüm Mekanlar (A-Z)"
+        };
+        return kCatNames[std::clamp(cat, 0, 8)];
+    }
+
+    void RebuildLocationSearchList()
+    {
+        g_LocSearchIndices.clear();
+        if (g_LocCatIndex == LCAT_FAVORITES || g_LocCatIndex == LCAT_ALL)
+        {
+            for (int i = 0; i < static_cast<int>(g_FavLocations.size()); ++i)
+            {
+                if (ContainsCaseInsensitive(g_FavLocations[i].name.c_str(), g_LocSearch))
+                    g_LocSearchIndices.push_back(-1 - i);
+            }
+        }
+        if (g_LocCatIndex != LCAT_FAVORITES)
+        {
+            for (int i = 0; i < kGta6LocationCount; ++i)
+            {
+                const auto& loc = kGta6Locations[i];
+                if (g_LocCatIndex != LCAT_ALL && loc.cat != static_cast<uint8_t>(g_LocCatIndex))
+                    continue;
+                if (ContainsCaseInsensitive(loc.name, g_LocSearch) || ContainsCaseInsensitive(loc.desc, g_LocSearch))
+                    g_LocSearchIndices.push_back(i);
+            }
+        }
+        int totalRows = std::max(5, 4 + static_cast<int>(g_LocSearchIndices.size()));
+        if (g_LocMenuIndex >= totalRows)
+            g_LocMenuIndex = std::max(0, totalRows - 1);
+        if (g_LocMenuScroll > g_LocMenuIndex)
+            g_LocMenuScroll = g_LocMenuIndex;
+    }
+
+    void SaveCurrentLocationToFavorites(const Ped& me)
+    {
+        if (!SafeExists(me))
+            return;
+        Vector3 pos = SafeCoords(me);
+        char nameBuf[64] = {};
+        std::snprintf(nameBuf, sizeof(nameBuf), "Favori Konum #%d (%.0f, %.0f)",
+            static_cast<int>(g_FavLocations.size()) + 1, pos.x, pos.y);
+        g_FavLocations.push_back(SavedFavLoc{ nameBuf, pos.x, pos.y, pos.z });
+        SaveFavoriteLocations();
+        RebuildLocationSearchList();
+        char msg[128] = {};
+        std::snprintf(msg, sizeof(msg), "Konum Kaydedildi: %s", nameBuf);
+        ShowToast(msg, 0x00E599FFu, 3.2);
+    }
+
+    void GetLocationMenuItemDisplay(int index, const char** outLabel, char* outVal, size_t valCap, uint32_t* outCol, const char** outDesc)
+    {
+        if (index == 0)
+        {
+            *outLabel = "Kategori";
+            *outDesc = "Sol / Sağ ok ile mekan kategorisini değiştir (AVM, Bar, Ulaşım, Favorilerim).";
+            std::snprintf(outVal, valCap, "‹ %s ›", LocationCatLabel(g_LocCatIndex));
+            *outCol = 0x38BDF8FFu;
+            return;
+        }
+        if (index == 1)
+        {
+            *outLabel = "Arama Filtresi";
+            *outDesc = "Klavyeden harf yazarak mekan ara (Delete: Temizle, Backspace: Sil / Geri).";
+            if (g_LocSearch.empty())
+            {
+                std::snprintf(outVal, valCap, "(Yazarak Ara...)");
+                *outCol = 0x94A3B8FFu;
+            }
+            else
+            {
+                std::snprintf(outVal, valCap, "[%s]", g_LocSearch.c_str());
+                *outCol = 0xFBBF24FFu;
+            }
+            return;
+        }
+        if (index == 2)
+        {
+            *outLabel = "Bulunduğum Yeri Favorilere Kaydet";
+            *outDesc = "Kuaför, restoran veya metro durağındayken bas; kalıcı listeye eklenir.";
+            std::snprintf(outVal, valCap, "+ KAYDET");
+            *outCol = 0x00E599FFu;
+            return;
+        }
+        if (index == 3)
+        {
+            *outLabel = "En Yakın Metro / Tren / Otobüs";
+            *outDesc = "Çevredeki aktif metro, tren veya otobüsü bulup yanına ışınlar.";
+            std::snprintf(outVal, valCap, "⏎ IŞINLAN");
+            *outCol = 0xFBBF24FFu;
+            return;
+        }
+
+        int listIdx = index - 4;
+        if (listIdx >= 0 && listIdx < static_cast<int>(g_LocSearchIndices.size()))
+        {
+            int entry = g_LocSearchIndices[listIdx];
+            if (entry < 0)
+            {
+                int favIdx = -1 - entry;
+                if (favIdx >= 0 && favIdx < static_cast<int>(g_FavLocations.size()))
+                {
+                    *outLabel = g_FavLocations[favIdx].name.c_str();
+                    *outDesc = "Kayıtlı favori konumun (Enter: Işınlan).";
+                    std::snprintf(outVal, valCap, "★ IŞINLAN");
+                    *outCol = 0xFBBF24FFu;
+                    return;
+                }
+            }
+            else if (entry < kGta6LocationCount)
+            {
+                const auto& loc = kGta6Locations[entry];
+                *outLabel = loc.name;
+                *outDesc = loc.desc;
+                std::snprintf(outVal, valCap, "⏎ IŞINLAN");
+                *outCol = 0x00E599FFu;
+                return;
+            }
+        }
+
+        *outLabel = (g_LocCatIndex == LCAT_FAVORITES) ? "Henüz Favori Konum Kaydedilmedi" : "Eşleşen Mekan Yok";
+        *outDesc = (g_LocCatIndex == LCAT_FAVORITES)
+            ? "Yukarıdan 'Bulunduğum Yeri Kaydet' ile kuaför/restoran/durak ekleyebilirsin."
+            : "Farklı bir kategori seç veya Delete ile aramayı temizle.";
+        outVal[0] = '\0';
+        *outCol = 0x94A3B8FFu;
+    }
+
     // ---- Erisilebilirlik Menusu (F5) ----
     void ActivateMenuItem(int index, int dir, int playerIdx, const Ped& me)
     {
@@ -1846,13 +2166,20 @@ namespace
             }
             return;
         case 8:
+            if (dir > 0)
+            {
+                g_SubMenu = SUB_TELEPORT_PLACES;
+                RebuildLocationSearchList();
+            }
+            return;
+        case 9:
             g_GodModeEnabled = !g_GodModeEnabled;
             if (!g_GodModeEnabled)
                 DisableGodMode(me);
             else
                 ApplyGodModeTick(me, true, true);
             break;
-        case 9:
+        case 10:
             g_InfiniteAmmoEnabled = !g_InfiniteAmmoEnabled;
             if (SafeExists(me))
             {
@@ -1861,14 +2188,14 @@ namespace
                     FillCurrentAmmoSafe(me);
             }
             break;
-        case 10:
+        case 11:
             g_NeverWantedEnabled = !g_NeverWantedEnabled;
             if (g_NeverWantedEnabled)
                 ApplyNeverWanted(playerIdx, me, true, true);
             else
                 DisableNeverWanted(playerIdx, me);
             break;
-        case 11:
+        case 12:
             g_FlyModeEnabled = !g_FlyModeEnabled;
             if (!g_FlyModeEnabled)
             {
@@ -1880,14 +2207,14 @@ namespace
                 ShowToast("Uçma Modu Açık • SPACE / E: Yukarı • CTRL / Q / C: Aşağı", 0x00E599FFu, 4.0);
             }
             break;
-        case 12:
+        case 13:
             g_FlySpeedIndex = (g_FlySpeedIndex + dir + 4) % 4;
             break;
-        case 13:
+        case 14:
             g_DaylightLockEnabled = !g_DaylightLockEnabled;
             ApplyDaylightLock(g_DaylightLockEnabled);
             break;
-        case 14:
+        case 15:
             if (dir > 0)
             {
                 g_MenuOpen = false;
@@ -1895,17 +2222,17 @@ namespace
                 TeleportToWaypointFiber();
             }
             break;
-        case 15:
+        case 16:
             if (dir > 0)
                 GiveStoryWeaponSet(me);
             else
                 g_WeaponSetIndex = (g_WeaponSetIndex + 3) % 4;
             break;
-        case 16:
+        case 17:
             if (dir > 0)
                 HealAndRepairNow(me);
             break;
-        case 17:
+        case 18:
             g_UiScaleIndex = (g_UiScaleIndex + dir + 4) % 4;
             break;
         default:
@@ -1987,26 +2314,32 @@ namespace
             *outCol = 0x00E599FFu;
             break;
         case 8:
+            *outLabel = "Hızlı Işınlanma (152+ Mekan)";
+            *outDesc = "AVM, yemek alanı, bar, metro/otobüs, havalimanı, evler ve favori yerlere ışınlan.";
+            std::snprintf(outVal, valCap, "AÇ ▸");
+            *outCol = 0x00E599FFu;
+            break;
+        case 9:
             *outLabel = "Ölümsüzlük + Düşmeme";
             *outDesc = "Karakter + araç ölümsüz, yere düşme ve motordan uçma yok.";
             setBool(g_GodModeEnabled);
             break;
-        case 9:
+        case 10:
             *outLabel = "Sınırsız Şarjör / Mermi";
             *outDesc = "Şarjör değiştirme yok ve mermi her zaman dolu kalır.";
             setBool(g_InfiniteAmmoEnabled);
             break;
-        case 10:
+        case 11:
             *outLabel = "Polis / Aranma Yok";
             *outDesc = "Aranma yıldızı çıkmaz, polisler sana saldırmaz.";
             setBool(g_NeverWantedEnabled);
             break;
-        case 11:
+        case 12:
             *outLabel = "Serbest Uçma Modu (F6)";
             *outDesc = "SPACE / E: Yukarı Yüksel  |  CTRL / Q / C: Aşağı İn  |  SHIFT: Hızlı";
             setBool(g_FlyModeEnabled);
             break;
-        case 12: {
+        case 13: {
             static const char* const v[] = { "‹ Yavaş ›", "‹ Normal ›", "‹ Hızlı ›", "‹ Çok Hızlı ›" };
             *outLabel = "Uçma Hızı";
             *outDesc = "Serbest uçma modundaki hareket hızını ayarlar.";
@@ -2014,18 +2347,18 @@ namespace
             *outCol = 0x38BDF8FFu;
             break;
         }
-        case 13:
+        case 14:
             *outLabel = "Aydınlık Gündüz Kilidi (F8)";
             *outDesc = "Saati 12:00 öğle ve havayı güneşli tutarak karanlığı açar.";
             setBool(g_DaylightLockEnabled);
             break;
-        case 14:
+        case 15:
             *outLabel = "Harita İşaretine Işınlan (F7)";
             *outDesc = "Haritadaki işaretli noktaya zemini bekleyerek güvenle ışınlar.";
             std::snprintf(outVal, valCap, "⏎ UYGULA");
             *outCol = 0xFBBF24FFu;
             break;
-        case 15: {
+        case 16: {
             static const char* const v[] = { "‹ Temel ›", "‹ Silahşör ›", "‹ Ağır ›", "‹ Gizli ›" };
             *outLabel = "Silah Seti Ver (Enter)";
             *outDesc = "Seçili hikaye silah setini tam mermi ile verir.";
@@ -2033,13 +2366,13 @@ namespace
             *outCol = 0xFBBF24FFu;
             break;
         }
-        case 16:
+        case 17:
             *outLabel = "Can + Zırh + Araç Tamir";
             *outDesc = "Canı, zırhı ve bindiğin aracı anında yeniler.";
             std::snprintf(outVal, valCap, "⏎ UYGULA");
             *outCol = 0xFBBF24FFu;
             break;
-        case 17: {
+        case 18: {
             static const char* const v[] = { "‹ Kompakt ›", "‹ Orta ›", "‹ Büyük ›", "‹ Çok Büyük ›" };
             *outLabel = "Menü Boyutu";
             *outDesc = "Menü panelinin ve yazıların ekran boyutunu ayarlar.";
@@ -2168,9 +2501,12 @@ namespace
         int maxVis = (sc >= 2) ? 9 : kVisibleRows;
 
         bool isVeh = (g_SubMenu == SUB_VEHICLE_SPAWNER);
-        int totalItems = isVeh ? std::max(4, 3 + static_cast<int>(g_VehSearchIndices.size())) : kMenuItemCount;
-        int curIndex = isVeh ? g_VehMenuIndex : g_MenuIndex;
-        int curScroll = isVeh ? g_VehMenuScroll : g_MenuScrollOffset;
+        bool isLoc = (g_SubMenu == SUB_TELEPORT_PLACES);
+        int totalItems = isVeh ? std::max(4, 3 + static_cast<int>(g_VehSearchIndices.size()))
+                       : isLoc ? std::max(5, 4 + static_cast<int>(g_LocSearchIndices.size()))
+                               : kMenuItemCount;
+        int curIndex = isVeh ? g_VehMenuIndex : (isLoc ? g_LocMenuIndex : g_MenuIndex);
+        int curScroll = isVeh ? g_VehMenuScroll : (isLoc ? g_LocMenuScroll : g_MenuScrollOffset);
 
         float panelW  = kPanelW[sc];
         float headerH = kHeaderH[sc];
@@ -2201,7 +2537,7 @@ namespace
 
         float subY = headerY + headerH;
         drawRect(xLeft, subY, panelW, subH, 0x090D14F5u);
-        DrawTextShadow(isVeh ? "ARAÇ ÇAĞIRMA" : "ERİŞİLEBİLİRLİK YARDIMCISI",
+        DrawTextShadow(isVeh ? "ARAÇ ÇAĞIRMA" : (isLoc ? "HIZLI IŞINLANMA (MEKANLAR)" : "ERİŞİLEBİLİRLİK YARDIMCISI"),
             xLeft + 0.014f, subY + (subH - smallSz) * 0.45f, smallSz, 0x8CA8C8FFu, 0);
         char counter[32] = {};
         std::snprintf(counter, sizeof(counter), "%d / %d", curIndex + 1, totalItems);
@@ -2227,6 +2563,8 @@ namespace
             uint32_t valCol = 0xFFFFFFFFu;
             if (isVeh)
                 GetVehicleMenuItemDisplay(idx, &label, value, sizeof(value), &valCol, &desc);
+            else if (isLoc)
+                GetLocationMenuItemDisplay(idx, &label, value, sizeof(value), &valCol, &desc);
             else
                 GetMenuItemDisplay(idx, &label, value, sizeof(value), &valCol, &desc);
             if (selected)
@@ -2264,7 +2602,8 @@ namespace
         drawRect(xLeft, y, panelW, footerH, 0x070A10FAu);
         drawRect(xLeft, y, panelW, PxY(1.0f), 0x1E293BCCu);
         DrawTextShadow(isVeh ? "↑↓ Seç  •  Enter Çağır  •  A-Z Ara  •  Backspace Geri  •  F5 Kapat"
-                             : "↑↓ Seç  •  ←→ / Enter Değiştir  •  ESC / F5 Kapat",
+                       : isLoc ? "↑↓ Seç  •  Enter Işınlan  •  A-Z Ara  •  Backspace Geri  •  F5 Kapat"
+                               : "↑↓ Seç  •  ←→ / Enter Değiştir  •  ESC / F5 Kapat",
             xLeft + panelW * 0.5f, y + (footerH - smallSz) * 0.45f, smallSz, 0x94A3B8FFu, 1);
     }
 
@@ -2413,6 +2752,157 @@ namespace
         }
     }
 
+    void HandleLocationSubMenuInputs(const Ped& me)
+    {
+        for (int vk = 'A'; vk <= 'Z'; ++vk)
+        {
+            if (ConsumeKeyJustPressed(vk))
+            {
+                if (g_LocSearch.size() < 20)
+                {
+                    g_LocSearch.push_back(static_cast<char>(vk + 32));
+                    RebuildLocationSearchList();
+                    g_LocMenuIndex = g_LocSearchIndices.empty() ? 1 : 4;
+                    g_LocMenuScroll = 0;
+                    ClampMenuScroll(g_LocMenuIndex, g_LocMenuScroll, std::max(5, 4 + static_cast<int>(g_LocSearchIndices.size())));
+                }
+            }
+        }
+        for (int vk = '0'; vk <= '9'; ++vk)
+        {
+            if (ConsumeKeyJustPressed(vk))
+            {
+                if (g_LocSearch.size() < 20)
+                {
+                    g_LocSearch.push_back(static_cast<char>(vk));
+                    RebuildLocationSearchList();
+                    g_LocMenuIndex = g_LocSearchIndices.empty() ? 1 : 4;
+                    g_LocMenuScroll = 0;
+                    ClampMenuScroll(g_LocMenuIndex, g_LocMenuScroll, std::max(5, 4 + static_cast<int>(g_LocSearchIndices.size())));
+                }
+            }
+        }
+        if (ConsumeKeyJustPressed(VK_SPACE) && !g_LocSearch.empty())
+        {
+            if (g_LocSearch.size() < 20)
+            {
+                g_LocSearch.push_back(' ');
+                RebuildLocationSearchList();
+                g_LocMenuIndex = g_LocSearchIndices.empty() ? 1 : 4;
+                g_LocMenuScroll = 0;
+            }
+        }
+        if (ConsumeKeyJustPressed(VK_DELETE))
+        {
+            if (!g_LocSearch.empty())
+            {
+                g_LocSearch.clear();
+                RebuildLocationSearchList();
+            }
+        }
+
+        if (ConsumeKeyJustPressed(VK_ESCAPE) || ConsumeKeyJustPressed(VK_NUMPAD0) || ConsumeKeyJustPressed(VK_GAMEPAD_B))
+        {
+            g_SubMenu = SUB_NONE;
+            return;
+        }
+        if (ConsumeKeyJustPressed(VK_BACK))
+        {
+            if (!g_LocSearch.empty())
+            {
+                g_LocSearch.pop_back();
+                RebuildLocationSearchList();
+            }
+            else
+            {
+                g_SubMenu = SUB_NONE;
+            }
+            return;
+        }
+
+        int totalItems = std::max(5, 4 + static_cast<int>(g_LocSearchIndices.size()));
+        if (ConsumeKeyJustPressed(VK_UP) || ConsumeKeyJustPressed(VK_NUMPAD8) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_UP))
+        {
+            g_LocMenuIndex = (g_LocMenuIndex - 1 + totalItems) % totalItems;
+            ClampMenuScroll(g_LocMenuIndex, g_LocMenuScroll, totalItems);
+        }
+        else if (ConsumeKeyJustPressed(VK_DOWN) || ConsumeKeyJustPressed(VK_NUMPAD2) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_DOWN))
+        {
+            g_LocMenuIndex = (g_LocMenuIndex + 1) % totalItems;
+            ClampMenuScroll(g_LocMenuIndex, g_LocMenuScroll, totalItems);
+        }
+        else if (ConsumeKeyJustPressed(VK_LEFT) || ConsumeKeyJustPressed(VK_NUMPAD4) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_LEFT))
+        {
+            if (g_LocMenuIndex == 0)
+            {
+                g_LocCatIndex = (g_LocCatIndex + 8) % 9;
+                RebuildLocationSearchList();
+            }
+            else if (g_LocMenuIndex == 1 && !g_LocSearch.empty())
+            {
+                g_LocSearch.clear();
+                RebuildLocationSearchList();
+            }
+        }
+        else if (ConsumeKeyJustPressed(VK_RIGHT) || ConsumeKeyJustPressed(VK_NUMPAD6) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_RIGHT) ||
+                 ConsumeKeyJustPressed(VK_RETURN) || ConsumeKeyJustPressed(VK_NUMPAD5) || ConsumeKeyJustPressed(VK_GAMEPAD_A))
+        {
+            if (g_LocMenuIndex == 0)
+            {
+                g_LocCatIndex = (g_LocCatIndex + 1) % 9;
+                RebuildLocationSearchList();
+            }
+            else if (g_LocMenuIndex == 1)
+            {
+                if (!g_LocSearch.empty())
+                {
+                    g_LocSearch.clear();
+                    RebuildLocationSearchList();
+                }
+            }
+            else if (g_LocMenuIndex == 2)
+            {
+                SaveCurrentLocationToFavorites(me);
+            }
+            else if (g_LocMenuIndex == 3)
+            {
+                g_MenuOpen = false;
+                g_SubMenu = SUB_NONE;
+                g_PendingTpNearestTransit = true;
+            }
+            else
+            {
+                int listIdx = g_LocMenuIndex - 4;
+                if (listIdx >= 0 && listIdx < static_cast<int>(g_LocSearchIndices.size()))
+                {
+                    int entry = g_LocSearchIndices[listIdx];
+                    if (entry < 0)
+                    {
+                        int favIdx = -1 - entry;
+                        if (favIdx >= 0 && favIdx < static_cast<int>(g_FavLocations.size()))
+                        {
+                            const auto& fav = g_FavLocations[favIdx];
+                            g_PendingTpX = fav.x; g_PendingTpY = fav.y; g_PendingTpZ = fav.z;
+                            std::snprintf(g_PendingTpLabel, sizeof(g_PendingTpLabel), "%s", fav.name.c_str());
+                            g_PendingTeleportCoords = true;
+                            g_MenuOpen = false;
+                            g_SubMenu = SUB_NONE;
+                        }
+                    }
+                    else if (entry < kGta6LocationCount)
+                    {
+                        const auto& loc = kGta6Locations[entry];
+                        g_PendingTpX = loc.x; g_PendingTpY = loc.y; g_PendingTpZ = loc.z;
+                        std::snprintf(g_PendingTpLabel, sizeof(g_PendingTpLabel), "%s", loc.name);
+                        g_PendingTeleportCoords = true;
+                        g_MenuOpen = false;
+                        g_SubMenu = SUB_NONE;
+                    }
+                }
+            }
+        }
+    }
+
     void HandleAllInputs(int playerIdx, const Ped& me, double now)
     {
         PollAsyncFallbackKeys();
@@ -2497,6 +2987,11 @@ namespace
             HandleVehicleSubMenuInputs(now);
             return;
         }
+        if (g_SubMenu == SUB_TELEPORT_PLACES)
+        {
+            HandleLocationSubMenuInputs(me);
+            return;
+        }
 
         if (ConsumeKeyJustPressed(VK_ESCAPE) || ConsumeKeyJustPressed(VK_BACK) ||
             ConsumeKeyJustPressed(VK_NUMPAD0) || ConsumeKeyJustPressed(VK_GAMEPAD_B))
@@ -2559,6 +3054,16 @@ namespace
             int spawnIdx = g_PendingSpawnVehIdx;
             g_PendingSpawnVehIdx = -1;
             SpawnSelectedVehicleFiber(spawnIdx, me);
+        }
+        if (g_PendingTeleportCoords)
+        {
+            g_PendingTeleportCoords = false;
+            TeleportToCoordsFiber(g_PendingTpX, g_PendingTpY, g_PendingTpZ, g_PendingTpLabel);
+        }
+        if (g_PendingTpNearestTransit)
+        {
+            g_PendingTpNearestTransit = false;
+            TeleportToNearestTransitFiber(me);
         }
 
         bool slowStep = (now - g_LastSlowTick >= 0.5);
@@ -2639,6 +3144,7 @@ namespace
     void ScriptMain()
     {
         LoadSettings();
+        LoadFavoriteLocations();
         while (!g_Unloading)
         {
             UpdateTick();
