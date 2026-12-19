@@ -2456,7 +2456,7 @@ namespace
             *outCol = 0x00E599FFu;
             break;
         case 9:
-            *outLabel = "Hızlı Işınlanma (152+ Mekan)";
+            *outLabel = "Hızlı Işınlanma (187 Mekan)";
             *outDesc = "AVM, yemek alanı, bar, metro/otobüs, havalimanı, evler ve favori yerlere ışınlan.";
             std::snprintf(outVal, valCap, "AÇ ▸");
             *outCol = 0x00E599FFu;
