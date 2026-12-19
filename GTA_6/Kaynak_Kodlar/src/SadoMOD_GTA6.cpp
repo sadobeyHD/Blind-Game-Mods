@@ -30,27 +30,31 @@ namespace
     constexpr uint64_t kNidDrawLightWithRange        = 0xF206D80B2D261FB3ull;
     constexpr uint64_t kNidGetPedBoneIndex           = 0x41A551CEC0BD72F7ull;
     constexpr uint64_t kNidGetPedBoneCoords          = 0xBF1794B1E83F8039ull;
+    constexpr uint64_t kNidGetWorldPosOfEntityBone   = 0xCB97E35A7D305AF1ull;
 
     constexpr uint32_t kHashJasonPersChar            = 0x072B3FF4u;
     constexpr uint32_t kHashLuciaPersChar            = 0xD058819Fu;
     constexpr int      kRagdollBlockAll              = 0x3FFFF & ~(1 << 12);
 
-    // RAGE Ped Kemik Tag'leri (GET_PED_BONE_INDEX icin)
-    constexpr int kBonePelvis    = 11816;
-    constexpr int kBoneSpine3    = 24818;
-    constexpr int kBoneHead      = 21030; // 0x5226 SKEL_HEAD
-    constexpr int kBoneLUpperArm = 45509;
-    constexpr int kBoneLForearm  = 61163;
-    constexpr int kBoneLHand     = 18905;
-    constexpr int kBoneRUpperArm = 40269;
-    constexpr int kBoneRForearm  = 54187; // 0xD3AB SKEL_R_FOREARM
-    constexpr int kBoneRHand     = 57005;
-    constexpr int kBoneLThigh    = 58271;
-    constexpr int kBoneLCalf     = 63931;
-    constexpr int kBoneLFoot     = 14201;
-    constexpr int kBoneRThigh    = 51826;
-    constexpr int kBoneRCalf     = 36864;
-    constexpr int kBoneRFoot     = 52301;
+    // RAGE 9 (RDR2 / GTA 6) birincil kemik tag'leri + GTA 5 yedek tag'leri
+    struct BoneTagPair { int primary; int fallback; };
+    constexpr BoneTagPair kBoneHead      = { 21030, 31086 }; // 0x5226 SKEL_HEAD
+    constexpr BoneTagPair kBoneNeck      = { 14283, 39317 }; // 0x37CB SKEL_NECK0
+    constexpr BoneTagPair kBoneSpine3    = { 14413, 24818 }; // 0x384D SKEL_SPINE3
+    constexpr BoneTagPair kBoneSpine1    = { 14411, 24816 }; // 0x384B SKEL_SPINE1
+    constexpr BoneTagPair kBonePelvis    = { 56200, 11816 }; // 0xDB88 SKEL_PELVIS
+    constexpr BoneTagPair kBoneLUpperArm = { 37873, 45509 }; // 0x93F1 SKEL_L_UPPERARM
+    constexpr BoneTagPair kBoneLForearm  = { 53675, 61163 }; // 0xD1AB SKEL_L_FOREARM
+    constexpr BoneTagPair kBoneLHand     = { 34606, 18905 }; // 0x872E SKEL_L_HAND
+    constexpr BoneTagPair kBoneRUpperArm = { 46065, 40269 }; // 0xB3F1 SKEL_R_UPPERARM
+    constexpr BoneTagPair kBoneRForearm  = { 54187, 28252 }; // 0xD3AB SKEL_R_FOREARM
+    constexpr BoneTagPair kBoneRHand     = { 22798, 57005 }; // 0x590E SKEL_R_HAND
+    constexpr BoneTagPair kBoneLThigh    = { 65478, 58271 }; // 0xFFC6 SKEL_L_THIGH
+    constexpr BoneTagPair kBoneLCalf     = { 55120, 63931 }; // 0xD750 SKEL_L_CALF
+    constexpr BoneTagPair kBoneLFoot     = { 45454, 14201 }; // 0xB18E SKEL_L_FOOT
+    constexpr BoneTagPair kBoneRThigh    = {  6884, 51826 }; // 0x1AE4 SKEL_R_THIGH
+    constexpr BoneTagPair kBoneRCalf     = { 43312, 36864 }; // 0xA930 SKEL_R_CALF
+    constexpr BoneTagPair kBoneRFoot     = { 33646, 52301 }; // 0x836E SKEL_R_FOOT
 
     constexpr float kMaxEnemyDistance = 150.0f;
     constexpr ULONGLONG kScanIntervalMs = 150;
@@ -60,7 +64,7 @@ namespace
 
     // ---- Mod Ayarlari ----
     bool g_EspEnabled         = true;   // F3
-    int  g_EnemyVisualStyle   = 0;      // 0=Kutu+Iskelet+Isik, 1=Buyuk Parlak, 2=Koseli+Ok, 3=Iskelet+Iz, 4=Isik+Ok
+    int  g_EnemyVisualStyle   = 0;      // 0=Insan Vucut, 1=Insan Vucut (Kalin), 2=Temiz Iskelet, 3=Koseli Kutu, 4=Duz Kutu, 5=Kafa+Isik
     int  g_EnemyColorIndex    = 0;      // 0=Parlak Kirmizi, 1=Sari, 2=Turkuaz, 3=Pembe, 4=Beyaz
     int  g_CrosshairStyle     = 0;      // F2: 0=Daire, 1=Arti, 2=Daire+Arti, 3=Nokta+Daire, 4=T, 5=Kapali
     int  g_CrosshairSize      = 1;      // 0=Normal, 1=Buyuk, 2=Cok Buyuk, 3=Dev
@@ -263,7 +267,7 @@ namespace
             if (std::sscanf(line, " %63[^=]=%d", key, &val) == 2)
             {
                 if (std::strcmp(key, "esp") == 0) g_EspEnabled = (val != 0);
-                else if (std::strcmp(key, "enemy_style") == 0) g_EnemyVisualStyle = std::clamp(val, 0, 4);
+                else if (std::strcmp(key, "enemy_style") == 0) g_EnemyVisualStyle = std::clamp(val, 0, 5);
                 else if (std::strcmp(key, "enemy_color") == 0) g_EnemyColorIndex = std::clamp(val, 0, 4);
                 else if (std::strcmp(key, "crosshair_style") == 0) g_CrosshairStyle = std::clamp(val, 0, 5);
                 else if (std::strcmp(key, "crosshair_size") == 0) g_CrosshairSize = std::clamp(val, 0, 3);
@@ -493,24 +497,66 @@ namespace
         return true;
     }
 
-    Vector3 GetBonePosSafe(const Ped& ped, int boneTag, const Vector3& entityBase, const Vector3& fallback)
+    bool IsBonePosPlausible(const Vector3& p, const Vector3& entityBase, bool allowAtBase)
     {
-        if (!SafeNativeExists(kNidGetPedBoneIndex) || !SafeNativeExists(kNidGetPedBoneCoords))
-            return fallback;
-        Vector3 p{};
+        if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z))
+            return false;
+        if (std::fabs(p.x) < 0.001f && std::fabs(p.y) < 0.001f && std::fabs(p.z) < 0.001f)
+            return false;
+        float d = Dist3D(p, entityBase);
+        if (d > 2.2f)
+            return false;
+        if (!allowAtBase && d < 0.015f)
+            return false;
+        return true;
+    }
+
+    bool TryReadBoneTag(const Ped& ped, int boneTag, const Vector3& entityBase, bool allowAtBase, Vector3* out)
+    {
+        if (boneTag <= 0)
+            return false;
         __try
         {
-            int idx = PED::GET_PED_BONE_INDEX(ped, boneTag);
-            if (idx >= 0)
-                p = PED::GET_PED_BONE_COORDS(ped, idx, Vector3{ 0.0f, 0.0f, 0.0f, 0.0f });
+            // 1. En dogru yol: boneTag -> boneIndex -> GET_WORLD_POSITION_OF_ENTITY_BONE
+            if (SafeNativeExists(kNidGetPedBoneIndex) && SafeNativeExists(kNidGetWorldPosOfEntityBone))
+            {
+                int idx = PED::GET_PED_BONE_INDEX(ped, boneTag);
+                if (idx >= 0)
+                {
+                    Vector3 p = ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE(ped, idx);
+                    if (IsBonePosPlausible(p, entityBase, allowAtBase))
+                    {
+                        *out = p;
+                        return true;
+                    }
+                }
+            }
+            // 2. Yedek yol: GET_PED_BONE_COORDS dogrudan boneTag alir (boneIndex DEGIL!)
+            if (SafeNativeExists(kNidGetPedBoneCoords))
+            {
+                Vector3 p = PED::GET_PED_BONE_COORDS(ped, boneTag, Vector3{ 0.0f, 0.0f, 0.0f, 0.0f });
+                if (IsBonePosPlausible(p, entityBase, allowAtBase))
+                {
+                    *out = p;
+                    return true;
+                }
+            }
         }
         __except (EXCEPTION_EXECUTE_HANDLER)
         {
-            return fallback;
+            return false;
         }
-        if ((p.x == 0.0f && p.y == 0.0f && p.z == 0.0f) || Dist3D(p, entityBase) > 2.3f)
-            return fallback;
-        return p;
+        return false;
+    }
+
+    Vector3 GetBonePosSafe(const Ped& ped, const BoneTagPair& pair, const Vector3& entityBase, const Vector3& fallback, bool allowAtBase = false)
+    {
+        Vector3 p{};
+        if (TryReadBoneTag(ped, pair.primary, entityBase, allowAtBase, &p))
+            return p;
+        if (TryReadBoneTag(ped, pair.fallback, entityBase, allowAtBase, &p))
+            return p;
+        return fallback;
     }
 
     // ---- Olay / Silah / Can / Polis Yardimcilari ----
@@ -1381,55 +1427,251 @@ namespace
         DrawTextShadow(distBuf, ax, ay + 0.014f, 0.016f, col, 1);
     }
 
-    void DrawSkeletonSegment(const Vector3& a, const Vector3& b, float thickPx, uint32_t col)
+    void DrawFilledCirclePx(float cx, float cy, float radPx, uint32_t rgba)
     {
-        float ax, ay, bx, by;
-        if (WorldToScreenSafe(a, &ax, &ay) && WorldToScreenSafe(b, &bx, &by))
-            DrawOutlinedLine(ax, ay, bx, by, thickPx, col);
+        constexpr int kSeg = 18;
+        constexpr float kTwoPi = 6.28318530718f;
+        float rx = PxX(radPx);
+        float ry = PxY(radPx);
+        float xy[kSeg * 2] = {};
+        for (int i = 0; i < kSeg; ++i)
+        {
+            float a = (kTwoPi * i) / kSeg;
+            xy[i * 2]     = cx + std::cos(a) * rx;
+            xy[i * 2 + 1] = cy + std::sin(a) * ry;
+        }
+        drawPoly(xy, kSeg, rgba);
     }
 
-    void DrawEnemySkeleton(const Ped& enemy, const Vector3& basePos, float thickPx, uint32_t col)
+    void DrawCapsulePx(float ax, float ay, float bx, float by, float radPx, uint32_t rgba)
     {
-        Vector3 head   = GetBonePosSafe(enemy, kBoneHead,   basePos, Vector3{ basePos.x, basePos.y, basePos.z + 0.72f, 0.0f });
-        Vector3 chest  = GetBonePosSafe(enemy, kBoneSpine3, basePos, Vector3{ basePos.x, basePos.y, basePos.z + 0.35f, 0.0f });
-        Vector3 pelvis = GetBonePosSafe(enemy, kBonePelvis, basePos, basePos);
-
-        Vector3 lUpper = GetBonePosSafe(enemy, kBoneLUpperArm, basePos, chest);
-        Vector3 lFore  = GetBonePosSafe(enemy, kBoneLForearm,  basePos, lUpper);
-        Vector3 lHand  = GetBonePosSafe(enemy, kBoneLHand,     basePos, lFore);
-
-        Vector3 rUpper = GetBonePosSafe(enemy, kBoneRUpperArm, basePos, chest);
-        Vector3 rFore  = GetBonePosSafe(enemy, kBoneRForearm,  basePos, rUpper);
-        Vector3 rHand  = GetBonePosSafe(enemy, kBoneRHand,     basePos, rFore);
-
-        Vector3 lThigh = GetBonePosSafe(enemy, kBoneLThigh, basePos, pelvis);
-        Vector3 lCalf  = GetBonePosSafe(enemy, kBoneLCalf,  basePos, lThigh);
-        Vector3 lFoot  = GetBonePosSafe(enemy, kBoneLFoot,  basePos, Vector3{ basePos.x, basePos.y, basePos.z - 0.92f, 0.0f });
-
-        Vector3 rThigh = GetBonePosSafe(enemy, kBoneRThigh, basePos, pelvis);
-        Vector3 rCalf  = GetBonePosSafe(enemy, kBoneRCalf,  basePos, rThigh);
-        Vector3 rFoot  = GetBonePosSafe(enemy, kBoneRFoot,  basePos, Vector3{ basePos.x, basePos.y, basePos.z - 0.92f, 0.0f });
-
-        DrawSkeletonSegment(head, chest, thickPx, col);
-        DrawSkeletonSegment(chest, pelvis, thickPx, col);
-        DrawSkeletonSegment(chest, lUpper, thickPx, col);
-        DrawSkeletonSegment(lUpper, lFore, thickPx, col);
-        DrawSkeletonSegment(lFore, lHand, thickPx, col);
-        DrawSkeletonSegment(chest, rUpper, thickPx, col);
-        DrawSkeletonSegment(rUpper, rFore, thickPx, col);
-        DrawSkeletonSegment(rFore, rHand, thickPx, col);
-        DrawSkeletonSegment(pelvis, lThigh, thickPx, col);
-        DrawSkeletonSegment(lThigh, lCalf, thickPx, col);
-        DrawSkeletonSegment(lCalf, lFoot, thickPx, col);
-        DrawSkeletonSegment(pelvis, rThigh, thickPx, col);
-        DrawSkeletonSegment(rThigh, rCalf, thickPx, col);
-        DrawSkeletonSegment(rCalf, rFoot, thickPx, col);
-
-        float hx, hy;
-        if (WorldToScreenSafe(head, &hx, &hy))
+        float apx = ax * g_WinW, apy = ay * g_WinH;
+        float bpx = bx * g_WinW, bpy = by * g_WinH;
+        float dx = bpx - apx;
+        float dy = bpy - apy;
+        float len = std::sqrt(dx * dx + dy * dy);
+        if (len < 0.75f)
         {
-            DrawFilledCircle(hx, hy, 0.0085f, 0x000000E0u);
-            DrawFilledCircle(hx, hy, 0.0062f, 0xFFE600FFu);
+            DrawFilledCirclePx(ax, ay, radPx, rgba);
+            return;
+        }
+        // Piksel uzayinda 16 koseli yuvarlak uclu kapsul
+        constexpr int kHalf = 8;
+        constexpr float kPi = 3.14159265359f;
+        float baseAng = std::atan2(dy, dx);
+        float xy[(kHalf * 2) * 2] = {};
+        int k = 0;
+        // B ucu yarim dairesi (baseAng - pi/2 -> baseAng + pi/2)
+        for (int i = 0; i < kHalf; ++i)
+        {
+            float a = baseAng - kPi * 0.5f + (kPi * i) / (kHalf - 1);
+            xy[k++] = (bpx + std::cos(a) * radPx) / g_WinW;
+            xy[k++] = (bpy + std::sin(a) * radPx) / g_WinH;
+        }
+        // A ucu yarim dairesi (baseAng + pi/2 -> baseAng + 3*pi/2)
+        for (int i = 0; i < kHalf; ++i)
+        {
+            float a = baseAng + kPi * 0.5f + (kPi * i) / (kHalf - 1);
+            xy[k++] = (apx + std::cos(a) * radPx) / g_WinW;
+            xy[k++] = (apy + std::sin(a) * radPx) / g_WinH;
+        }
+        drawPoly(xy, kHalf * 2, rgba);
+    }
+
+    struct ProjPt { float x = 0.0f; float y = 0.0f; bool ok = false; };
+
+    struct EnemyPose2D
+    {
+        ProjPt head, chest, spine1, pelvis;
+        ProjPt lUpper, lFore, lHand;
+        ProjPt rUpper, rFore, rHand;
+        ProjPt lThigh, lCalf, lFoot;
+        ProjPt rThigh, rCalf, rFoot;
+        float pxScale = 20.0f;
+        float boxX = 0.0f, boxY = 0.0f, boxW = 0.0f, boxH = 0.0f;
+        bool validBox = false;
+    };
+
+    bool BuildEnemyPose2D(const Ped& enemy, const Vector3& basePos, EnemyPose2D* out)
+    {
+        // Karakterin yonu (kemik okunamazsa sag/sol uzuvlar ust uste binmesin)
+        float hRad = ENTITY::GET_ENTITY_HEADING(enemy) * 0.01745329252f;
+        float rx = std::cos(hRad), ry = std::sin(hRad);
+        auto off = [&](float rightM, float upM) -> Vector3 {
+            return Vector3{ basePos.x + rx * rightM, basePos.y + ry * rightM, basePos.z + upM, 0.0f };
+        };
+
+        Vector3 wPelvis = GetBonePosSafe(enemy, kBonePelvis,    basePos, off( 0.00f,  0.00f), true);
+        Vector3 wSpine1 = GetBonePosSafe(enemy, kBoneSpine1,    basePos, off( 0.00f,  0.20f));
+        Vector3 wChest  = GetBonePosSafe(enemy, kBoneSpine3,    basePos, off( 0.00f,  0.40f));
+        Vector3 wHead   = GetBonePosSafe(enemy, kBoneHead,      basePos, off( 0.00f,  0.70f));
+
+        Vector3 wLUpper = GetBonePosSafe(enemy, kBoneLUpperArm, basePos, off(-0.20f,  0.38f));
+        Vector3 wLFore  = GetBonePosSafe(enemy, kBoneLForearm,  basePos, off(-0.26f,  0.14f));
+        Vector3 wLHand  = GetBonePosSafe(enemy, kBoneLHand,     basePos, off(-0.28f, -0.06f));
+
+        Vector3 wRUpper = GetBonePosSafe(enemy, kBoneRUpperArm, basePos, off( 0.20f,  0.38f));
+        Vector3 wRFore  = GetBonePosSafe(enemy, kBoneRForearm,  basePos, off( 0.26f,  0.14f));
+        Vector3 wRHand  = GetBonePosSafe(enemy, kBoneRHand,     basePos, off( 0.28f, -0.06f));
+
+        Vector3 wLThigh = GetBonePosSafe(enemy, kBoneLThigh,    basePos, off(-0.11f, -0.06f));
+        Vector3 wLCalf  = GetBonePosSafe(enemy, kBoneLCalf,     basePos, off(-0.12f, -0.48f));
+        Vector3 wLFoot  = GetBonePosSafe(enemy, kBoneLFoot,     basePos, off(-0.12f, -0.90f));
+
+        Vector3 wRThigh = GetBonePosSafe(enemy, kBoneRThigh,    basePos, off( 0.11f, -0.06f));
+        Vector3 wRCalf  = GetBonePosSafe(enemy, kBoneRCalf,     basePos, off( 0.12f, -0.48f));
+        Vector3 wRFoot  = GetBonePosSafe(enemy, kBoneRFoot,     basePos, off( 0.12f, -0.90f));
+
+        auto proj = [](const Vector3& w) -> ProjPt {
+            ProjPt p{};
+            p.ok = WorldToScreenSafe(w, &p.x, &p.y);
+            return p;
+        };
+
+        out->head   = proj(wHead);
+        out->chest  = proj(wChest);
+        out->spine1 = proj(wSpine1);
+        out->pelvis = proj(wPelvis);
+        out->lUpper = proj(wLUpper);
+        out->lFore  = proj(wLFore);
+        out->lHand  = proj(wLHand);
+        out->rUpper = proj(wRUpper);
+        out->rFore  = proj(wRFore);
+        out->rHand  = proj(wRHand);
+        out->lThigh = proj(wLThigh);
+        out->lCalf  = proj(wLCalf);
+        out->lFoot  = proj(wLFoot);
+        out->rThigh = proj(wRThigh);
+        out->rCalf  = proj(wRCalf);
+        out->rFoot  = proj(wRFoot);
+
+        if (!out->head.ok && !out->chest.ok && !out->pelvis.ok)
+            return false;
+
+        // Gercek kamera mesafesi + FOV ile perspektif piksel olcegi (GTA 4/5 ile ayni)
+        Vector3 camPos = CAM::GET_FINAL_RENDERED_CAM_COORD();
+        float fov = CAM::GET_FINAL_RENDERED_CAM_FOV();
+        if (!(fov > 1.0f && fov < 170.0f))
+            fov = 50.0f;
+        float tanHalfY = std::tan(fov * 0.5f * 0.01745329252f);
+        float camDist = std::max(0.45f, Dist3D(camPos, wChest));
+        out->pxScale = (0.5f * g_WinH) / std::max(0.25f, camDist * tanHalfY);
+
+        // Gercek kemiklerden milimetrik ekran sinir kutusu
+        ProjPt topPt = proj(Vector3{ wHead.x, wHead.y, wHead.z + 0.19f, 0.0f });
+        float minFootZ = std::min(wLFoot.z, wRFoot.z);
+        ProjPt botPt = proj(Vector3{ wPelvis.x, wPelvis.y, minFootZ - 0.07f, 0.0f });
+
+        float minX = 1e9f, maxX = -1e9f, minY = 1e9f, maxY = -1e9f;
+        int validCount = 0;
+        const ProjPt* allPts[] = {
+            &topPt, &botPt, &out->head, &out->chest, &out->pelvis,
+            &out->lUpper, &out->lFore, &out->lHand, &out->rUpper, &out->rFore, &out->rHand,
+            &out->lThigh, &out->lCalf, &out->lFoot, &out->rThigh, &out->rCalf, &out->rFoot
+        };
+        for (const ProjPt* p : allPts)
+        {
+            if (!p->ok) continue;
+            minX = std::min(minX, p->x);
+            maxX = std::max(maxX, p->x);
+            minY = std::min(minY, p->y);
+            maxY = std::max(maxY, p->y);
+            ++validCount;
+        }
+        if (validCount < 2)
+            return false;
+
+        float padX = PxX(std::clamp(0.14f * out->pxScale, 4.0f, 18.0f));
+        float padY = PxY(std::clamp(0.06f * out->pxScale, 2.0f, 10.0f));
+        out->boxX = minX - padX;
+        out->boxY = minY - padY;
+        out->boxW = std::max(PxX(14.0f), (maxX - minX) + padX * 2.0f);
+        out->boxH = std::max(PxY(22.0f), (maxY - minY) + padY * 2.0f);
+        out->validBox = true;
+        return true;
+    }
+
+    void DrawEnemyHumanSilhouette(const EnemyPose2D& e, float thickScale, uint32_t col, bool drawHeadArrow)
+    {
+        uint32_t bodyCol = (col & 0xFFFFFF00u) | 0xDCu;
+        uint32_t headCol = (col & 0xFFFFFF00u) | 0xFAu;
+        uint32_t outCol  = 0x000000B8u;
+
+        auto drawPass = [&](float padPx, uint32_t c) {
+            auto cap = [&](const ProjPt& a, const ProjPt& b, float radM) {
+                if (!a.ok || !b.ok)
+                    return;
+                float r = std::clamp(radM * thickScale * e.pxScale, 1.4f * thickScale, 16.0f * thickScale) + padPx;
+                DrawCapsulePx(a.x, a.y, b.x, b.y, r, c);
+            };
+            // Bacaklar
+            cap(e.pelvis, e.lThigh, 0.056f);
+            cap(e.lThigh, e.lCalf,  0.062f);
+            cap(e.lCalf,  e.lFoot,  0.048f);
+            cap(e.pelvis, e.rThigh, 0.056f);
+            cap(e.rThigh, e.rCalf,  0.062f);
+            cap(e.rCalf,  e.rFoot,  0.048f);
+            cap(e.lThigh, e.rThigh, 0.052f);
+            // Govde & Omuzlar & Boyun
+            cap(e.pelvis, e.spine1, 0.098f);
+            cap(e.spine1, e.chest,  0.106f);
+            cap(e.lUpper, e.rUpper, 0.055f);
+            cap(e.chest,  e.head,   0.046f);
+            // Kollar
+            cap(e.chest,  e.lUpper, 0.050f);
+            cap(e.lUpper, e.lFore,  0.050f);
+            cap(e.lFore,  e.lHand,  0.042f);
+            cap(e.chest,  e.rUpper, 0.050f);
+            cap(e.rUpper, e.rFore,  0.050f);
+            cap(e.rFore,  e.rHand,  0.042f);
+        };
+
+        float headR = std::clamp(0.105f * thickScale * e.pxScale, 3.0f * thickScale, 20.0f * thickScale);
+
+        // 1. Gecis: Ince siyah kontur
+        drawPass(1.4f, outCol);
+        if (e.head.ok)
+            DrawFilledCirclePx(e.head.x, e.head.y, headR + 1.5f, outCol);
+
+        // 2. Gecis: Temiz parlak anatomik dolgu
+        drawPass(0.0f, bodyCol);
+        if (e.head.ok)
+        {
+            DrawFilledCirclePx(e.head.x, e.head.y, headR, headCol);
+            if (drawHeadArrow)
+            {
+                float tipY = e.head.y - PxY(headR + 8.0f);
+                DrawOutlinedLine(e.head.x - PxX(9.0f), tipY - PxY(9.0f), e.head.x, tipY, 3.2f, 0xFFE600FFu);
+                DrawOutlinedLine(e.head.x + PxX(9.0f), tipY - PxY(9.0f), e.head.x, tipY, 3.2f, 0xFFE600FFu);
+            }
+        }
+    }
+
+    void DrawEnemyCleanSkeleton(const EnemyPose2D& e, float thickPx, uint32_t col)
+    {
+        auto seg = [&](const ProjPt& a, const ProjPt& b) {
+            if (a.ok && b.ok)
+                DrawOutlinedLine(a.x, a.y, b.x, b.y, thickPx, col);
+        };
+        seg(e.head,   e.chest);
+        seg(e.chest,  e.spine1);
+        seg(e.spine1, e.pelvis);
+        seg(e.lUpper, e.rUpper);
+        seg(e.lUpper, e.lFore);
+        seg(e.lFore,  e.lHand);
+        seg(e.rUpper, e.rFore);
+        seg(e.rFore,  e.rHand);
+        seg(e.pelvis, e.lThigh);
+        seg(e.lThigh, e.lCalf);
+        seg(e.lCalf,  e.lFoot);
+        seg(e.pelvis, e.rThigh);
+        seg(e.rThigh, e.rCalf);
+        seg(e.rCalf,  e.rFoot);
+
+        if (e.head.ok)
+        {
+            float headR = std::clamp(0.095f * e.pxScale, 3.5f, 18.0f);
+            DrawCircleRing(e.head.x, e.head.y, PxY(headR), 2.4f, 0xFFE600FFu);
         }
     }
 
@@ -1441,89 +1683,83 @@ namespace
         Vector3 basePos = SafeCoords(enemy);
         uint32_t col = GetEnemyColorRGBA();
 
-        // 3D dunya ici kirmizi nokta isik (karanlik mekanlari aydinlatir)
-        if (rankIdx < 10 && SafeNativeExists(kNidDrawLightWithRange))
+        // 3D dunya ici nokta isik (karanlik mekanlari ve dusmani aydinlatir)
+        if (rankIdx < 12 && SafeNativeExists(kNidDrawLightWithRange))
         {
             int lr = (col >> 24) & 0xFF;
             int lg = (col >> 16) & 0xFF;
             int lb = (col >> 8) & 0xFF;
-            Vector3 lightPos{ basePos.x, basePos.y, basePos.z + 0.4f, 0.0f };
-            GRAPHICS::DRAW_LIGHT_WITH_RANGE(lightPos, lr, lg, lb, 4.2f, 16.0f);
+            Vector3 lightPos{ basePos.x, basePos.y, basePos.z + 0.35f, 0.0f };
+            GRAPHICS::DRAW_LIGHT_WITH_RANGE(lightPos, lr, lg, lb, 4.0f, 15.0f);
         }
 
-        float hx, hy, fx, fy;
-        bool headOk = WorldToScreenSafe(Vector3{ basePos.x, basePos.y, basePos.z + 0.90f, 0.0f }, &hx, &hy);
-        bool footOk = WorldToScreenSafe(Vector3{ basePos.x, basePos.y, basePos.z - 0.98f, 0.0f }, &fx, &fy);
-        if (!headOk || !footOk)
+        EnemyPose2D pose{};
+        if (!BuildEnemyPose2D(enemy, basePos, &pose) || !pose.validBox)
         {
             DrawOffscreenThreatArrow(basePos, dist, col);
             return;
         }
 
-        float boxH = std::max(PxY(16.0f), fy - hy);
-        float boxW = boxH * 0.48f / WinAspect();
-        float boxX = (hx + fx) * 0.5f - boxW * 0.5f;
-        float boxY = hy;
-
-        if (g_EnemyVisualStyle == 0) // Kutu + Iskelet + Isik
+        if (g_EnemyVisualStyle == 0) // 0: Insan Vucut (Normal - GTA 5/4 kalitesi)
         {
-            DrawOutlinedRectBox(boxX, boxY, boxW, boxH, 3.0f, col);
-            if (dist <= 65.0f && rankIdx < 10)
-                DrawEnemySkeleton(enemy, basePos, 2.6f, col);
+            DrawEnemyHumanSilhouette(pose, 1.0f, col, false);
         }
-        else if (g_EnemyVisualStyle == 1) // Buyuk Parlak Siluet (Dolu)
+        else if (g_EnemyVisualStyle == 1) // 1: Insan Vucut (Kalin + Ok)
         {
-            uint32_t fillCol = (col & 0xFFFFFF00u) | 0x78u;
-            drawRect(boxX, boxY, boxW, boxH, fillCol);
-            DrawOutlinedRectBox(boxX, boxY, boxW, boxH, 4.0f, col);
-            float headX = boxX + boxW * 0.5f;
-            float headY = boxY + boxH * 0.14f;
-            DrawFilledCircle(headX, headY, std::clamp(boxH * 0.11f, 0.008f, 0.025f), 0x000000E8u);
-            DrawFilledCircle(headX, headY, std::clamp(boxH * 0.085f, 0.006f, 0.020f), 0xFFE600FFu);
-            // Kafa ustu V-ok
-            DrawOutlinedLine(headX - PxX(10.0f), boxY - PxY(14.0f), headX, boxY - PxY(4.0f), 3.5f, 0xFFE600FFu);
-            DrawOutlinedLine(headX + PxX(10.0f), boxY - PxY(14.0f), headX, boxY - PxY(4.0f), 3.5f, 0xFFE600FFu);
+            DrawEnemyHumanSilhouette(pose, 1.32f, col, true);
         }
-        else if (g_EnemyVisualStyle == 2) // Koseli Cerceve + Kafa Oku
+        else if (g_EnemyVisualStyle == 2) // 2: Temiz Iskelet
         {
-            DrawCornerBox(boxX, boxY, boxW, boxH, 3.5f, col);
-            float headX = boxX + boxW * 0.5f;
-            DrawOutlinedLine(headX - PxX(9.0f), boxY - PxY(12.0f), headX, boxY - PxY(3.0f), 3.2f, col);
-            DrawOutlinedLine(headX + PxX(9.0f), boxY - PxY(12.0f), headX, boxY - PxY(3.0f), 3.2f, col);
+            DrawEnemyCleanSkeleton(pose, 2.8f, col);
         }
-        else if (g_EnemyVisualStyle == 3) // Iskelet + Iz Cizgisi (Tracer)
+        else if (g_EnemyVisualStyle == 3) // 3: Koseli Kutu + Kafa
         {
-            if (dist <= 95.0f && rankIdx < 12)
-                DrawEnemySkeleton(enemy, basePos, 3.2f, col);
-            else
-                DrawOutlinedRectBox(boxX, boxY, boxW, boxH, 3.0f, col);
-            DrawOutlinedLine(0.5f, 0.98f, boxX + boxW * 0.5f, fy, 2.2f, col);
+            DrawCornerBox(pose.boxX, pose.boxY, pose.boxW, pose.boxH, 3.2f, col);
+            if (pose.head.ok)
+            {
+                float headR = std::clamp(0.105f * pose.pxScale, 3.5f, 18.0f);
+                DrawCircleRing(pose.head.x, pose.head.y, PxY(headR), 2.4f, 0xFFE600FFu);
+            }
         }
-        else // 4: Sadece Isik + Kafa Oku
+        else if (g_EnemyVisualStyle == 4) // 4: Duz Kutu (Cerceve)
         {
-            float headX = boxX + boxW * 0.5f;
-            DrawFilledCircle(headX, boxY + boxH * 0.12f, 0.009f, col);
-            DrawOutlinedLine(headX - PxX(9.0f), boxY - PxY(12.0f), headX, boxY - PxY(3.0f), 3.2f, col);
-            DrawOutlinedLine(headX + PxX(9.0f), boxY - PxY(12.0f), headX, boxY - PxY(3.0f), 3.2f, col);
+            DrawOutlinedRectBox(pose.boxX, pose.boxY, pose.boxW, pose.boxH, 3.0f, col);
+        }
+        else // 5: Sadece Kafa + Isik
+        {
+            if (pose.head.ok)
+            {
+                float headR = std::clamp(0.115f * pose.pxScale, 4.0f, 20.0f);
+                DrawCircleRing(pose.head.x, pose.head.y, PxY(headR), 2.8f, col);
+                DrawFilledCirclePx(pose.head.x, pose.head.y, std::max(2.0f, headR * 0.28f), 0xFFE600FFu);
+                float tipY = pose.head.y - PxY(headR + 8.0f);
+                DrawOutlinedLine(pose.head.x - PxX(9.0f), tipY - PxY(9.0f), pose.head.x, tipY, 3.0f, col);
+                DrawOutlinedLine(pose.head.x + PxX(9.0f), tipY - PxY(9.0f), pose.head.x, tipY, 3.0f, col);
+            }
         }
 
-        // Can cubugu (sol kenarda)
-        int hp = ENTITY::GET_ENTITY_HEALTH(enemy);
-        int maxHp = ENTITY::GET_ENTITY_MAX_HEALTH(enemy, FALSE);
-        if (maxHp > 0)
+        // Can cubugu (kutu stillerinde sol kenarda)
+        if (g_EnemyVisualStyle == 3 || g_EnemyVisualStyle == 4)
         {
-            float frac = std::clamp(static_cast<float>(hp) / static_cast<float>(maxHp), 0.0f, 1.0f);
-            float barW = PxX(5.0f);
-            float barX = boxX - barW - PxX(4.0f);
-            drawRect(barX - PxX(1.0f), boxY - PxY(1.0f), barW + PxX(2.0f), boxH + PxY(2.0f), 0x000000D8u);
-            uint32_t hpCol = (frac > 0.6f) ? 0x00FF5FFFu : (frac > 0.3f) ? 0xFFE600FFu : 0xFF2222FFu;
-            drawRect(barX, boxY + boxH * (1.0f - frac), barW, boxH * frac, hpCol);
+            int hp = ENTITY::GET_ENTITY_HEALTH(enemy);
+            int maxHp = ENTITY::GET_ENTITY_MAX_HEALTH(enemy, FALSE);
+            if (maxHp > 0)
+            {
+                float frac = std::clamp(static_cast<float>(hp) / static_cast<float>(maxHp), 0.0f, 1.0f);
+                float barW = PxX(4.5f);
+                float barX = pose.boxX - barW - PxX(4.0f);
+                drawRect(barX - PxX(1.0f), pose.boxY - PxY(1.0f), barW + PxX(2.0f), pose.boxH + PxY(2.0f), 0x000000D8u);
+                uint32_t hpCol = (frac > 0.6f) ? 0x00FF5FFFu : (frac > 0.3f) ? 0xFFE600FFu : 0xFF2222FFu;
+                drawRect(barX, pose.boxY + pose.boxH * (1.0f - frac), barW, pose.boxH * frac, hpCol);
+            }
         }
 
-        // Mesafe etiketi
-        char lbl[32] = {};
-        std::snprintf(lbl, sizeof(lbl), "DÜŞMAN %.0f m", dist);
-        DrawTextShadow(lbl, boxX + boxW * 0.5f, boxY - PxY(28.0f), 0.0175f, col, 1);
+        // Temiz mesafe etiketi (kafa ustu, cakisimsiz)
+        char lbl[24] = {};
+        std::snprintf(lbl, sizeof(lbl), "%.0f m", dist);
+        float lblX = pose.head.ok ? pose.head.x : (pose.boxX + pose.boxW * 0.5f);
+        float lblY = pose.boxY - PxY((g_EnemyVisualStyle == 1 || g_EnemyVisualStyle == 5) ? 32.0f : 22.0f);
+        DrawTextShadow(lbl, lblX, lblY, 0.0165f, col, 1);
     }
 
     // ---- Arac Cagirma (Vehicle Spawner) ----
@@ -1657,7 +1893,7 @@ namespace
             g_EspEnabled = !g_EspEnabled;
             break;
         case 1:
-            g_EnemyVisualStyle = (g_EnemyVisualStyle + dir + 5) % 5;
+            g_EnemyVisualStyle = (g_EnemyVisualStyle + dir + 6) % 6;
             break;
         case 2:
             g_EnemyColorIndex = (g_EnemyColorIndex + dir + 5) % 5;
@@ -1765,10 +2001,17 @@ namespace
             setBool(g_EspEnabled);
             break;
         case 1: {
-            static const char* const v[] = { "‹ Kutu + İskelet ›", "‹ Büyük Parlak ›", "‹ Köşeli + Ok ›", "‹ İskelet + İz ›", "‹ Işık + Ok ›" };
+            static const char* const v[] = {
+                "‹ İnsan Vücut ›",
+                "‹ İnsan Vücut (Kalın) ›",
+                "‹ Temiz İskelet ›",
+                "‹ Köşeli Kutu + Kafa ›",
+                "‹ Düz Kutu ›",
+                "‹ Sadece Kafa + Işık ›"
+            };
             *outLabel = "Düşman Görünüm Stili";
-            *outDesc = "Düşmanların ekranda nasıl vurgulanacağını seçer.";
-            std::snprintf(outVal, valCap, "%s", v[g_EnemyVisualStyle]);
+            *outDesc = "GTA 5 kalitesinde pürüzsüz insan vücut, iskelet veya kutu stili seçer.";
+            std::snprintf(outVal, valCap, "%s", v[std::clamp(g_EnemyVisualStyle, 0, 5)]);
             *outCol = 0x38BDF8FFu;
             break;
         }
