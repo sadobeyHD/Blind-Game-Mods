@@ -921,8 +921,10 @@ namespace
                 g_FlyPrevMouseY = ms.y;
                 if (std::fabs(dx) < 0.35f && std::fabs(dy) < 0.35f)
                 {
-                    g_FlyCamYaw -= dx * 240.0f;
-                    g_FlyCamPitch = std::clamp(g_FlyCamPitch - dy * 170.0f, -80.0f, 80.0f);
+                    dx = std::clamp(dx, -0.08f, 0.08f);
+                    dy = std::clamp(dy, -0.08f, 0.08f);
+                    g_FlyCamYaw -= dx * 65.0f;
+                    g_FlyCamPitch = std::clamp(g_FlyCamPitch - dy * 45.0f, -80.0f, 80.0f);
                 }
             }
         }
