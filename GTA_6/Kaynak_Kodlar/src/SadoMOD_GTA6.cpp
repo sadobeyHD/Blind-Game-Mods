@@ -60,13 +60,14 @@ namespace
     constexpr float kMaxEnemyDistance = 150.0f;
     constexpr ULONGLONG kScanIntervalMs = 150;
     constexpr double kHostileMemorySec = 4.0;
-    constexpr int kMenuItemCount = 19;
+    constexpr int kMenuItemCount = 21;
     constexpr int kVisibleRows = 10;
 
     // ---- Mod Ayarlari ----
     bool g_EspEnabled         = true;   // F3
     int  g_EnemyVisualStyle   = 0;      // 0=Insan Vucut (Dolgu), 1=Kalin Dolgu, 2=Koseli Kutu+Dolgu, 3=Duz Kutu, 4=Kafa+Isik
     int  g_EnemyColorIndex    = 0;      // 0=Parlak Kirmizi, 1=Sari, 2=Turkuaz, 3=Pembe, 4=Beyaz
+    int  g_EnemyAlphaIndex    = 2;      // 0=%25, 1=%50, 2=%75, 3=%100
     int  g_CrosshairStyle     = 0;      // F2: 0=Daire, 1=Arti, 2=Daire+Arti, 3=Nokta+Daire, 4=T, 5=Kapali
     int  g_CrosshairSize      = 1;      // 0=Normal, 1=Buyuk, 2=Cok Buyuk, 3=Dev
     int  g_CrosshairColor     = 0;      // 0=Parlak Yesil, 1=Sari, 2=Turkuaz, 3=Beyaz, 4=Kirmizi
@@ -76,6 +77,7 @@ namespace
     bool g_NeverWantedEnabled = true;   // Polis / Aranma Yok
     bool g_FlyModeEnabled     = false;  // F6: Serbest Ucma Modu (Noclip)
     int  g_FlySpeedIndex      = 1;      // 0=Yavas, 1=Normal, 2=Hizli, 3=Cok Hizli
+    int  g_FlyCamMode         = 0;      // 0=Dogal Kamera, 1=Serbest Mouse (%10)
     bool g_DaylightLockEnabled = false; // F8: Aydinlik Gunduz Kilidi (12:00 + Gunesli)
     int  g_WeaponSetIndex     = 2;      // 0=Temel, 1=Silahsor, 2=Agir Silahlar, 3=Gizli
     int  g_UiScaleIndex       = 1;      // 0=Kompakt, 1=Orta, 2=Buyuk, 3=Cok Buyuk
@@ -160,6 +162,12 @@ namespace
     Vehicle g_LastGodVehicle = {};
     Entity g_LastFlyEntity = {};
     Vector3 g_FlyPos = {};
+    int g_FlyCam = 0;
+    float g_FlyCamYaw = 0.0f;
+    float g_FlyCamPitch = 0.0f;
+    bool g_FlyMouseInit = false;
+    float g_FlyPrevMouseX = 0.5f;
+    float g_FlyPrevMouseY = 0.5f;
     Entity g_FlyLandEntity = {};
     Ped g_FlyLandPed = {};
     double g_FlyLandUntil = 0.0;
@@ -251,6 +259,7 @@ namespace
         std::fprintf(f, "esp=%d\n", g_EspEnabled ? 1 : 0);
         std::fprintf(f, "enemy_style=%d\n", g_EnemyVisualStyle);
         std::fprintf(f, "enemy_color=%d\n", g_EnemyColorIndex);
+        std::fprintf(f, "enemy_alpha=%d\n", g_EnemyAlphaIndex);
         std::fprintf(f, "crosshair_style=%d\n", g_CrosshairStyle);
         std::fprintf(f, "crosshair_size=%d\n", g_CrosshairSize);
         std::fprintf(f, "crosshair_color=%d\n", g_CrosshairColor);
@@ -259,6 +268,7 @@ namespace
         std::fprintf(f, "infinite_ammo=%d\n", g_InfiniteAmmoEnabled ? 1 : 0);
         std::fprintf(f, "never_wanted=%d\n", g_NeverWantedEnabled ? 1 : 0);
         std::fprintf(f, "fly_speed=%d\n", g_FlySpeedIndex);
+        std::fprintf(f, "fly_cam_mode=%d\n", g_FlyCamMode);
         std::fprintf(f, "daylight_lock=%d\n", g_DaylightLockEnabled ? 1 : 0);
         std::fprintf(f, "weapon_set=%d\n", g_WeaponSetIndex);
         std::fprintf(f, "ui_scale=%d\n", g_UiScaleIndex);
@@ -284,6 +294,7 @@ namespace
                 if (std::strcmp(key, "esp") == 0) g_EspEnabled = (val != 0);
                 else if (std::strcmp(key, "enemy_style") == 0) g_EnemyVisualStyle = std::clamp(val, 0, 4);
                 else if (std::strcmp(key, "enemy_color") == 0) g_EnemyColorIndex = std::clamp(val, 0, 4);
+                else if (std::strcmp(key, "enemy_alpha") == 0) g_EnemyAlphaIndex = std::clamp(val, 0, 3);
                 else if (std::strcmp(key, "crosshair_style") == 0) g_CrosshairStyle = std::clamp(val, 0, 5);
                 else if (std::strcmp(key, "crosshair_size") == 0) g_CrosshairSize = std::clamp(val, 0, 3);
                 else if (std::strcmp(key, "crosshair_color") == 0) g_CrosshairColor = std::clamp(val, 0, 4);
@@ -292,6 +303,7 @@ namespace
                 else if (std::strcmp(key, "infinite_ammo") == 0) g_InfiniteAmmoEnabled = (val != 0);
                 else if (std::strcmp(key, "never_wanted") == 0) g_NeverWantedEnabled = (val != 0);
                 else if (std::strcmp(key, "fly_speed") == 0) g_FlySpeedIndex = std::clamp(val, 0, 3);
+                else if (std::strcmp(key, "fly_cam_mode") == 0) g_FlyCamMode = std::clamp(val, 0, 1);
                 else if (std::strcmp(key, "daylight_lock") == 0) g_DaylightLockEnabled = (val != 0);
                 else if (std::strcmp(key, "weapon_set") == 0) g_WeaponSetIndex = std::clamp(val, 0, 3);
                 else if (std::strcmp(key, "ui_scale") == 0) g_UiScaleIndex = std::clamp(val, 0, 3);
@@ -876,8 +888,20 @@ namespace
     }
 
     // ---- Serbest Ucma Modu (Noclip) ----
+    void DestroyFlyCamera()
+    {
+        if (g_FlyCam != 0)
+        {
+            CAM::RENDER_SCRIPT_CAMS(FALSE, FALSE, 0, TRUE, FALSE, 0);
+            CAM::DESTROY_CAM(g_FlyCam, FALSE);
+            g_FlyCam = 0;
+        }
+        g_FlyMouseInit = false;
+    }
+
     void ReleaseFlyEntity(const Ped& me)
     {
+        DestroyFlyCamera();
         if (SafeExists(g_LastFlyEntity))
         {
             ENTITY::FREEZE_ENTITY_POSITION(g_LastFlyEntity, FALSE);
@@ -940,47 +964,12 @@ namespace
             ENTITY::SET_ENTITY_INVINCIBLE(me, TRUE);
 
         if (g_MenuOpen)
+        {
+            g_FlyMouseInit = false;
             return;
+        }
 
-        // Sadece ucus tuslarini oyundan gizle; oyunun kendi dogal mouse kamerasina HIC dokunma!
-        const int flyKeys[] = {
-            'W', 'A', 'S', 'D', 'E', 'Q', 'C',
-            VK_SPACE, VK_LCONTROL, VK_RCONTROL, VK_SHIFT, VK_PRIOR, VK_NEXT
-        };
-        for (int vk : flyKeys)
-            blockGameKey(vk);
-
-        // Gercek kamera -> karakter vektoru ile %100 kesin ileri/sag yon hesabi
-        Vector3 camPos = CAM::GET_FINAL_RENDERED_CAM_COORD();
-        Vector3 camRot = CAM::GET_FINAL_RENDERED_CAM_ROT(2);
         constexpr float kDegToRad = 0.01745329252f;
-        float pitchRad = std::clamp(camRot.x, -80.0f, 80.0f) * kDegToRad;
-
-        float dx = g_FlyPos.x - camPos.x;
-        float dy = g_FlyPos.y - camPos.y;
-        float horizLen = std::sqrt(dx * dx + dy * dy);
-        float flatFx = 0.0f, flatFy = 1.0f;
-        if (horizLen > 0.45f)
-        {
-            // 3. sahis kamera: kameradan karaktere giden yon HER ZAMAN kesin ileri (W) yonudur
-            flatFx = dx / horizLen;
-            flatFy = dy / horizLen;
-        }
-        else
-        {
-            // 1. sahis kamera yedegi
-            float yawRad = camRot.z * kDegToRad;
-            flatFx = -std::sin(yawRad);
-            flatFy =  std::cos(yawRad);
-        }
-
-        // Sag el kurali: fwd x up(0,0,1) = (fy, -fx, 0) -> Kuzey(0,1) icin Sag = Dogu(1,0)
-        float rightX =  flatFy;
-        float rightY = -flatFx;
-        float cosP = std::cos(pitchRad);
-        float sinP = std::sin(pitchRad);
-        Vector3 fwd{ flatFx * cosP, flatFy * cosP, sinP, 0.0f };
-
         float moveFwd = 0.0f, moveRight = 0.0f, moveUp = 0.0f;
         if (IsKeyHeld('W')) moveFwd += 1.0f;
         if (IsKeyHeld('S')) moveFwd -= 1.0f;
@@ -990,6 +979,7 @@ namespace
         if (IsKeyHeld(VK_LCONTROL) || IsKeyHeld(VK_RCONTROL) || IsKeyHeld('C') || IsKeyHeld('Q') || IsKeyHeld(VK_NEXT)) moveUp -= 1.0f;
 
         bool fastBoost = IsKeyHeld(VK_SHIFT);
+        float padRX = 0.0f, padRY = 0.0f;
         VhPad pad{};
         if (getPadState(&pad))
         {
@@ -999,6 +989,8 @@ namespace
             };
             moveRight += axis(pad.thumbLX);
             moveFwd += axis(pad.thumbLY);
+            padRX = axis(pad.thumbRX);
+            padRY = axis(pad.thumbRY);
             if (pad.rightTrigger > 30 || (pad.buttons & 0x1000) != 0 || (pad.buttons & 0x0200) != 0)
                 moveUp += 1.0f;
             if (pad.leftTrigger > 30 || (pad.buttons & 0x0100) != 0)
@@ -1016,20 +1008,145 @@ namespace
         if (fastBoost)
             speed *= 2.5f;
 
-        // Hareket ederken karakteri/araci yumusakca kameranin baktigi yone cevir
-        if (moveFwd != 0.0f || moveRight != 0.0f || moveUp != 0.0f)
+        if (g_FlyCamMode == 1)
         {
-            float targetHeading = std::atan2(-flatFx, flatFy) * (180.0f / 3.14159265359f);
-            if (targetHeading < 0.0f)
-                targetHeading += 360.0f;
-            ENTITY::SET_ENTITY_HEADING(target, targetHeading);
+            // MOD 2: SERBEST MOUSE (%10 HASSASIYET) — 360 derece serbest acili kamera
+            blockGameInput(VH_BLOCK_KEYBOARD | VH_BLOCK_MOUSE_POINTER);
 
-            float step = speed * dt;
-            g_FlyPos.x += (fwd.x * moveFwd + rightX * moveRight) * step;
-            g_FlyPos.y += (fwd.y * moveFwd + rightY * moveRight) * step;
-            g_FlyPos.z += (fwd.z * moveFwd + moveUp) * step;
+            if (g_FlyCam == 0)
+            {
+                Vector3 initRot = CAM::GET_FINAL_RENDERED_CAM_ROT(2);
+                g_FlyCamYaw = initRot.z;
+                g_FlyCamPitch = std::clamp(initRot.x, -85.0f, 85.0f);
+                g_FlyMouseInit = false;
+            }
+
+            VhMouse ms{};
+            ms.size = sizeof(VhMouse);
+            if (getMouseState(&ms) && ms.inside)
+            {
+                if (!g_FlyMouseInit)
+                {
+                    g_FlyPrevMouseX = ms.x;
+                    g_FlyPrevMouseY = ms.y;
+                    g_FlyMouseInit = true;
+                }
+                else
+                {
+                    float dx = ms.x - g_FlyPrevMouseX;
+                    float dy = ms.y - g_FlyPrevMouseY;
+                    g_FlyPrevMouseX = ms.x;
+                    g_FlyPrevMouseY = ms.y;
+                    if (std::fabs(dx) < 0.30f && std::fabs(dy) < 0.30f)
+                    {
+                        // %10 sakin ve kontrollu hassasiyet
+                        dx = std::clamp(dx, -0.05f, 0.05f);
+                        dy = std::clamp(dy, -0.05f, 0.05f);
+                        g_FlyCamYaw -= dx * 24.0f;
+                        g_FlyCamPitch = std::clamp(g_FlyCamPitch - dy * 17.0f, -85.0f, 85.0f);
+                    }
+                }
+            }
+            else
+            {
+                g_FlyMouseInit = false;
+            }
+
+            if (padRX != 0.0f || padRY != 0.0f)
+            {
+                g_FlyCamYaw -= padRX * 90.0f * dt;
+                g_FlyCamPitch = std::clamp(g_FlyCamPitch + padRY * 65.0f * dt, -85.0f, 85.0f);
+            }
+
+            float pitchRad = g_FlyCamPitch * kDegToRad;
+            float yawRad   = g_FlyCamYaw * kDegToRad;
+            Vector3 fwd{ -std::sin(yawRad) * std::cos(pitchRad), std::cos(yawRad) * std::cos(pitchRad), std::sin(pitchRad), 0.0f };
+            Vector3 right{ std::cos(yawRad), std::sin(yawRad), 0.0f, 0.0f };
+
+            float headingDeg = std::fmod(g_FlyCamYaw + 3600.0f, 360.0f);
+            ENTITY::SET_ENTITY_HEADING(target, headingDeg);
+
+            if (moveFwd != 0.0f || moveRight != 0.0f || moveUp != 0.0f)
+            {
+                float step = speed * dt;
+                g_FlyPos.x += (fwd.x * moveFwd + right.x * moveRight) * step;
+                g_FlyPos.y += (fwd.y * moveFwd + right.y * moveRight) * step;
+                g_FlyPos.z += (fwd.z * moveFwd + moveUp) * step;
+            }
+            ENTITY::SET_ENTITY_COORDS(target, g_FlyPos, FALSE, FALSE, FALSE, FALSE, -1.0f);
+
+            float camDist = (target == me) ? 3.2f : 6.0f;
+            float camUp   = (target == me) ? 0.9f : 1.8f;
+            Vector3 camPos{
+                g_FlyPos.x - fwd.x * camDist,
+                g_FlyPos.y - fwd.y * camDist,
+                g_FlyPos.z - fwd.z * camDist + camUp,
+                0.0f
+            };
+            Vector3 camRotVec{ g_FlyCamPitch, 0.0f, g_FlyCamYaw, 0.0f };
+            if (g_FlyCam == 0)
+            {
+                g_FlyCam = CAM::CREATE_CAMERA_WITH_PARAMS(Joaat("DEFAULT_SCRIPTED_CAMERA"), camPos, camRotVec, 55.0f, TRUE, 2);
+                if (g_FlyCam != 0)
+                    CAM::RENDER_SCRIPT_CAMS(TRUE, FALSE, 0, TRUE, FALSE, 0);
+            }
+            if (g_FlyCam != 0)
+            {
+                CAM::SET_CAM_COORD(g_FlyCam, camPos, TRUE);
+                CAM::SET_CAM_ROT(g_FlyCam, camRotVec, 2, TRUE);
+            }
         }
-        ENTITY::SET_ENTITY_COORDS(target, g_FlyPos, FALSE, FALSE, FALSE, FALSE, -1.0f);
+        else
+        {
+            // MOD 1: DOGAL OYUN KAMERASI — sadece ucus tuslarini gizle, mouse dogal kalsin
+            DestroyFlyCamera();
+            const int flyKeys[] = {
+                'W', 'A', 'S', 'D', 'E', 'Q', 'C',
+                VK_SPACE, VK_LCONTROL, VK_RCONTROL, VK_SHIFT, VK_PRIOR, VK_NEXT
+            };
+            for (int vk : flyKeys)
+                blockGameKey(vk);
+
+            Vector3 camPos = CAM::GET_FINAL_RENDERED_CAM_COORD();
+            Vector3 camRot = CAM::GET_FINAL_RENDERED_CAM_ROT(2);
+            float pitchRad = std::clamp(camRot.x, -80.0f, 80.0f) * kDegToRad;
+
+            float dx = g_FlyPos.x - camPos.x;
+            float dy = g_FlyPos.y - camPos.y;
+            float horizLen = std::sqrt(dx * dx + dy * dy);
+            float flatFx = 0.0f, flatFy = 1.0f;
+            if (horizLen > 0.45f)
+            {
+                flatFx = dx / horizLen;
+                flatFy = dy / horizLen;
+            }
+            else
+            {
+                float yawRad = camRot.z * kDegToRad;
+                flatFx = -std::sin(yawRad);
+                flatFy =  std::cos(yawRad);
+            }
+
+            float rightX =  flatFy;
+            float rightY = -flatFx;
+            float cosP = std::cos(pitchRad);
+            float sinP = std::sin(pitchRad);
+            Vector3 fwd{ flatFx * cosP, flatFy * cosP, sinP, 0.0f };
+
+            if (moveFwd != 0.0f || moveRight != 0.0f || moveUp != 0.0f)
+            {
+                float targetHeading = std::atan2(-flatFx, flatFy) * (180.0f / 3.14159265359f);
+                if (targetHeading < 0.0f)
+                    targetHeading += 360.0f;
+                ENTITY::SET_ENTITY_HEADING(target, targetHeading);
+
+                float step = speed * dt;
+                g_FlyPos.x += (fwd.x * moveFwd + rightX * moveRight) * step;
+                g_FlyPos.y += (fwd.y * moveFwd + rightY * moveRight) * step;
+                g_FlyPos.z += (fwd.z * moveFwd + moveUp) * step;
+            }
+            ENTITY::SET_ENTITY_COORDS(target, g_FlyPos, FALSE, FALSE, FALSE, FALSE, -1.0f);
+        }
     }
 
     // ---- Dusman Tarama (Sadece Dusmanlar - Sivil ve Hayvan Haric) ----
@@ -1563,9 +1680,13 @@ namespace
 
     void DrawEnemyHumanSilhouette(const EnemyPose2D& e, float thickScale, uint32_t col, bool drawHeadArrow)
     {
-        uint32_t bodyCol = (col & 0xFFFFFF00u) | 0xE6u;
-        uint32_t headCol = (col & 0xFFFFFF00u) | 0xFFu;
-        uint32_t outCol  = 0x000000C8u;
+        static constexpr uint32_t kBodyAlpha[4] = { 0x40u, 0x80u, 0xC0u, 0xFFu }; // %25, %50, %75, %100
+        static constexpr uint32_t kHeadAlpha[4] = { 0x54u, 0x98u, 0xD8u, 0xFFu };
+        static constexpr uint32_t kOutAlpha[4]  = { 0x38u, 0x68u, 0x98u, 0xC8u };
+        int ai = std::clamp(g_EnemyAlphaIndex, 0, 3);
+        uint32_t bodyCol = (col & 0xFFFFFF00u) | kBodyAlpha[ai];
+        uint32_t headCol = (col & 0xFFFFFF00u) | kHeadAlpha[ai];
+        uint32_t outCol  = kOutAlpha[ai];
 
         auto drawPass = [&](float padPx, uint32_t c) {
             auto cap = [&](const ProjPt& a, const ProjPt& b, float radM) {
@@ -1678,9 +1799,12 @@ namespace
         {
             if (pose.head.ok)
             {
+                static constexpr uint32_t kHeadFill[4] = { 0x40u, 0x80u, 0xC0u, 0xFFu };
+                static constexpr uint32_t kHeadOut[4]  = { 0x38u, 0x68u, 0x98u, 0xD0u };
+                int ai = std::clamp(g_EnemyAlphaIndex, 0, 3);
                 float headR = std::clamp(0.145f * pose.pxScale, 5.0f, 90.0f);
-                DrawFilledCirclePx(pose.head.x, pose.head.y, headR + 2.0f, 0x000000D0u);
-                DrawFilledCirclePx(pose.head.x, pose.head.y, headR, col);
+                DrawFilledCirclePx(pose.head.x, pose.head.y, headR + 2.0f, kHeadOut[ai]);
+                DrawFilledCirclePx(pose.head.x, pose.head.y, headR, (col & 0xFFFFFF00u) | kHeadFill[ai]);
                 float tipY = pose.head.y - PxY(headR + 8.0f);
                 DrawOutlinedLine(pose.head.x - PxX(9.0f), tipY - PxY(9.0f), pose.head.x, tipY, 3.2f, 0xFFE600FFu);
                 DrawOutlinedLine(pose.head.x + PxX(9.0f), tipY - PxY(9.0f), pose.head.x, tipY, 3.2f, 0xFFE600FFu);
@@ -2147,39 +2271,42 @@ namespace
             g_EnemyColorIndex = (g_EnemyColorIndex + dir + 5) % 5;
             break;
         case 3:
-            g_CrosshairStyle = (g_CrosshairStyle + dir + 6) % 6;
+            g_EnemyAlphaIndex = (g_EnemyAlphaIndex + dir + 4) % 4;
             break;
         case 4:
-            g_CrosshairSize = (g_CrosshairSize + dir + 4) % 4;
+            g_CrosshairStyle = (g_CrosshairStyle + dir + 6) % 6;
             break;
         case 5:
-            g_CrosshairColor = (g_CrosshairColor + dir + 5) % 5;
+            g_CrosshairSize = (g_CrosshairSize + dir + 4) % 4;
             break;
         case 6:
-            g_CrosshairAlwaysOn = !g_CrosshairAlwaysOn;
+            g_CrosshairColor = (g_CrosshairColor + dir + 5) % 5;
             break;
         case 7:
+            g_CrosshairAlwaysOn = !g_CrosshairAlwaysOn;
+            break;
+        case 8:
             if (dir > 0)
             {
                 g_SubMenu = SUB_VEHICLE_SPAWNER;
                 RebuildVehicleSearchList();
             }
             return;
-        case 8:
+        case 9:
             if (dir > 0)
             {
                 g_SubMenu = SUB_TELEPORT_PLACES;
                 RebuildLocationSearchList();
             }
             return;
-        case 9:
+        case 10:
             g_GodModeEnabled = !g_GodModeEnabled;
             if (!g_GodModeEnabled)
                 DisableGodMode(me);
             else
                 ApplyGodModeTick(me, true, true);
             break;
-        case 10:
+        case 11:
             g_InfiniteAmmoEnabled = !g_InfiniteAmmoEnabled;
             if (SafeExists(me))
             {
@@ -2188,14 +2315,14 @@ namespace
                     FillCurrentAmmoSafe(me);
             }
             break;
-        case 11:
+        case 12:
             g_NeverWantedEnabled = !g_NeverWantedEnabled;
             if (g_NeverWantedEnabled)
                 ApplyNeverWanted(playerIdx, me, true, true);
             else
                 DisableNeverWanted(playerIdx, me);
             break;
-        case 12:
+        case 13:
             g_FlyModeEnabled = !g_FlyModeEnabled;
             if (!g_FlyModeEnabled)
             {
@@ -2207,14 +2334,21 @@ namespace
                 ShowToast("Uçma Modu Açık • SPACE / E: Yukarı • CTRL / Q / C: Aşağı", 0x00E599FFu, 4.0);
             }
             break;
-        case 13:
+        case 14:
             g_FlySpeedIndex = (g_FlySpeedIndex + dir + 4) % 4;
             break;
-        case 14:
+        case 15:
+            g_FlyCamMode = (g_FlyCamMode + 1) % 2;
+            if (g_FlyCamMode == 0)
+                DestroyFlyCamera();
+            else
+                g_FlyMouseInit = false;
+            break;
+        case 16:
             g_DaylightLockEnabled = !g_DaylightLockEnabled;
             ApplyDaylightLock(g_DaylightLockEnabled);
             break;
-        case 15:
+        case 17:
             if (dir > 0)
             {
                 g_MenuOpen = false;
@@ -2222,17 +2356,17 @@ namespace
                 TeleportToWaypointFiber();
             }
             break;
-        case 16:
+        case 18:
             if (dir > 0)
                 GiveStoryWeaponSet(me);
             else
                 g_WeaponSetIndex = (g_WeaponSetIndex + 3) % 4;
             break;
-        case 17:
+        case 19:
             if (dir > 0)
                 HealAndRepairNow(me);
             break;
-        case 18:
+        case 20:
             g_UiScaleIndex = (g_UiScaleIndex + dir + 4) % 4;
             break;
         default:
@@ -2272,12 +2406,20 @@ namespace
         case 2: {
             static const char* const v[] = { "‹ Kırmızı ›", "‹ Sarı ›", "‹ Turkuaz ›", "‹ Pembe ›", "‹ Beyaz ›" };
             *outLabel = "Düşman İşaret Rengi";
-            *outDesc = "İşaretçi kutusu, iskelet ve ışık rengini değiştirir.";
+            *outDesc = "İşaretçi dolgusu, kutusu ve ışık rengini değiştirir.";
             std::snprintf(outVal, valCap, "%s", v[g_EnemyColorIndex]);
             *outCol = 0x38BDF8FFu;
             break;
         }
         case 3: {
+            static const char* const v[] = { "‹ %25 ›", "‹ %50 ›", "‹ %75 ›", "‹ %100 ›" };
+            *outLabel = "Düşman Dolgu Saydamlığı";
+            *outDesc = "İnsan vücut dolgusunun opaklık / saydamlık oranını ayarlar.";
+            std::snprintf(outVal, valCap, "%s", v[std::clamp(g_EnemyAlphaIndex, 0, 3)]);
+            *outCol = 0x38BDF8FFu;
+            break;
+        }
+        case 4: {
             static const char* const v[] = { "‹ Daire ›", "‹ Artı (+) ›", "‹ Daire + Artı ›", "‹ Nokta + Daire ›", "‹ T-Nişangah ›", "‹ Kapalı ›" };
             *outLabel = "Yeşil Crosshair (F2)";
             *outDesc = "Ekran ortası nişangah stili (F2 ile hızlı değiştir).";
@@ -2285,7 +2427,7 @@ namespace
             *outCol = 0x38BDF8FFu;
             break;
         }
-        case 4: {
+        case 5: {
             static const char* const v[] = { "‹ Normal ›", "‹ Büyük ›", "‹ Çok Büyük ›", "‹ Dev ›" };
             *outLabel = "Crosshair Boyutu";
             *outDesc = "Nişangah büyüklüğünü ve çizgi kalınlığını ayarlar.";
@@ -2293,7 +2435,7 @@ namespace
             *outCol = 0x38BDF8FFu;
             break;
         }
-        case 5: {
+        case 6: {
             static const char* const v[] = { "‹ Yeşil ›", "‹ Sarı ›", "‹ Turkuaz ›", "‹ Beyaz ›", "‹ Kırmızı ›" };
             *outLabel = "Crosshair Rengi";
             *outDesc = "Yüksek kontrastlı nişangah rengi seçer.";
@@ -2301,45 +2443,45 @@ namespace
             *outCol = 0x38BDF8FFu;
             break;
         }
-        case 6:
+        case 7:
             *outLabel = "Crosshair Gösterimi";
             *outDesc = "Her zaman görünür veya sadece silah elde/nişan alırken.";
             std::snprintf(outVal, valCap, "%s", g_CrosshairAlwaysOn ? "‹ Her Zaman Açık ›" : "‹ Sadece Silah ›");
             *outCol = 0x38BDF8FFu;
             break;
-        case 7:
+        case 8:
             *outLabel = "Araç Çağır (290+ Araç)";
             *outDesc = "Kategoriye veya isme göre istediğin araba, motor, helikopter veya tekneyi çağır.";
             std::snprintf(outVal, valCap, "AÇ ▸");
             *outCol = 0x00E599FFu;
             break;
-        case 8:
+        case 9:
             *outLabel = "Hızlı Işınlanma (152+ Mekan)";
             *outDesc = "AVM, yemek alanı, bar, metro/otobüs, havalimanı, evler ve favori yerlere ışınlan.";
             std::snprintf(outVal, valCap, "AÇ ▸");
             *outCol = 0x00E599FFu;
             break;
-        case 9:
+        case 10:
             *outLabel = "Ölümsüzlük + Düşmeme";
             *outDesc = "Karakter + araç ölümsüz, yere düşme ve motordan uçma yok.";
             setBool(g_GodModeEnabled);
             break;
-        case 10:
+        case 11:
             *outLabel = "Sınırsız Şarjör / Mermi";
             *outDesc = "Şarjör değiştirme yok ve mermi her zaman dolu kalır.";
             setBool(g_InfiniteAmmoEnabled);
             break;
-        case 11:
+        case 12:
             *outLabel = "Polis / Aranma Yok";
             *outDesc = "Aranma yıldızı çıkmaz, polisler sana saldırmaz.";
             setBool(g_NeverWantedEnabled);
             break;
-        case 12:
+        case 13:
             *outLabel = "Serbest Uçma Modu (F6)";
             *outDesc = "SPACE / E: Yukarı Yüksel  |  CTRL / Q / C: Aşağı İn  |  SHIFT: Hızlı";
             setBool(g_FlyModeEnabled);
             break;
-        case 13: {
+        case 14: {
             static const char* const v[] = { "‹ Yavaş ›", "‹ Normal ›", "‹ Hızlı ›", "‹ Çok Hızlı ›" };
             *outLabel = "Uçma Hızı";
             *outDesc = "Serbest uçma modundaki hareket hızını ayarlar.";
@@ -2347,18 +2489,24 @@ namespace
             *outCol = 0x38BDF8FFu;
             break;
         }
-        case 14:
+        case 15:
+            *outLabel = "Uçma Kamera Modu";
+            *outDesc = "Doğal Oyun Kamerası veya %10 hassasiyetli 360° Serbest Mouse kamerası.";
+            std::snprintf(outVal, valCap, "%s", (g_FlyCamMode == 1) ? "‹ Serbest Mouse (%10) ›" : "‹ Doğal Kamera ›");
+            *outCol = 0x38BDF8FFu;
+            break;
+        case 16:
             *outLabel = "Aydınlık Gündüz Kilidi (F8)";
             *outDesc = "Saati 12:00 öğle ve havayı güneşli tutarak karanlığı açar.";
             setBool(g_DaylightLockEnabled);
             break;
-        case 15:
+        case 17:
             *outLabel = "Harita İşaretine Işınlan (F7)";
             *outDesc = "Haritadaki işaretli noktaya zemini bekleyerek güvenle ışınlar.";
             std::snprintf(outVal, valCap, "⏎ UYGULA");
             *outCol = 0xFBBF24FFu;
             break;
-        case 16: {
+        case 18: {
             static const char* const v[] = { "‹ Temel ›", "‹ Silahşör ›", "‹ Ağır ›", "‹ Gizli ›" };
             *outLabel = "Silah Seti Ver (Enter)";
             *outDesc = "Seçili hikaye silah setini tam mermi ile verir.";
@@ -2366,13 +2514,13 @@ namespace
             *outCol = 0xFBBF24FFu;
             break;
         }
-        case 17:
+        case 19:
             *outLabel = "Can + Zırh + Araç Tamir";
             *outDesc = "Canı, zırhı ve bindiğin aracı anında yeniler.";
             std::snprintf(outVal, valCap, "⏎ UYGULA");
             *outCol = 0xFBBF24FFu;
             break;
-        case 18: {
+        case 20: {
             static const char* const v[] = { "‹ Kompakt ›", "‹ Orta ›", "‹ Büyük ›", "‹ Çok Büyük ›" };
             *outLabel = "Menü Boyutu";
             *outDesc = "Menü panelinin ve yazıların ekran boyutunu ayarlar.";
@@ -2465,10 +2613,11 @@ namespace
         if (!g_FlyModeEnabled || g_MenuOpen)
             return;
         static const char* const kSpeedLabels[] = { "Yavaş", "Normal", "Hızlı", "Çok Hızlı" };
-        char hud[192] = {};
+        char hud[224] = {};
         std::snprintf(hud, sizeof(hud),
-            "UÇMA MODU [%s]   |   SPACE / E: Yukarı Yüksel   •   CTRL / Q / C: Aşağı İn   •   WASD: Yön   •   SHIFT: Hızlı   •   F6: Kapat",
-            kSpeedLabels[std::clamp(g_FlySpeedIndex, 0, 3)]);
+            "UÇMA MODU [%s • %s]   |   SPACE / E: Yukarı   •   CTRL / Q / C: Aşağı   •   WASD: Yön   •   SHIFT: Hızlı   •   F6: Kapat",
+            kSpeedLabels[std::clamp(g_FlySpeedIndex, 0, 3)],
+            (g_FlyCamMode == 1) ? "Serbest %10" : "Doğal");
         constexpr float textSize = 0.0195f;
         float tw = getTextWidth(hud, textSize);
         float w = std::clamp(tw + 0.046f, 0.50f, 0.94f);
