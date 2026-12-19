@@ -64,7 +64,7 @@ namespace
 
     // ---- Mod Ayarlari ----
     bool g_EspEnabled         = true;   // F3
-    int  g_EnemyVisualStyle   = 0;      // 0=Insan Vucut, 1=Insan Vucut (Kalin), 2=Temiz Iskelet, 3=Koseli Kutu, 4=Duz Kutu, 5=Kafa+Isik
+    int  g_EnemyVisualStyle   = 0;      // 0=Insan Vucut (Dolgu), 1=Kalin Dolgu, 2=Koseli Kutu+Dolgu, 3=Duz Kutu, 4=Kafa+Isik
     int  g_EnemyColorIndex    = 0;      // 0=Parlak Kirmizi, 1=Sari, 2=Turkuaz, 3=Pembe, 4=Beyaz
     int  g_CrosshairStyle     = 0;      // F2: 0=Daire, 1=Arti, 2=Daire+Arti, 3=Nokta+Daire, 4=T, 5=Kapali
     int  g_CrosshairSize      = 1;      // 0=Normal, 1=Buyuk, 2=Cok Buyuk, 3=Dev
@@ -139,12 +139,6 @@ namespace
     Vehicle g_LastGodVehicle = {};
     Entity g_LastFlyEntity = {};
     Vector3 g_FlyPos = {};
-    int g_FlyCam = 0;
-    float g_FlyCamYaw = 0.0f;
-    float g_FlyCamPitch = 0.0f;
-    bool g_FlyMouseInit = false;
-    float g_FlyPrevMouseX = 0.5f;
-    float g_FlyPrevMouseY = 0.5f;
     Entity g_FlyLandEntity = {};
     Ped g_FlyLandPed = {};
     double g_FlyLandUntil = 0.0;
@@ -267,7 +261,7 @@ namespace
             if (std::sscanf(line, " %63[^=]=%d", key, &val) == 2)
             {
                 if (std::strcmp(key, "esp") == 0) g_EspEnabled = (val != 0);
-                else if (std::strcmp(key, "enemy_style") == 0) g_EnemyVisualStyle = std::clamp(val, 0, 5);
+                else if (std::strcmp(key, "enemy_style") == 0) g_EnemyVisualStyle = std::clamp(val, 0, 4);
                 else if (std::strcmp(key, "enemy_color") == 0) g_EnemyColorIndex = std::clamp(val, 0, 4);
                 else if (std::strcmp(key, "crosshair_style") == 0) g_CrosshairStyle = std::clamp(val, 0, 5);
                 else if (std::strcmp(key, "crosshair_size") == 0) g_CrosshairSize = std::clamp(val, 0, 3);
@@ -861,20 +855,8 @@ namespace
     }
 
     // ---- Serbest Ucma Modu (Noclip) ----
-    void DestroyFlyCamera()
-    {
-        if (g_FlyCam != 0)
-        {
-            CAM::RENDER_SCRIPT_CAMS(FALSE, FALSE, 0, TRUE, FALSE, 0);
-            CAM::DESTROY_CAM(g_FlyCam, FALSE);
-            g_FlyCam = 0;
-        }
-        g_FlyMouseInit = false;
-    }
-
     void ReleaseFlyEntity(const Ped& me)
     {
-        DestroyFlyCamera();
         if (SafeExists(g_LastFlyEntity))
         {
             ENTITY::FREEZE_ENTITY_POSITION(g_LastFlyEntity, FALSE);
@@ -922,10 +904,6 @@ namespace
         {
             g_LastFlyEntity = target;
             g_FlyPos = SafeCoords(target);
-            Vector3 initRot = CAM::GET_FINAL_RENDERED_CAM_ROT(2);
-            g_FlyCamYaw = initRot.z;
-            g_FlyCamPitch = std::clamp(initRot.x, -80.0f, 80.0f);
-            g_FlyMouseInit = false;
         }
         else
         {
@@ -941,43 +919,46 @@ namespace
             ENTITY::SET_ENTITY_INVINCIBLE(me, TRUE);
 
         if (g_MenuOpen)
-        {
-            g_FlyMouseInit = false;
             return;
-        }
 
-        blockGameInput(VH_BLOCK_KEYBOARD | VH_BLOCK_MOUSE_POINTER);
+        // Sadece ucus tuslarini oyundan gizle; oyunun kendi dogal mouse kamerasina HIC dokunma!
+        const int flyKeys[] = {
+            'W', 'A', 'S', 'D', 'E', 'Q', 'C',
+            VK_SPACE, VK_LCONTROL, VK_RCONTROL, VK_SHIFT, VK_PRIOR, VK_NEXT
+        };
+        for (int vk : flyKeys)
+            blockGameKey(vk);
 
-        // Mouse ile kamera dondurme
-        VhMouse ms{};
-        ms.size = sizeof(VhMouse);
-        if (getMouseState(&ms) && ms.inside)
+        // Gercek kamera -> karakter vektoru ile %100 kesin ileri/sag yon hesabi
+        Vector3 camPos = CAM::GET_FINAL_RENDERED_CAM_COORD();
+        Vector3 camRot = CAM::GET_FINAL_RENDERED_CAM_ROT(2);
+        constexpr float kDegToRad = 0.01745329252f;
+        float pitchRad = std::clamp(camRot.x, -80.0f, 80.0f) * kDegToRad;
+
+        float dx = g_FlyPos.x - camPos.x;
+        float dy = g_FlyPos.y - camPos.y;
+        float horizLen = std::sqrt(dx * dx + dy * dy);
+        float flatFx = 0.0f, flatFy = 1.0f;
+        if (horizLen > 0.45f)
         {
-            if (!g_FlyMouseInit)
-            {
-                g_FlyPrevMouseX = ms.x;
-                g_FlyPrevMouseY = ms.y;
-                g_FlyMouseInit = true;
-            }
-            else
-            {
-                float dx = ms.x - g_FlyPrevMouseX;
-                float dy = ms.y - g_FlyPrevMouseY;
-                g_FlyPrevMouseX = ms.x;
-                g_FlyPrevMouseY = ms.y;
-                if (std::fabs(dx) < 0.35f && std::fabs(dy) < 0.35f)
-                {
-                    dx = std::clamp(dx, -0.08f, 0.08f);
-                    dy = std::clamp(dy, -0.08f, 0.08f);
-                    g_FlyCamYaw -= dx * 65.0f;
-                    g_FlyCamPitch = std::clamp(g_FlyCamPitch - dy * 45.0f, -80.0f, 80.0f);
-                }
-            }
+            // 3. sahis kamera: kameradan karaktere giden yon HER ZAMAN kesin ileri (W) yonudur
+            flatFx = dx / horizLen;
+            flatFy = dy / horizLen;
         }
         else
         {
-            g_FlyMouseInit = false;
+            // 1. sahis kamera yedegi
+            float yawRad = camRot.z * kDegToRad;
+            flatFx = -std::sin(yawRad);
+            flatFy =  std::cos(yawRad);
         }
+
+        // Sag el kurali: fwd x up(0,0,1) = (fy, -fx, 0) -> Kuzey(0,1) icin Sag = Dogu(1,0)
+        float rightX =  flatFy;
+        float rightY = -flatFx;
+        float cosP = std::cos(pitchRad);
+        float sinP = std::sin(pitchRad);
+        Vector3 fwd{ flatFx * cosP, flatFy * cosP, sinP, 0.0f };
 
         float moveFwd = 0.0f, moveRight = 0.0f, moveUp = 0.0f;
         if (IsKeyHeld('W')) moveFwd += 1.0f;
@@ -997,13 +978,6 @@ namespace
             };
             moveRight += axis(pad.thumbLX);
             moveFwd += axis(pad.thumbLY);
-            float rx = axis(pad.thumbRX);
-            float ry = axis(pad.thumbRY);
-            if (rx != 0.0f || ry != 0.0f)
-            {
-                g_FlyCamYaw -= rx * 140.0f * dt;
-                g_FlyCamPitch = std::clamp(g_FlyCamPitch + ry * 100.0f * dt, -80.0f, 80.0f);
-            }
             if (pad.rightTrigger > 30 || (pad.buttons & 0x1000) != 0 || (pad.buttons & 0x0200) != 0)
                 moveUp += 1.0f;
             if (pad.leftTrigger > 30 || (pad.buttons & 0x0100) != 0)
@@ -1012,12 +986,6 @@ namespace
                 fastBoost = true;
         }
 
-        constexpr float kDegToRad = 0.01745329252f;
-        float pitch = g_FlyCamPitch * kDegToRad;
-        float yaw = g_FlyCamYaw * kDegToRad;
-        Vector3 fwd{ -std::sin(yaw) * std::cos(pitch), std::cos(yaw) * std::cos(pitch), std::sin(pitch), 0.0f };
-        Vector3 right{ std::cos(yaw), std::sin(yaw), 0.0f, 0.0f };
-
         moveFwd   = std::clamp(moveFwd,   -1.0f, 1.0f);
         moveRight = std::clamp(moveRight, -1.0f, 1.0f);
         moveUp    = std::clamp(moveUp,    -1.0f, 1.0f);
@@ -1025,41 +993,22 @@ namespace
         static constexpr float kSpeeds[4] = { 15.0f, 40.0f, 95.0f, 220.0f };
         float speed = kSpeeds[std::clamp(g_FlySpeedIndex, 0, 3)];
         if (fastBoost)
-            speed *= 3.0f;
+            speed *= 2.5f;
 
-        float headingDeg = std::fmod(g_FlyCamYaw + 3600.0f, 360.0f);
-        ENTITY::SET_ENTITY_HEADING(target, headingDeg);
-
+        // Hareket ederken karakteri/araci yumusakca kameranin baktigi yone cevir
         if (moveFwd != 0.0f || moveRight != 0.0f || moveUp != 0.0f)
         {
+            float targetHeading = std::atan2(-flatFx, flatFy) * (180.0f / 3.14159265359f);
+            if (targetHeading < 0.0f)
+                targetHeading += 360.0f;
+            ENTITY::SET_ENTITY_HEADING(target, targetHeading);
+
             float step = speed * dt;
-            g_FlyPos.x += (fwd.x * moveFwd + right.x * moveRight) * step;
-            g_FlyPos.y += (fwd.y * moveFwd + right.y * moveRight) * step;
+            g_FlyPos.x += (fwd.x * moveFwd + rightX * moveRight) * step;
+            g_FlyPos.y += (fwd.y * moveFwd + rightY * moveRight) * step;
             g_FlyPos.z += (fwd.z * moveFwd + moveUp) * step;
         }
         ENTITY::SET_ENTITY_COORDS(target, g_FlyPos, FALSE, FALSE, FALSE, FALSE, -1.0f);
-
-        // Serbest script kamerayi guncelle (baktigin yone doner)
-        float camDist = (target == me) ? 3.2f : 6.0f;
-        float camUp   = (target == me) ? 0.9f : 1.8f;
-        Vector3 camPos{
-            g_FlyPos.x - fwd.x * camDist,
-            g_FlyPos.y - fwd.y * camDist,
-            g_FlyPos.z - fwd.z * camDist + camUp,
-            0.0f
-        };
-        Vector3 camRotVec{ g_FlyCamPitch, 0.0f, g_FlyCamYaw, 0.0f };
-        if (g_FlyCam == 0)
-        {
-            g_FlyCam = CAM::CREATE_CAMERA_WITH_PARAMS(Joaat("DEFAULT_SCRIPTED_CAMERA"), camPos, camRotVec, 55.0f, TRUE, 2);
-            if (g_FlyCam != 0)
-                CAM::RENDER_SCRIPT_CAMS(TRUE, FALSE, 0, TRUE, FALSE, 0);
-        }
-        if (g_FlyCam != 0)
-        {
-            CAM::SET_CAM_COORD(g_FlyCam, camPos, TRUE);
-            CAM::SET_CAM_ROT(g_FlyCam, camRotVec, 2, TRUE);
-        }
     }
 
     // ---- Dusman Tarama (Sadece Dusmanlar - Sivil ve Hayvan Haric) ----
@@ -1593,47 +1542,62 @@ namespace
 
     void DrawEnemyHumanSilhouette(const EnemyPose2D& e, float thickScale, uint32_t col, bool drawHeadArrow)
     {
-        uint32_t bodyCol = (col & 0xFFFFFF00u) | 0xDCu;
-        uint32_t headCol = (col & 0xFFFFFF00u) | 0xFAu;
-        uint32_t outCol  = 0x000000B8u;
+        uint32_t bodyCol = (col & 0xFFFFFF00u) | 0xE6u;
+        uint32_t headCol = (col & 0xFFFFFF00u) | 0xFFu;
+        uint32_t outCol  = 0x000000C8u;
 
         auto drawPass = [&](float padPx, uint32_t c) {
             auto cap = [&](const ProjPt& a, const ProjPt& b, float radM) {
                 if (!a.ok || !b.ok)
                     return;
-                float r = std::clamp(radM * thickScale * e.pxScale, 1.4f * thickScale, 16.0f * thickScale) + padPx;
+                float r = std::clamp(radM * thickScale * e.pxScale, 2.5f * thickScale, 140.0f * thickScale) + padPx;
                 DrawCapsulePx(a.x, a.y, b.x, b.y, r, c);
             };
-            // Bacaklar
-            cap(e.pelvis, e.lThigh, 0.056f);
-            cap(e.lThigh, e.lCalf,  0.062f);
-            cap(e.lCalf,  e.lFoot,  0.048f);
-            cap(e.pelvis, e.rThigh, 0.056f);
-            cap(e.rThigh, e.rCalf,  0.062f);
-            cap(e.rCalf,  e.rFoot,  0.048f);
-            cap(e.lThigh, e.rThigh, 0.052f);
-            // Govde & Omuzlar & Boyun
-            cap(e.pelvis, e.spine1, 0.098f);
-            cap(e.spine1, e.chest,  0.106f);
-            cap(e.lUpper, e.rUpper, 0.055f);
-            cap(e.chest,  e.head,   0.046f);
-            // Kollar
-            cap(e.chest,  e.lUpper, 0.050f);
-            cap(e.lUpper, e.lFore,  0.050f);
-            cap(e.lFore,  e.lHand,  0.042f);
-            cap(e.chest,  e.rUpper, 0.050f);
-            cap(e.rUpper, e.rFore,  0.050f);
-            cap(e.rFore,  e.rHand,  0.042f);
+
+            // 1. Dolu Govde Poligonu (Omuzlar -> Kalcalar, iskelet gibi bosluk kalmaz!)
+            if (e.lUpper.ok && e.rUpper.ok && e.rThigh.ok && e.lThigh.ok)
+            {
+                float torsoPts[8] = {
+                    e.lUpper.x, e.lUpper.y,
+                    e.rUpper.x, e.rUpper.y,
+                    e.rThigh.x, e.rThigh.y,
+                    e.lThigh.x, e.lThigh.y
+                };
+                drawPoly(torsoPts, 4, c);
+            }
+
+            // 2. Dolgun Govde, Omuz, Kalca ve Boyun (GTA 5 insan vucut kalinligi)
+            cap(e.pelvis, e.spine1, 0.165f);
+            cap(e.spine1, e.chest,  0.185f);
+            cap(e.lUpper, e.rUpper, 0.115f);
+            cap(e.lThigh, e.rThigh, 0.125f);
+            cap(e.chest,  e.head,   0.085f);
+
+            // 3. Dolgun Bacaklar
+            cap(e.pelvis, e.lThigh, 0.110f);
+            cap(e.lThigh, e.lCalf,  0.105f);
+            cap(e.lCalf,  e.lFoot,  0.082f);
+            cap(e.pelvis, e.rThigh, 0.110f);
+            cap(e.rThigh, e.rCalf,  0.105f);
+            cap(e.rCalf,  e.rFoot,  0.082f);
+
+            // 4. Dolgun Kollar
+            cap(e.chest,  e.lUpper, 0.095f);
+            cap(e.lUpper, e.lFore,  0.085f);
+            cap(e.lFore,  e.lHand,  0.070f);
+            cap(e.chest,  e.rUpper, 0.095f);
+            cap(e.rUpper, e.rFore,  0.085f);
+            cap(e.rFore,  e.rHand,  0.070f);
         };
 
-        float headR = std::clamp(0.105f * thickScale * e.pxScale, 3.0f * thickScale, 20.0f * thickScale);
+        float headR = std::clamp(0.148f * thickScale * e.pxScale, 4.5f * thickScale, 120.0f * thickScale);
 
-        // 1. Gecis: Ince siyah kontur
-        drawPass(1.4f, outCol);
+        // 1. Gecis: Dis ince siyah kontur
+        drawPass(2.0f, outCol);
         if (e.head.ok)
-            DrawFilledCirclePx(e.head.x, e.head.y, headR + 1.5f, outCol);
+            DrawFilledCirclePx(e.head.x, e.head.y, headR + 2.0f, outCol);
 
-        // 2. Gecis: Temiz parlak anatomik dolgu
+        // 2. Gecis: Tek parca parlak insan vucut dolgusu
         drawPass(0.0f, bodyCol);
         if (e.head.ok)
         {
@@ -1641,37 +1605,9 @@ namespace
             if (drawHeadArrow)
             {
                 float tipY = e.head.y - PxY(headR + 8.0f);
-                DrawOutlinedLine(e.head.x - PxX(9.0f), tipY - PxY(9.0f), e.head.x, tipY, 3.2f, 0xFFE600FFu);
-                DrawOutlinedLine(e.head.x + PxX(9.0f), tipY - PxY(9.0f), e.head.x, tipY, 3.2f, 0xFFE600FFu);
+                DrawOutlinedLine(e.head.x - PxX(10.0f), tipY - PxY(10.0f), e.head.x, tipY, 3.5f, 0xFFE600FFu);
+                DrawOutlinedLine(e.head.x + PxX(10.0f), tipY - PxY(10.0f), e.head.x, tipY, 3.5f, 0xFFE600FFu);
             }
-        }
-    }
-
-    void DrawEnemyCleanSkeleton(const EnemyPose2D& e, float thickPx, uint32_t col)
-    {
-        auto seg = [&](const ProjPt& a, const ProjPt& b) {
-            if (a.ok && b.ok)
-                DrawOutlinedLine(a.x, a.y, b.x, b.y, thickPx, col);
-        };
-        seg(e.head,   e.chest);
-        seg(e.chest,  e.spine1);
-        seg(e.spine1, e.pelvis);
-        seg(e.lUpper, e.rUpper);
-        seg(e.lUpper, e.lFore);
-        seg(e.lFore,  e.lHand);
-        seg(e.rUpper, e.rFore);
-        seg(e.rFore,  e.rHand);
-        seg(e.pelvis, e.lThigh);
-        seg(e.lThigh, e.lCalf);
-        seg(e.lCalf,  e.lFoot);
-        seg(e.pelvis, e.rThigh);
-        seg(e.rThigh, e.rCalf);
-        seg(e.rCalf,  e.rFoot);
-
-        if (e.head.ok)
-        {
-            float headR = std::clamp(0.095f * e.pxScale, 3.5f, 18.0f);
-            DrawCircleRing(e.head.x, e.head.y, PxY(headR), 2.4f, 0xFFE600FFu);
         }
     }
 
@@ -1690,7 +1626,7 @@ namespace
             int lg = (col >> 16) & 0xFF;
             int lb = (col >> 8) & 0xFF;
             Vector3 lightPos{ basePos.x, basePos.y, basePos.z + 0.35f, 0.0f };
-            GRAPHICS::DRAW_LIGHT_WITH_RANGE(lightPos, lr, lg, lb, 4.0f, 15.0f);
+            GRAPHICS::DRAW_LIGHT_WITH_RANGE(lightPos, lr, lg, lb, 4.2f, 16.0f);
         }
 
         EnemyPose2D pose{};
@@ -1700,46 +1636,38 @@ namespace
             return;
         }
 
-        if (g_EnemyVisualStyle == 0) // 0: Insan Vucut (Normal - GTA 5/4 kalitesi)
+        if (g_EnemyVisualStyle == 0) // 0: Insan Vucut (Dolgu)
         {
             DrawEnemyHumanSilhouette(pose, 1.0f, col, false);
         }
-        else if (g_EnemyVisualStyle == 1) // 1: Insan Vucut (Kalin + Ok)
+        else if (g_EnemyVisualStyle == 1) // 1: Insan Vucut (Kalin Dolgu + Ok)
         {
-            DrawEnemyHumanSilhouette(pose, 1.32f, col, true);
+            DrawEnemyHumanSilhouette(pose, 1.28f, col, true);
         }
-        else if (g_EnemyVisualStyle == 2) // 2: Temiz Iskelet
+        else if (g_EnemyVisualStyle == 2) // 2: Koseli Kutu + Dolgu
         {
-            DrawEnemyCleanSkeleton(pose, 2.8f, col);
-        }
-        else if (g_EnemyVisualStyle == 3) // 3: Koseli Kutu + Kafa
-        {
+            DrawEnemyHumanSilhouette(pose, 0.92f, (col & 0xFFFFFF00u) | 0xB8u, false);
             DrawCornerBox(pose.boxX, pose.boxY, pose.boxW, pose.boxH, 3.2f, col);
-            if (pose.head.ok)
-            {
-                float headR = std::clamp(0.105f * pose.pxScale, 3.5f, 18.0f);
-                DrawCircleRing(pose.head.x, pose.head.y, PxY(headR), 2.4f, 0xFFE600FFu);
-            }
         }
-        else if (g_EnemyVisualStyle == 4) // 4: Duz Kutu (Cerceve)
+        else if (g_EnemyVisualStyle == 3) // 3: Duz Kutu + Can Bari
         {
-            DrawOutlinedRectBox(pose.boxX, pose.boxY, pose.boxW, pose.boxH, 3.0f, col);
+            DrawOutlinedRectBox(pose.boxX, pose.boxY, pose.boxW, pose.boxH, 3.2f, col);
         }
-        else // 5: Sadece Kafa + Isik
+        else // 4: Sadece Kafa + Isik
         {
             if (pose.head.ok)
             {
-                float headR = std::clamp(0.115f * pose.pxScale, 4.0f, 20.0f);
-                DrawCircleRing(pose.head.x, pose.head.y, PxY(headR), 2.8f, col);
-                DrawFilledCirclePx(pose.head.x, pose.head.y, std::max(2.0f, headR * 0.28f), 0xFFE600FFu);
+                float headR = std::clamp(0.145f * pose.pxScale, 5.0f, 90.0f);
+                DrawFilledCirclePx(pose.head.x, pose.head.y, headR + 2.0f, 0x000000D0u);
+                DrawFilledCirclePx(pose.head.x, pose.head.y, headR, col);
                 float tipY = pose.head.y - PxY(headR + 8.0f);
-                DrawOutlinedLine(pose.head.x - PxX(9.0f), tipY - PxY(9.0f), pose.head.x, tipY, 3.0f, col);
-                DrawOutlinedLine(pose.head.x + PxX(9.0f), tipY - PxY(9.0f), pose.head.x, tipY, 3.0f, col);
+                DrawOutlinedLine(pose.head.x - PxX(9.0f), tipY - PxY(9.0f), pose.head.x, tipY, 3.2f, 0xFFE600FFu);
+                DrawOutlinedLine(pose.head.x + PxX(9.0f), tipY - PxY(9.0f), pose.head.x, tipY, 3.2f, 0xFFE600FFu);
             }
         }
 
         // Can cubugu (kutu stillerinde sol kenarda)
-        if (g_EnemyVisualStyle == 3 || g_EnemyVisualStyle == 4)
+        if (g_EnemyVisualStyle == 2 || g_EnemyVisualStyle == 3)
         {
             int hp = ENTITY::GET_ENTITY_HEALTH(enemy);
             int maxHp = ENTITY::GET_ENTITY_MAX_HEALTH(enemy, FALSE);
@@ -1758,7 +1686,7 @@ namespace
         char lbl[24] = {};
         std::snprintf(lbl, sizeof(lbl), "%.0f m", dist);
         float lblX = pose.head.ok ? pose.head.x : (pose.boxX + pose.boxW * 0.5f);
-        float lblY = pose.boxY - PxY((g_EnemyVisualStyle == 1 || g_EnemyVisualStyle == 5) ? 32.0f : 22.0f);
+        float lblY = pose.boxY - PxY((g_EnemyVisualStyle == 1 || g_EnemyVisualStyle == 4) ? 32.0f : 22.0f);
         DrawTextShadow(lbl, lblX, lblY, 0.0165f, col, 1);
     }
 
@@ -1893,7 +1821,7 @@ namespace
             g_EspEnabled = !g_EspEnabled;
             break;
         case 1:
-            g_EnemyVisualStyle = (g_EnemyVisualStyle + dir + 6) % 6;
+            g_EnemyVisualStyle = (g_EnemyVisualStyle + dir + 5) % 5;
             break;
         case 2:
             g_EnemyColorIndex = (g_EnemyColorIndex + dir + 5) % 5;
@@ -2002,16 +1930,15 @@ namespace
             break;
         case 1: {
             static const char* const v[] = {
-                "‹ İnsan Vücut ›",
-                "‹ İnsan Vücut (Kalın) ›",
-                "‹ Temiz İskelet ›",
-                "‹ Köşeli Kutu + Kafa ›",
+                "‹ İnsan Vücut (Dolgu) ›",
+                "‹ Kalın Dolgu + Ok ›",
+                "‹ Köşeli Kutu + Dolgu ›",
                 "‹ Düz Kutu ›",
                 "‹ Sadece Kafa + Işık ›"
             };
             *outLabel = "Düşman Görünüm Stili";
-            *outDesc = "GTA 5 kalitesinde pürüzsüz insan vücut, iskelet veya kutu stili seçer.";
-            std::snprintf(outVal, valCap, "%s", v[std::clamp(g_EnemyVisualStyle, 0, 5)]);
+            *outDesc = "Dolgun insan vücut dolgusu, kutu veya kafa hedefi stili seçer.";
+            std::snprintf(outVal, valCap, "%s", v[std::clamp(g_EnemyVisualStyle, 0, 4)]);
             *outCol = 0x38BDF8FFu;
             break;
         }
