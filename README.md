@@ -18,7 +18,7 @@
 | **Sniper Elite V2 Remastered & 3** | [Sniper_Elite_V2R_ve_3](./Sniper_Elite_V2R_ve_3/) | SE V2R (64-bit) & SE3 (32-bit) modları, kurulum/kaldırma ve C++ kaynak kodları |
 | **Grand Theft Auto IV (Complete Edition)** | [GTA_4](./GTA_4/) | Canlı renk modu, 3D/2D kırmızı düşman işaretçi, yeşil crosshair, karakter+araç ölümsüzlük, sınırsız mermi/şarjör, aranma kapatma, uçma modu, kaynak kod |
 | **Grand Theft Auto V (Enhanced & Legacy)** | [GTA_5_Enhanced](./GTA_5_Enhanced/) | 3D kırmızı düşman vücut işaretçisi, yeşil crosshair, araç çağırma, ölümsüzlük, sınırsız mermi/şarjör, aranma kapatma, modern ortalı menü, kaynak kod |
-| **Grand Theft Auto VI (Vodka / ViceHook)** | [GTA_6](./GTA_6/) | 6 stilli RAGE 9 insan vücut/iskelet/kutu düşman işaretçi, özelleştirilebilir crosshair, 290+ araç çağırma (canlı arama), ölümsüzlük, sınırsız mermi, mouse kontrollü uçma modu, gündüz kilidi, modern ortalı menü, kaynak kod |
+| **Grand Theft Auto VI (Vodka / ViceHook)** | [GTA_6](./GTA_6/) | Dolgun RAGE 9 insan vücut düşman işaretçi (%25–%100 saydamlık), crosshair, 290+ araç çağırma, 187 mekanlı hızlı ışınlanma + favoriler, çift kameralı uçma modu, gündüz kilidi, modern ortalı menü, kaynak kod |
 
 ---
 
@@ -73,7 +73,7 @@
 - **Menü Kontrolü:** `F5` SadoMOD Menüsü Aç/Kapat • `Yukarı/Aşağı` Seç • `Enter / Sağ-Sol` Değiştir/Uygula • `ESC / Backspace / F5` Kapat
 
 ### Grand Theft Auto VI (Vodka / ViceHook)
-- **Özellikler:** Tek tuşla açılan **modern koyu cam, ekran ortalı, 4 boyutlu (`Kompakt / Orta / Büyük / Çok Büyük`) SadoMOD menüsü**, saldıran düşman NPC'ler için 5 farklı görünüm stili + yön okları (sivilleri ve hayvanları işaretlemez), tam özelleştirilebilir yüksek kontrastlı crosshair (`F2`), **290+ araçlı kategorili ve canlı aramalı Araç Çağırma alt menüsü**, karakter + araç ölümsüzlüğü ve düşmeme, sınırsız mermi & şarjör, polis/aranma yok, serbest **uçma modu (`F6` - mouse yönüne dönüş)**, harita işaretine ışınlanma (`F7`), **Aydınlık Gündüz Kilidi (`F8`)**, silah seti ve can/zırh/araç tamiri.
+- **Özellikler:** Tek tuşla açılan **modern koyu cam, ekran ortalı, 4 boyutlu (`Kompakt / Orta / Büyük / Çok Büyük`) SadoMOD menüsü**, gerçek RAGE 9 kemikleriyle çizilen **dolgun insan vücut düşman işaretçisi + `%25 / %50 / %75 / %100` saydamlık ayarı** (sivilleri ve hayvanları işaretlemez), tam özelleştirilebilir yüksek kontrastlı crosshair (`F2`), **290+ araçlı kategorili ve canlı aramalı Araç Çağırma**, **187 mekanlı Hızlı Işınlanma alt menüsü + En Yakın Metro/Tren/Otobüs + Kalıcı Favori Konum Kaydetme**, karakter + araç ölümsüzlüğü ve düşmeme, sınırsız mermi & şarjör, polis/aranma yok, **çift kameralı uçma modu (`F6` — Doğal Kamera veya %10 hassasiyetli 360° Serbest Mouse)**, harita işaretine ışınlanma (`F7`), **Aydınlık Gündüz Kilidi (`F8`)**, silah seti ve can/zırh/araç tamiri.
 - **Menü Kontrolü:** `F5` SadoMOD Menüsü Aç/Kapat • `F2` Crosshair • `F3` Düşman İşaretçi • `F6` Uçma Modu • `F7` Işınlan • `F8` Gündüz Kilidi • `ESC / Backspace / F5` Kapat
 
 ---
