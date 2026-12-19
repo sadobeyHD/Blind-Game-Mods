@@ -39,9 +39,9 @@ NVIDIA DLSS Frame Generation (Streamline / MFGUnlocker) ile tam uyumludur.
   * Ekran ortasinda acilan modern koyu cam menu (Menu Boyutu:
     Kompakt / Orta / Buyuk / Cok Buyuk secenekleri).
   * 290+ araclik kategorili ve canli aramali Arac Cagir alt menusu.
-  * 187 mekanlik Hizli Isinlanma alt menusu (AVM, yemek alani, bar,
-    havalimani, evler, modifiye, silah, adalar + En Yakin Metro/Tren/
-    Otobus tarayicisi + Kalici Favori Konum Kaydetme).
+  * 206 mekanlik Hizli Isinlanma alt menusu (13 Metro/Metrobus duragi,
+    kuaforler, restoranlar, AVM, bar, havalimani, evler, modifiye, silah,
+    adalar + Rastgele Metro/Metrobus Duragi + Kalici Favori Kaydetme).
   * Sadece dusmanlari (saldiran/catisan NPC ve polisler) isaretler;
     sivilleri, hayvanlari ve hikaye karakterini es gecer.
   * Gercek RAGE 9 kemiklerine dayali dolgun Insan Vucut (Dolgu) ve
