@@ -18,7 +18,7 @@
 | **Sniper Elite V2 Remastered & 3** | [Sniper_Elite_V2R_ve_3](./Sniper_Elite_V2R_ve_3/) | SE V2R (64-bit) & SE3 (32-bit) modları, kurulum/kaldırma ve C++ kaynak kodları |
 | **Grand Theft Auto IV (Complete Edition)** | [GTA_4](./GTA_4/) | Canlı renk modu, 3D/2D kırmızı düşman işaretçi, yeşil crosshair, karakter+araç ölümsüzlük, sınırsız mermi/şarjör, aranma kapatma, uçma modu, kaynak kod |
 | **Grand Theft Auto V (Enhanced & Legacy)** | [GTA_5_Enhanced](./GTA_5_Enhanced/) | 3D kırmızı düşman vücut işaretçisi, yeşil crosshair, araç çağırma, ölümsüzlük, sınırsız mermi/şarjör, aranma kapatma, modern ortalı menü, kaynak kod |
-| **Grand Theft Auto VI (Vodka / ViceHook)** | [GTA_6](./GTA_6/) | 5 stilli düşman işaretçi, özelleştirilebilir crosshair, 290+ araç çağırma (canlı arama), ölümsüzlük, sınırsız mermi, uçma modu, gündüz kilidi, modern ortalı menü, kaynak kod |
+| **Grand Theft Auto VI (Vodka / ViceHook)** | [GTA_6](./GTA_6/) | 6 stilli RAGE 9 insan vücut/iskelet/kutu düşman işaretçi, özelleştirilebilir crosshair, 290+ araç çağırma (canlı arama), ölümsüzlük, sınırsız mermi, mouse kontrollü uçma modu, gündüz kilidi, modern ortalı menü, kaynak kod |
 
 ---
 

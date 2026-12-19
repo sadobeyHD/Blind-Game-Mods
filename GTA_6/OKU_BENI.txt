@@ -36,16 +36,18 @@ NVIDIA DLSS Frame Generation (Streamline / MFGUnlocker) ile tam uyumludur.
 ------------------------------------------------------------------------
   OZELLIKLER
 ------------------------------------------------------------------------
-  * Sol uste sabitlenen kompakt modern yan-kart menusu (Menu Boyutu:
-    Kompakt / Orta / Buyuk secenekleri).
+  * Ekran ortasinda acilan modern koyu cam menu (Menu Boyutu:
+    Kompakt / Orta / Buyuk / Cok Buyuk secenekleri).
+  * 290+ araclik kategorili ve canli aramali Arac Cagir alt menusu.
   * Sadece dusmanlari (saldiran/catisan NPC ve polisler) isaretler;
     sivilleri, hayvanlari ve hikaye karakterini es gecer.
-  * 5 yuksek kontrastli dusman gorunum stili + kirmizi nokta isik +
-    ekran disi tehdit yon oklari.
+  * Gercek RAGE 9 kemiklerine dayali 6 dusman gorunum stili
+    (Insan Vucut, Insan Vucut Kalin, Temiz Iskelet, Koseli Kutu,
+    Duz Kutu, Sadece Kafa + Isik) + 3D kirmizi nokta isik + yon oklari.
   * Her zaman acik veya sadece nisan alirken gorunen kalin dis cizgili
     yuksek kontrastli yesil crosshair.
-  * Olumsuzluk (karakter + arac + dusmeme + motordan dusmeme),
-    sinirsiz sarjor/mermi, polis/aranma yok, can/zirh/arac tamir,
-    silah seti doldurma ve karanlik geceleri aydinlatan Gunduz Kilidi.
+  * Mouse kamera kontrollu serbest Ucma Modu (F6), olumsuzluk
+    (karakter + arac + dusmeme + motordan dusmeme), sinirsiz sarjor/mermi,
+    polis/aranma yok, can/zirh/arac tamir, silah seti ve Gunduz Kilidi.
   * Ayarlar otomatik olarak mods\SadoMOD_GTA6.ini dosyasina kaydedilir.
 ========================================================================
