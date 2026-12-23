@@ -42,8 +42,10 @@ NVIDIA DLSS Frame Generation (Streamline / MFGUnlocker) ile tam uyumludur.
   * 206 mekanlik Hizli Isinlanma alt menusu (13 Metro/Metrobus duragi,
     kuaforler, restoranlar, AVM, bar, havalimani, evler, modifiye, silah,
     adalar + Rastgele Metro/Metrobus Duragi + Kalici Favori Kaydetme).
-  * Hava Durumu ve Kosullari alt menusu: Zemin Kar Ortusu + Kar Fizigi
-    (%25/%50/%75/%100 — yollar/araclar beyaz kar, kar lastik izi & spreyi),
+  * Hava Durumu ve Kosullari alt menusu: 3D Kar Yagisi + Yerel Zemin Kari
+    (%25/%50/%75/%100 — ic mekanda duran 3D kar yagisi, kisa uygun degisken
+    gokyuzu/sis/ruzgar, 4 kademeli Kar Kalinligi / Ayak Izi Derinligi
+    [10/25/45/70 cm] ve oyuncu cevresinde ~38m yuksek cozunurluklu kar),
     24 dogrulanmis GTA 6 hava durumu (Gunesli, Acik, Bulutlu, Sisli,
     Deniz Sisi, Ciseleyen, Yagmurlu, Siddetli Yagmur, Gok Gurultulu,
     Simsekli Firtina, Tropikal Firtina, Kasirga/Hurricane, Kum Firtinasi),
