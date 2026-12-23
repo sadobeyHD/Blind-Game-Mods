@@ -10,7 +10,7 @@ NVIDIA DLSS Frame Generation (Streamline / MFGUnlocker) ile tam uyumludur.
   KISAYOL TUSLARI (Vodka F9/F10 ve MFG F11 ile cakismaz)
 ------------------------------------------------------------------------
   F5          : Buyuk Yazili Yuksek Kontrastli Erisilebilirlik Menusu
-  F2          : Yesil Crosshair Ac / Stil Degistir (Daire, Arti, T, vb.)
+  F2          : Nisangah Ac / Stil Degistir (Daire, Arti, T, vb.)
   F3          : Dusman Isaretci (ESP) Ac / Kapat
   F6          : Serbest Ucma Modu (Noclip) Ac / Kapat
   F7          : Harita Isaretine (Waypoint) Guvenli Isinlanma
@@ -42,20 +42,21 @@ NVIDIA DLSS Frame Generation (Streamline / MFGUnlocker) ile tam uyumludur.
   * 206 mekanlik Hizli Isinlanma alt menusu (13 Metro/Metrobus duragi,
     kuaforler, restoranlar, AVM, bar, havalimani, evler, modifiye, silah,
     adalar + Rastgele Metro/Metrobus Duragi + Kalici Favori Kaydetme).
-  * Hava Durumu ve Kosullari alt menusu: 24 dogrulanmis GTA 6 hava durumu
-    (Gunesli, Acik, Bulutlu, Sisli, Deniz Sisi, Ciseleyen, Yagmurlu,
-    Siddetli Yagmur, Gok Gurultulu, Simsekli Firtina, Tropikal Firtina,
-    Kasirga/Hurricane, Kum Firtinasi vb.), Hava Kilidi, Rastgele Hava,
-    Otomatik Hava Dongusu (1/3/5/10 dk), Yagmur Siddeti (%0-%100),
-    Ruzgar Hizi (0-35 m/s) & Yonu (8 pusula yonu), Okyanus Dalga Yuksekligi
-    (x0-x5), Anlik Simsek Caktirma, Gunun Saati & Saat Dondurma, Gece
-    Gorusu, Termal Gorus ve tek tusla Dogal Havaya Don.
+  * Hava Durumu ve Kosullari alt menusu: Zemin Kar Ortusu + Kar Fizigi
+    (%25/%50/%75/%100 — yollar/araclar beyaz kar, kar lastik izi & spreyi),
+    24 dogrulanmis GTA 6 hava durumu (Gunesli, Acik, Bulutlu, Sisli,
+    Deniz Sisi, Ciseleyen, Yagmurlu, Siddetli Yagmur, Gok Gurultulu,
+    Simsekli Firtina, Tropikal Firtina, Kasirga/Hurricane, Kum Firtinasi),
+    Hava Kilidi, Rastgele Hava, Otomatik Hava Dongusu (1/3/5/10 dk),
+    Yagmur Siddeti (%0-%100), Ruzgar Hizi (0-35 m/s) & Yonu (8 pusula yonu),
+    Okyanus Dalga Yuksekligi (x0-x5), Anlik Simsek Caktirma, Gunun Saati &
+    Saat Dondurma, Gece Gorusu, Termal Gorus ve tek tusla Dogal Havaya Don.
   * Sadece dusmanlari (saldiran/catisan NPC ve polisler) isaretler;
     sivilleri, hayvanlari ve hikaye karakterini es gecer.
   * Gercek RAGE 9 kemiklerine dayali dolgun Insan Vucut (Dolgu) ve
     kutu stilleri + %25 / %50 / %75 / %100 saydamlik ayari + 3D isik.
   * Her zaman acik veya sadece nisan alirken gorunen kalin dis cizgili
-    yuksek kontrastli yesil crosshair.
+    yuksek kontrastli Nisangah (renk ve boyut ayarli).
   * Cift kamera modlu Ucma Modu (F6: Dogal Kamera veya %10 hassasiyetli
     360 derece Serbest Mouse kamerasi), olumsuzluk, sinirsiz sarjor/mermi,
     polis/aranma yok, can/zirh/arac tamir, silah seti ve Gunduz Kilidi.

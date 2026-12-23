@@ -63,8 +63,20 @@ namespace
     constexpr ULONGLONG kScanIntervalMs = 150;
     constexpr double kHostileMemorySec = 4.0;
     constexpr int kMenuItemCount = 22;
-    constexpr int kWeatherMenuItemCount = 14;
+    constexpr int kWeatherMenuItemCount = 15;
     constexpr int kVisibleRows = 10;
+
+    // ---- GTA 6 Build 1.0.2.1 (1794606036) Zemin Kar & Fizik (CFallenSnowMgr) ----
+    constexpr uint32_t kBuild1021Timestamp       = 1794606036u;
+    constexpr uint64_t kRvaFallenSnowMgr         = 0x092E32C8ull;
+    constexpr uint64_t kRvaFallenSnowLevel       = 0x09165248ull;
+    constexpr uint64_t kRvaSnowMaskTex           = 0x09165038ull;
+    constexpr uint64_t kRvaFallenSnowSeason0     = 0x09165040ull;
+    constexpr uint64_t kRvaFallenSnowSeason2     = 0x091650B0ull;
+    constexpr uint64_t kRvaWeatherSnowOverride   = 0x0AB46408ull;
+    constexpr uint64_t kRvaTexNoneWhite          = 0x09F361D0ull;
+    constexpr uint64_t kRvaFallenSnowSetMode     = 0x03A07550ull;
+    constexpr uint64_t kRvaFallenSnowCreateBuf   = 0x00AD0AD0ull;
 
     struct WeatherPresetDef
     {
@@ -123,6 +135,7 @@ namespace
 
     // ---- Hava Durumu & Atmosfer Ayarlari ----
     int  g_WeatherIndex       = 0;      // kWeatherPresets index
+    int  g_SnowLevelIndex     = 0;      // 0=Kapali, 1=%25, 2=%50, 3=%75, 4=%100
     bool g_WeatherLocked      = false;  // Secili hava durumunu kilitle
     int  g_WeatherCycleIndex  = 0;      // 0=Kapali, 1=1 Dk, 2=3 Dk, 3=5 Dk, 4=10 Dk
     int  g_RainLevelIndex     = 0;      // 0=Otomatik, 1=%0, 2=%25, 3=%50, 4=%75, 5=%100
@@ -166,6 +179,32 @@ namespace
     int g_WeatherMenuScroll = 0;
     double g_LastWeatherCycleTime = 0.0;
     bool g_WeatherAppliedOnce = false;
+
+    // Zemin Kar Durum Yedegi (CFallenSnowMgr)
+    struct SavedSnowState
+    {
+        bool valid = false;
+        uint32_t mode_220 = 0;
+        uint8_t enabled_228 = 1;
+        uint32_t flags_12c = 0;
+        float cutoff_3e8 = 512.0f;
+        uint64_t gpu_buf_2a0 = 0;
+        uint64_t gpu_buf_2b0 = 0;
+        uint8_t tech_808 = 0, en_809 = 0, en_80a = 0, en_80b = 0;
+        float intensity_80c = 1.0f;
+        uint8_t bypass_temp_810 = 0, en_811 = 1, en_812 = 0;
+        uint8_t b3b8 = 0, b3b9 = 1, b3ba = 0;
+        float f2f0[4] = {};
+        float f310 = 0.25f, f314 = 80.0f, f350 = 0.45f;
+        float snow_lvl = 0.0f;
+        float snow_ovr = -0.01f;
+        uint64_t snow_mask_tex = 0;
+    };
+    SavedSnowState g_SavedSnow = {};
+    bool g_SnowActive = false;
+    uint64_t g_SnowCachedMgr = 0;
+    uint64_t g_SnowCachedBuf0 = 0;
+    uint64_t g_SnowCachedBuf2 = 0;
     int g_LocCatIndex = LCAT_FOOD_NIGHTLIFE;
     std::string g_LocSearch;
     std::vector<int> g_LocSearchIndices; // >=0: kGta6Locations[i], <0: g_FavLocations[-1 - i]
@@ -338,6 +377,7 @@ namespace
         std::fprintf(f, "ui_scale=%d\n", g_UiScaleIndex);
         std::fprintf(f, "spawn_warp_in=%d\n", g_SpawnWarpIn ? 1 : 0);
         std::fprintf(f, "weather_index=%d\n", g_WeatherIndex);
+        std::fprintf(f, "snow_level=%d\n", g_SnowLevelIndex);
         std::fprintf(f, "weather_locked=%d\n", g_WeatherLocked ? 1 : 0);
         std::fprintf(f, "weather_cycle=%d\n", g_WeatherCycleIndex);
         std::fprintf(f, "rain_level=%d\n", g_RainLevelIndex);
@@ -381,6 +421,7 @@ namespace
                 else if (std::strcmp(key, "ui_scale") == 0) g_UiScaleIndex = std::clamp(val, 0, 3);
                 else if (std::strcmp(key, "spawn_warp_in") == 0) g_SpawnWarpIn = (val != 0);
                 else if (std::strcmp(key, "weather_index") == 0) g_WeatherIndex = std::clamp(val, 0, kWeatherPresetCount - 1);
+                else if (std::strcmp(key, "snow_level") == 0) g_SnowLevelIndex = std::clamp(val, 0, 4);
                 else if (std::strcmp(key, "weather_locked") == 0) g_WeatherLocked = (val != 0);
                 else if (std::strcmp(key, "weather_cycle") == 0) g_WeatherCycleIndex = std::clamp(val, 0, 4);
                 else if (std::strcmp(key, "rain_level") == 0) g_RainLevelIndex = std::clamp(val, 0, 5);
@@ -848,6 +889,297 @@ namespace
         ShowToast("[SadoMOD] CAN, ZIRH VE ARAÇ TAMİR EDİLDİ!", 0x00FF5FFFu);
     }
 
+    template <typename T>
+    bool SafeReadMem(uint64_t addr, T& out)
+    {
+        if (addr <= 0x10000ull)
+            return false;
+        return memRead(reinterpret_cast<const void*>(addr), &out, sizeof(T)) != FALSE;
+    }
+
+    template <typename T>
+    bool SafeWriteMem(uint64_t addr, const T& val)
+    {
+        if (addr <= 0x10000ull)
+            return false;
+        return memWrite(reinterpret_cast<void*>(addr), &val, sizeof(T)) != FALSE;
+    }
+
+    bool GetBuild1021GameImage(uint64_t& outBase, size_t& outSize)
+    {
+        if (getGameVersion() != kBuild1021Timestamp)
+            return false;
+        size_t sz = 0;
+        void* base = getGameImage(&sz);
+        if (!base)
+            base = getGameBase();
+        uint64_t b = reinterpret_cast<uint64_t>(base);
+        if (b <= 0x10000ull)
+            return false;
+        outBase = b;
+        outSize = sz;
+        return true;
+    }
+
+    struct alignas(16) SnowGpuBufInitDesc
+    {
+        uint64_t data_ptr;
+        uint64_t byte_len;
+        uint8_t pad[32];
+    };
+
+    void PatchSnowSeasonBlock(uint8_t blk[0x68])
+    {
+        const float one = 1.0f;
+        const float zero = 0.0f;
+        const size_t offsets[2] = { 0x00, 0x34 };
+        for (size_t ch : offsets)
+        {
+            std::memcpy(blk + ch + 0x00, &one, sizeof(float));
+            std::memcpy(blk + ch + 0x04, &zero, sizeof(float));
+            std::memcpy(blk + ch + 0x08, &one, sizeof(float));
+            std::memcpy(blk + ch + 0x30, &zero, sizeof(float));
+        }
+    }
+
+    bool EnsureSnowGpuSeasonBuffers(uint64_t base, size_t imgSize, uint64_t mgr, uint64_t& outB0, uint64_t& outB2)
+    {
+        if (g_SnowCachedMgr == mgr && g_SnowCachedBuf0 > 0x10000ull && g_SnowCachedBuf2 > 0x10000ull)
+        {
+            outB0 = g_SnowCachedBuf0;
+            outB2 = g_SnowCachedBuf2;
+            return true;
+        }
+        if (imgSize != 0 && (kRvaFallenSnowCreateBuf >= imgSize || kRvaFallenSnowSeason2 + 0x68 > imgSize))
+            return false;
+
+        uint8_t blk0[0x68] = {};
+        uint8_t blk2[0x68] = {};
+        if (!memRead(reinterpret_cast<const void*>(base + kRvaFallenSnowSeason0), blk0, sizeof(blk0)))
+            return false;
+        if (!memRead(reinterpret_cast<const void*>(base + kRvaFallenSnowSeason2), blk2, sizeof(blk2)))
+            return false;
+
+        PatchSnowSeasonBlock(blk0);
+        PatchSnowSeasonBlock(blk2);
+
+        using CreateSnowBufFn = uint64_t(__stdcall*)(uint32_t, uint32_t, uint32_t, const SnowGpuBufInitDesc*, uint32_t, uint8_t, uint8_t, uint8_t, uint64_t);
+        auto createBuf = reinterpret_cast<CreateSnowBufFn>(base + kRvaFallenSnowCreateBuf);
+
+        SnowGpuBufInitDesc d0 = { reinterpret_cast<uint64_t>(blk0), 0x68, {} };
+        SnowGpuBufInitDesc d2 = { reinterpret_cast<uint64_t>(blk2), 0x68, {} };
+        uint64_t b0 = createBuf(2, 0x34, 0, &d0, 0x108, 0, 0x2D, 0, 0);
+        uint64_t b2 = createBuf(2, 0x34, 0, &d2, 0x108, 0, 0x2D, 0, 0);
+        if (b0 <= 0x10000ull || b2 <= 0x10000ull)
+            return false;
+
+        g_SnowCachedMgr = mgr;
+        g_SnowCachedBuf0 = b0;
+        g_SnowCachedBuf2 = b2;
+        outB0 = b0;
+        outB2 = b2;
+        return true;
+    }
+
+    void MaintainGroundSnow(const Ped& me, float cov)
+    {
+        float c = std::clamp(cov, 0.0f, 1.0f);
+        if (c <= 0.001f)
+            return;
+
+        uint64_t base = 0;
+        size_t imgSize = 0;
+        if (!GetBuild1021GameImage(base, imgSize))
+            return;
+
+        uint64_t mgr = 0;
+        if (SafeReadMem(base + kRvaFallenSnowMgr, mgr) && mgr > 0x10000ull)
+        {
+            uint32_t curMode = 0;
+            SafeReadMem(mgr + 0x220, curMode);
+            if (curMode != 2u)
+            {
+                const uint32_t mode2 = 2u;
+                SafeWriteMem(mgr + 0x220, mode2);
+                if (imgSize == 0 || kRvaFallenSnowSetMode < imgSize)
+                {
+                    using SetModeFn = void(__stdcall*)(uint64_t);
+                    reinterpret_cast<SetModeFn>(base + kRvaFallenSnowSetMode)(mgr);
+                }
+            }
+            const uint8_t one8 = 1;
+            const uint8_t zero8 = 0;
+            SafeWriteMem(mgr + 0x228, one8);
+            uint32_t flags = 0;
+            if (SafeReadMem(mgr + 0x12C, flags) && (flags & 1u) == 0u)
+            {
+                flags |= 1u;
+                SafeWriteMem(mgr + 0x12C, flags);
+            }
+            const float cutoff = 0.0f;
+            SafeWriteMem(mgr + 0x3E8, cutoff);
+
+            uint64_t b0 = 0, b2 = 0;
+            if (EnsureSnowGpuSeasonBuffers(base, imgSize, mgr, b0, b2))
+            {
+                SafeWriteMem(mgr + 0x2A0, b0);
+                SafeWriteMem(mgr + 0x2B0, b2);
+            }
+
+            SafeWriteMem(mgr + 0x808, zero8);
+            SafeWriteMem(mgr + 0x809, one8);
+            SafeWriteMem(mgr + 0x80A, one8);
+            SafeWriteMem(mgr + 0x80B, one8);
+            SafeWriteMem(mgr + 0x80C, c);
+            SafeWriteMem(mgr + 0x810, one8);
+            SafeWriteMem(mgr + 0x811, one8);
+            SafeWriteMem(mgr + 0x812, one8);
+
+            SafeWriteMem(mgr + 0x3B8, zero8);
+            SafeWriteMem(mgr + 0x3B9, zero8);
+            SafeWriteMem(mgr + 0x3BA, one8);
+
+            if (SafeExists(me))
+            {
+                Vector3 p = SafeCoords(me);
+                if (std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z))
+                {
+                    float center[4] = { p.x, p.y, p.z, 0.0f };
+                    memWrite(reinterpret_cast<void*>(mgr + 0x2F0), center, sizeof(center));
+                }
+            }
+
+            const float f310 = 0.05f;
+            const float f314 = 100.0f;
+            SafeWriteMem(mgr + 0x310, f310);
+            SafeWriteMem(mgr + 0x314, f314);
+            SafeWriteMem(mgr + 0x350, c);
+
+            uint8_t depthByte = static_cast<uint8_t>(std::clamp(std::round(c * 255.0f), 1.0f, 255.0f));
+            uint8_t grid[0x400];
+            std::memset(grid, depthByte, sizeof(grid));
+            memWrite(reinterpret_cast<void*>(mgr + 0x400), grid, sizeof(grid));
+        }
+
+        SafeWriteMem(base + kRvaFallenSnowLevel, c);
+        SafeWriteMem(base + kRvaWeatherSnowOverride, c);
+
+        uint64_t whiteTex = 0;
+        if (SafeReadMem(base + kRvaTexNoneWhite, whiteTex) && whiteTex > 0x10000ull)
+            SafeWriteMem(base + kRvaSnowMaskTex, whiteTex);
+    }
+
+    void ApplySnowCondition(const Ped& me, int idx, bool showFeedback)
+    {
+        static constexpr float kSnowVals[] = { 0.0f, 0.25f, 0.50f, 0.75f, 1.0f };
+        static const char* const kSnowLabels[] = { "KAPALI", "%25 (Hafif Kar)", "%50 (Orta Kar)", "%75 (Yoğun Kar)", "%100 (Tam Kar)" };
+        g_SnowLevelIndex = std::clamp(idx, 0, 4);
+        float c = kSnowVals[g_SnowLevelIndex];
+
+        uint64_t base = 0;
+        size_t imgSize = 0;
+        if (!GetBuild1021GameImage(base, imgSize))
+        {
+            if (showFeedback)
+                ShowToast("[SadoMOD] KAR ÖRTÜSÜ BU OYUN SÜRÜMÜNDE DESTEKLENMİYOR", 0xFF5A5AFFu);
+            return;
+        }
+
+        if (c > 0.001f)
+        {
+            if (!g_SnowActive)
+            {
+                g_SnowActive = true;
+                if (!g_SavedSnow.valid)
+                {
+                    SavedSnowState st = {};
+                    st.valid = true;
+                    uint64_t mgr = 0;
+                    if (SafeReadMem(base + kRvaFallenSnowMgr, mgr) && mgr > 0x10000ull)
+                    {
+                        SafeReadMem(mgr + 0x220, st.mode_220);
+                        SafeReadMem(mgr + 0x228, st.enabled_228);
+                        SafeReadMem(mgr + 0x12C, st.flags_12c);
+                        SafeReadMem(mgr + 0x3E8, st.cutoff_3e8);
+                        SafeReadMem(mgr + 0x2A0, st.gpu_buf_2a0);
+                        SafeReadMem(mgr + 0x2B0, st.gpu_buf_2b0);
+                        SafeReadMem(mgr + 0x808, st.tech_808);
+                        SafeReadMem(mgr + 0x809, st.en_809);
+                        SafeReadMem(mgr + 0x80A, st.en_80a);
+                        SafeReadMem(mgr + 0x80B, st.en_80b);
+                        SafeReadMem(mgr + 0x80C, st.intensity_80c);
+                        SafeReadMem(mgr + 0x810, st.bypass_temp_810);
+                        SafeReadMem(mgr + 0x811, st.en_811);
+                        SafeReadMem(mgr + 0x812, st.en_812);
+                        SafeReadMem(mgr + 0x3B8, st.b3b8);
+                        SafeReadMem(mgr + 0x3B9, st.b3b9);
+                        SafeReadMem(mgr + 0x3BA, st.b3ba);
+                        memRead(reinterpret_cast<const void*>(mgr + 0x2F0), st.f2f0, sizeof(st.f2f0));
+                        SafeReadMem(mgr + 0x310, st.f310);
+                        SafeReadMem(mgr + 0x314, st.f314);
+                        SafeReadMem(mgr + 0x350, st.f350);
+                    }
+                    SafeReadMem(base + kRvaFallenSnowLevel, st.snow_lvl);
+                    SafeReadMem(base + kRvaWeatherSnowOverride, st.snow_ovr);
+                    SafeReadMem(base + kRvaSnowMaskTex, st.snow_mask_tex);
+                    g_SavedSnow = st;
+                }
+            }
+            MaintainGroundSnow(me, c);
+        }
+        else if (g_SnowActive)
+        {
+            g_SnowActive = false;
+            if (g_SavedSnow.valid)
+            {
+                const SavedSnowState st = g_SavedSnow;
+                g_SavedSnow.valid = false;
+                SafeWriteMem(base + kRvaSnowMaskTex, st.snow_mask_tex);
+                uint64_t mgr = 0;
+                if (SafeReadMem(base + kRvaFallenSnowMgr, mgr) && mgr > 0x10000ull)
+                {
+                    if (st.gpu_buf_2a0 > 0x10000ull) SafeWriteMem(mgr + 0x2A0, st.gpu_buf_2a0);
+                    if (st.gpu_buf_2b0 > 0x10000ull) SafeWriteMem(mgr + 0x2B0, st.gpu_buf_2b0);
+                    SafeWriteMem(mgr + 0x220, st.mode_220);
+                    SafeWriteMem(mgr + 0x228, st.enabled_228);
+                    SafeWriteMem(mgr + 0x12C, st.flags_12c);
+                    SafeWriteMem(mgr + 0x3E8, st.cutoff_3e8);
+                    SafeWriteMem(mgr + 0x808, st.tech_808);
+                    SafeWriteMem(mgr + 0x809, st.en_809);
+                    SafeWriteMem(mgr + 0x80A, st.en_80a);
+                    SafeWriteMem(mgr + 0x80B, st.en_80b);
+                    SafeWriteMem(mgr + 0x80C, st.intensity_80c);
+                    SafeWriteMem(mgr + 0x810, st.bypass_temp_810);
+                    SafeWriteMem(mgr + 0x811, st.en_811);
+                    SafeWriteMem(mgr + 0x812, st.en_812);
+                    SafeWriteMem(mgr + 0x3B8, st.b3b8);
+                    SafeWriteMem(mgr + 0x3B9, st.b3b9);
+                    SafeWriteMem(mgr + 0x3BA, st.b3ba);
+                    memWrite(reinterpret_cast<void*>(mgr + 0x2F0), st.f2f0, sizeof(st.f2f0));
+                    SafeWriteMem(mgr + 0x310, st.f310);
+                    SafeWriteMem(mgr + 0x314, st.f314);
+                    SafeWriteMem(mgr + 0x350, st.f350);
+                    uint8_t zeroGrid[0x400] = {};
+                    memWrite(reinterpret_cast<void*>(mgr + 0x400), zeroGrid, sizeof(zeroGrid));
+                    if (imgSize == 0 || kRvaFallenSnowSetMode < imgSize)
+                    {
+                        using SetModeFn = void(__stdcall*)(uint64_t);
+                        reinterpret_cast<SetModeFn>(base + kRvaFallenSnowSetMode)(mgr);
+                    }
+                }
+                SafeWriteMem(base + kRvaFallenSnowLevel, st.snow_lvl);
+                SafeWriteMem(base + kRvaWeatherSnowOverride, st.snow_ovr);
+            }
+        }
+
+        if (showFeedback)
+        {
+            char msg[128] = {};
+            std::snprintf(msg, sizeof(msg), "[SadoMOD] KAR ÖRTÜSÜ: %s", kSnowLabels[g_SnowLevelIndex]);
+            ShowToast(msg, (g_SnowLevelIndex > 0) ? 0xE0F2FEFFu : 0x94A3B8FFu);
+        }
+    }
+
     void ApplyWeatherByIndex(int idx, bool showFeedback)
     {
         int clamped = std::clamp(idx, 0, kWeatherPresetCount - 1);
@@ -940,7 +1272,7 @@ namespace
             vh::invoke<void>(kNidSetThermalVision, on ? TRUE : FALSE);
     }
 
-    void ResetAllWeatherAndConditions(bool showFeedback)
+    void ResetAllWeatherAndConditions(const Ped& me, bool showFeedback)
     {
         g_DaylightLockEnabled = false;
         g_DaylightApplied = false;
@@ -952,6 +1284,9 @@ namespace
         g_WaveLevelIndex = 0;
         g_TimePresetIndex = 0;
         g_ClockFrozen = false;
+
+        if (g_SnowActive || g_SnowLevelIndex > 0)
+            ApplySnowCondition(me, 0, false);
 
         CLOCK::PAUSE_CLOCK(FALSE, FALSE);
         if (SafeNativeExists(kNidSetWeatherFrozen))
@@ -2750,7 +3085,7 @@ namespace
         }
         case 4: {
             static const char* const v[] = { "‹ Daire ›", "‹ Artı (+) ›", "‹ Daire + Artı ›", "‹ Nokta + Daire ›", "‹ T-Nişangah ›", "‹ Kapalı ›" };
-            *outLabel = "Yeşil Crosshair (F2)";
+            *outLabel = "Nişangah (F2)";
             *outDesc = "Ekran ortası nişangah stili (F2 ile hızlı değiştir).";
             std::snprintf(outVal, valCap, "%s", v[g_CrosshairStyle]);
             *outCol = 0x38BDF8FFu;
@@ -2758,7 +3093,7 @@ namespace
         }
         case 5: {
             static const char* const v[] = { "‹ Normal ›", "‹ Büyük ›", "‹ Çok Büyük ›", "‹ Dev ›" };
-            *outLabel = "Crosshair Boyutu";
+            *outLabel = "Nişangah Boyutu";
             *outDesc = "Nişangah büyüklüğünü ve çizgi kalınlığını ayarlar.";
             std::snprintf(outVal, valCap, "%s", v[g_CrosshairSize]);
             *outCol = 0x38BDF8FFu;
@@ -2766,14 +3101,14 @@ namespace
         }
         case 6: {
             static const char* const v[] = { "‹ Yeşil ›", "‹ Sarı ›", "‹ Turkuaz ›", "‹ Beyaz ›", "‹ Kırmızı ›" };
-            *outLabel = "Crosshair Rengi";
+            *outLabel = "Nişangah Rengi";
             *outDesc = "Yüksek kontrastlı nişangah rengi seçer.";
             std::snprintf(outVal, valCap, "%s", v[g_CrosshairColor]);
             *outCol = 0x38BDF8FFu;
             break;
         }
         case 7:
-            *outLabel = "Crosshair Gösterimi";
+            *outLabel = "Nişangah Gösterimi";
             *outDesc = "Her zaman görünür veya sadece silah elde/nişan alırken.";
             std::snprintf(outVal, valCap, "%s", g_CrosshairAlwaysOn ? "‹ Her Zaman Açık ›" : "‹ Sadece Silah ›");
             *outCol = 0x38BDF8FFu;
@@ -2791,8 +3126,8 @@ namespace
             *outCol = 0x00E599FFu;
             break;
         case 10:
-            *outLabel = "Hava Durumu ve Koşulları (24 Hava)";
-            *outDesc = "Güneş, yağmur, sis, kasırga, rüzgar, dalga, şimşek, saat ve gece/termal görüş ayarları.";
+            *outLabel = "Hava Durumu ve Koşulları (Kar + 24 Hava)";
+            *outDesc = "Kar örtüsü, güneş, yağmur, sis, kasırga, rüzgar, dalga, şimşek, saat ve gece/termal görüş.";
             std::snprintf(outVal, valCap, "AÇ ▸");
             *outCol = 0x38BDF8FFu;
             break;
@@ -2889,18 +3224,26 @@ namespace
             *outCol = 0x38BDF8FFu;
             break;
         }
-        case 1:
+        case 1: {
+            static const char* const v[] = { "‹ Kapalı ›", "‹ %25 (Hafif Kar) ›", "‹ %50 (Orta Kar) ›", "‹ %75 (Yoğun Kar) ›", "‹ %100 (Tam Kar) ›" };
+            *outLabel = "Kar Örtüsü (Zemin Kar + Fizik)";
+            *outDesc = "Yolları, çimleri ve araçları beyaz karla kaplar; kar lastik izi, spreyi ve kar fiziği açar.";
+            std::snprintf(outVal, valCap, "%s", v[std::clamp(g_SnowLevelIndex, 0, 4)]);
+            *outCol = (g_SnowLevelIndex > 0) ? 0xE0F2FEFFu : 0x94A3B8FFu;
+            break;
+        }
+        case 2:
             *outLabel = "Hava Durumunu Kilitle";
             *outDesc = "Seçili hava durumunu sabit tutar, oyunun değiştirmesini engeller.";
             setBool(g_WeatherLocked);
             break;
-        case 2:
+        case 3:
             *outLabel = "Rastgele Hava Durumu";
             *outDesc = "24 GTA 6 hava durumundan rastgele birini anında uygular.";
             std::snprintf(outVal, valCap, "⏎ UYGULA");
             *outCol = 0xFBBF24FFu;
             break;
-        case 3: {
+        case 4: {
             static const char* const v[] = { "‹ Kapalı ›", "‹ Her 1 Dk ›", "‹ Her 3 Dk ›", "‹ Her 5 Dk ›", "‹ Her 10 Dk ›" };
             *outLabel = "Otomatik Hava Döngüsü";
             *outDesc = "Seçilen aralıkta havayı otomatik olarak farklı koşullara geçirir.";
@@ -2908,7 +3251,7 @@ namespace
             *outCol = (g_WeatherCycleIndex > 0) ? 0x2EE88AFFu : 0x94A3B8FFu;
             break;
         }
-        case 4: {
+        case 5: {
             static const char* const v[] = { "‹ Otomatik ›", "‹ %0 (Kuru) ›", "‹ %25 (Hafif) ›", "‹ %50 (Orta) ›", "‹ %75 (Şiddetli) ›", "‹ %100 (Sağanak) ›" };
             *outLabel = "Yağmur Şiddeti";
             *outDesc = "Yağmur yoğunluğunu ve yol ıslaklığını anlık olarak ayarlar.";
@@ -2916,7 +3259,7 @@ namespace
             *outCol = 0x38BDF8FFu;
             break;
         }
-        case 5: {
+        case 6: {
             static const char* const v[] = { "‹ Otomatik ›", "‹ 0 m/s Durgun ›", "‹ 4 m/s Esinti ›", "‹ 10 m/s Rüzgarlı ›", "‹ 20 m/s Fırtına ›", "‹ 35 m/s Kasırga ›" };
             *outLabel = "Rüzgar Hızı";
             *outDesc = "Ağaçları, yağmuru ve ortamı etkileyen rüzgar hızını belirler.";
@@ -2924,7 +3267,7 @@ namespace
             *outCol = 0x38BDF8FFu;
             break;
         }
-        case 6: {
+        case 7: {
             static const char* const v[] = {
                 "‹ Otomatik ›", "‹ Kuzey (0°) ›", "‹ Kuzeydoğu (45°) ›", "‹ Doğu (90°) ›",
                 "‹ Güneydoğu (135°) ›", "‹ Güney (180°) ›", "‹ Güneybatı (225°) ›", "‹ Batı (270°) ›", "‹ Kuzeybatı (315°) ›"
@@ -2935,7 +3278,7 @@ namespace
             *outCol = 0x38BDF8FFu;
             break;
         }
-        case 7: {
+        case 8: {
             static const char* const v[] = { "‹ Normal (x1.0) ›", "‹ Sakin (x0.0) ›", "‹ Hafif (x0.5) ›", "‹ Dalgalı (x2.0) ›", "‹ Fırtına (x3.0) ›", "‹ Dev Dalga (x5.0) ›" };
             *outLabel = "Okyanus Dalga Yüksekliği";
             *outDesc = "Deniz ve okyanus dalga şiddetini sakinleştirir veya fırtına seviyesine çıkarır.";
@@ -2943,13 +3286,13 @@ namespace
             *outCol = 0x38BDF8FFu;
             break;
         }
-        case 8:
+        case 9:
             *outLabel = "Şimşek Çaktır";
             *outDesc = "Gökyüzünde anında şimşek parlaması oluşturur.";
             std::snprintf(outVal, valCap, "⏎ ÇAKTIR");
             *outCol = 0xFBBF24FFu;
             break;
-        case 9: {
+        case 10: {
             static const char* const v[] = {
                 "‹ Değiştirme ›", "‹ 06:00 Şafak ›", "‹ 09:00 Sabah ›", "‹ 12:00 Öğle ›",
                 "‹ 16:30 İkindi ›", "‹ 19:30 Gün Batımı ›", "‹ 22:30 Gece ›", "‹ 02:00 Gece Yarısı ›"
@@ -2960,24 +3303,24 @@ namespace
             *outCol = 0xFBBF24FFu;
             break;
         }
-        case 10:
+        case 11:
             *outLabel = "Saati Dondur";
             *outDesc = "Oyun saatinin akmasını durdurur veya devam ettirir.";
             setBool(g_ClockFrozen);
             break;
-        case 11:
+        case 12:
             *outLabel = "Gece Görüşü";
             *outDesc = "Karanlık, fırtına ve sisli havalarda gece görüş filtresi açar.";
             setBool(g_NightVisionEnabled);
             break;
-        case 12:
+        case 13:
             *outLabel = "Termal Görüş";
             *outDesc = "Yoğun sis ve yağmurda ısı tabanlı termal görüşü açar.";
             setBool(g_ThermalVisionEnabled);
             break;
-        case 13:
+        case 14:
             *outLabel = "Doğal Havaya Dön (Sıfırla)";
-            *outDesc = "Tüm hava, yağmur, rüzgar, dalga, saat ve görüş kilitlerini kapatır.";
+            *outDesc = "Kar, hava, yağmur, rüzgar, dalga, saat ve görüş kilitlerinin tamamını kapatır.";
             std::snprintf(outVal, valCap, "⏎ SIFIRLA");
             *outCol = 0x2EE88AFFu;
             break;
@@ -3512,7 +3855,7 @@ namespace
         }
     }
 
-    void ActivateWeatherMenuItem(int index, int dir, double now)
+    void ActivateWeatherMenuItem(int index, int dir, const Ped& me, double now)
     {
         switch (index)
         {
@@ -3523,6 +3866,9 @@ namespace
             ApplyWeatherByIndex(g_WeatherIndex, true);
             break;
         case 1:
+            ApplySnowCondition(me, (g_SnowLevelIndex + dir + 5) % 5, true);
+            break;
+        case 2:
             g_DaylightLockEnabled = false;
             g_DaylightApplied = false;
             g_WeatherLocked = !g_WeatherLocked;
@@ -3542,7 +3888,7 @@ namespace
                 ShowToast("[SadoMOD] HAVA KİLİDİ AÇILDI (DOĞAL AKIŞ)", 0x94A3B8FFu);
             }
             break;
-        case 2:
+        case 3:
             if (dir > 0)
             {
                 g_DaylightLockEnabled = false;
@@ -3554,7 +3900,7 @@ namespace
                 g_LastWeatherCycleTime = now;
             }
             break;
-        case 3:
+        case 4:
             g_WeatherCycleIndex = (g_WeatherCycleIndex + dir + 5) % 5;
             if (g_WeatherCycleIndex > 0)
             {
@@ -3571,29 +3917,29 @@ namespace
                 ShowToast("[SadoMOD] OTOMATİK HAVA DÖNGÜSÜ KAPATILDI", 0x94A3B8FFu);
             }
             break;
-        case 4:
+        case 5:
             ApplyRainCondition((g_RainLevelIndex + dir + 6) % 6);
             break;
-        case 5:
+        case 6:
             ApplyWindSpeedCondition((g_WindSpeedIndex + dir + 6) % 6);
             break;
-        case 6:
+        case 7:
             ApplyWindDirCondition((g_WindDirIndex + dir + 9) % 9);
             break;
-        case 7:
+        case 8:
             ApplyWaveCondition((g_WaveLevelIndex + dir + 6) % 6);
             break;
-        case 8:
+        case 9:
             if (dir > 0)
             {
                 MISC::FORCE_LIGHTNING_FLASH();
                 ShowToast("[SadoMOD] ŞİMŞEK ÇAKTIRILDI!", 0xFBBF24FFu);
             }
             break;
-        case 9:
+        case 10:
             ApplyTimePreset((g_TimePresetIndex + dir + 8) % 8, true);
             break;
-        case 10:
+        case 11:
             g_DaylightLockEnabled = false;
             g_DaylightApplied = false;
             g_ClockFrozen = !g_ClockFrozen;
@@ -3601,19 +3947,19 @@ namespace
             ShowToast(g_ClockFrozen ? "[SadoMOD] SAAT DONDURULDU" : "[SadoMOD] SAAT NORMAL AKIŞTA",
                       g_ClockFrozen ? 0x38BDF8FFu : 0x94A3B8FFu);
             break;
-        case 11:
+        case 12:
             ApplyNightVision(!g_NightVisionEnabled);
             ShowToast(g_NightVisionEnabled ? "[SadoMOD] GECE GÖRÜŞÜ: AÇIK" : "[SadoMOD] GECE GÖRÜŞÜ: KAPALI",
                       g_NightVisionEnabled ? 0x2EE88AFFu : 0x94A3B8FFu);
             break;
-        case 12:
+        case 13:
             ApplyThermalVision(!g_ThermalVisionEnabled);
             ShowToast(g_ThermalVisionEnabled ? "[SadoMOD] TERMAL GÖRÜŞ: AÇIK" : "[SadoMOD] TERMAL GÖRÜŞ: KAPALI",
                       g_ThermalVisionEnabled ? 0xFBBF24FFu : 0x94A3B8FFu);
             break;
-        case 13:
+        case 14:
             if (dir > 0)
-                ResetAllWeatherAndConditions(true);
+                ResetAllWeatherAndConditions(me, true);
             break;
         default:
             break;
@@ -3621,7 +3967,7 @@ namespace
         SaveSettings();
     }
 
-    void HandleWeatherSubMenuInputs(double now)
+    void HandleWeatherSubMenuInputs(const Ped& me, double now)
     {
         if (ConsumeKeyJustPressed(VK_ESCAPE) || ConsumeKeyJustPressed(VK_BACK) ||
             ConsumeKeyJustPressed(VK_NUMPAD0) || ConsumeKeyJustPressed(VK_GAMEPAD_B))
@@ -3644,11 +3990,11 @@ namespace
                  ConsumeKeyJustPressed(VK_RIGHT)  || ConsumeKeyJustPressed(VK_NUMPAD6) ||
                  ConsumeKeyJustPressed(VK_GAMEPAD_A) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_RIGHT))
         {
-            ActivateWeatherMenuItem(g_WeatherMenuIndex, 1, now);
+            ActivateWeatherMenuItem(g_WeatherMenuIndex, 1, me, now);
         }
         else if (ConsumeKeyJustPressed(VK_LEFT) || ConsumeKeyJustPressed(VK_NUMPAD4) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_LEFT))
         {
-            ActivateWeatherMenuItem(g_WeatherMenuIndex, -1, now);
+            ActivateWeatherMenuItem(g_WeatherMenuIndex, -1, me, now);
         }
     }
 
@@ -3677,7 +4023,7 @@ namespace
             SaveSettings();
             static const char* const st[] = { "DAİRE", "ARTI (+)", "DAİRE + ARTI", "NOKTA + DAİRE", "T-NİŞANGAH", "KAPALI" };
             char msg[96] = {};
-            std::snprintf(msg, sizeof(msg), "[SadoMOD] CROSSHAIR: %s", st[g_CrosshairStyle]);
+            std::snprintf(msg, sizeof(msg), "[SadoMOD] NİŞANGAH: %s", st[g_CrosshairStyle]);
             ShowToast(msg, 0x00FF5FFFu);
         }
         if (ConsumeKeyJustPressed(VK_F3))
@@ -3743,7 +4089,7 @@ namespace
         }
         if (g_SubMenu == SUB_WEATHER_CONDITIONS)
         {
-            HandleWeatherSubMenuInputs(now);
+            HandleWeatherSubMenuInputs(me, now);
             return;
         }
 
@@ -3798,7 +4144,7 @@ namespace
         if (!g_WelcomeShown && !CAM::IS_SCREEN_FADED_OUT() && (now - g_StartTime) >= 2.0)
         {
             g_WelcomeShown = true;
-            ShowToast("SADOMOD GTA 6 AKTİF! MENÜ: F5  |  CROSSHAIR: F2  |  UÇMA: F6  |  GÜNDÜZ: F8", 0x00FF5FFFu, 4.5);
+            ShowToast("SADOMOD GTA 6 AKTİF! MENÜ: F5  |  NİŞANGAH: F2  |  UÇMA: F6  |  GÜNDÜZ: F8", 0x00FF5FFFu, 4.5);
         }
 
         HandleAllInputs(playerIdx, me, now);
@@ -3829,6 +4175,15 @@ namespace
 
         if (g_NeverWantedEnabled)
             ApplyNeverWanted(playerIdx, me, true, slowStep);
+
+        if (g_SnowLevelIndex > 0)
+        {
+            static constexpr float kSnowVals[] = { 0.0f, 0.25f, 0.50f, 0.75f, 1.0f };
+            if (!g_SnowActive)
+                ApplySnowCondition(me, g_SnowLevelIndex, false);
+            else
+                MaintainGroundSnow(me, kSnowVals[std::clamp(g_SnowLevelIndex, 0, 4)]);
+        }
 
         if (g_DaylightLockEnabled && slowStep)
             ApplyDaylightLock(true);
@@ -3914,9 +4269,9 @@ namespace
             DisableNeverWanted(playerIdx, me);
         if (g_DaylightApplied)
             ApplyDaylightLock(false);
-        if (g_WeatherLocked || g_ClockFrozen || g_NightVisionEnabled || g_ThermalVisionEnabled ||
+        if (g_WeatherLocked || g_SnowActive || g_SnowLevelIndex > 0 || g_ClockFrozen || g_NightVisionEnabled || g_ThermalVisionEnabled ||
             g_RainLevelIndex > 0 || g_WindSpeedIndex > 0 || g_WindDirIndex > 0 || g_WaveLevelIndex > 0)
-            ResetAllWeatherAndConditions(false);
+            ResetAllWeatherAndConditions(me, false);
         SaveSettings();
     }
 
