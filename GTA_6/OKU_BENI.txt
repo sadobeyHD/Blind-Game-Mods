@@ -42,6 +42,14 @@ NVIDIA DLSS Frame Generation (Streamline / MFGUnlocker) ile tam uyumludur.
   * 206 mekanlik Hizli Isinlanma alt menusu (13 Metro/Metrobus duragi,
     kuaforler, restoranlar, AVM, bar, havalimani, evler, modifiye, silah,
     adalar + Rastgele Metro/Metrobus Duragi + Kalici Favori Kaydetme).
+  * Hava Durumu ve Kosullari alt menusu: 24 dogrulanmis GTA 6 hava durumu
+    (Gunesli, Acik, Bulutlu, Sisli, Deniz Sisi, Ciseleyen, Yagmurlu,
+    Siddetli Yagmur, Gok Gurultulu, Simsekli Firtina, Tropikal Firtina,
+    Kasirga/Hurricane, Kum Firtinasi vb.), Hava Kilidi, Rastgele Hava,
+    Otomatik Hava Dongusu (1/3/5/10 dk), Yagmur Siddeti (%0-%100),
+    Ruzgar Hizi (0-35 m/s) & Yonu (8 pusula yonu), Okyanus Dalga Yuksekligi
+    (x0-x5), Anlik Simsek Caktirma, Gunun Saati & Saat Dondurma, Gece
+    Gorusu, Termal Gorus ve tek tusla Dogal Havaya Don.
   * Sadece dusmanlari (saldiran/catisan NPC ve polisler) isaretler;
     sivilleri, hayvanlari ve hikaye karakterini es gecer.
   * Gercek RAGE 9 kemiklerine dayali dolgun Insan Vucut (Dolgu) ve
