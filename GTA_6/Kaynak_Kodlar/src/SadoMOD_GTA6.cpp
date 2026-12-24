@@ -7,6 +7,8 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <malloc.h>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -82,6 +84,58 @@ namespace
     constexpr uint64_t kRvaTexNoneWhite          = 0x09F361D0ull;
     constexpr uint64_t kRvaFallenSnowSetMode     = 0x03A07550ull;
     constexpr uint64_t kRvaFallenSnowCreateBuf   = 0x00AD0AD0ull;
+
+    // ---- GTA 6 Build 1.0.2.1 (1794606036) Direct In-VM Story Replay Sandbox & Pause Controls ----
+    constexpr uint64_t kRvaPauseSafeTickTarget      = 0x00B0C990ull;
+    constexpr uint64_t kRvaScrThreads               = 0x09DF7858ull;
+    constexpr uint64_t kRvaScrTypeMapCap            = 0x0AAE3870ull;
+    constexpr uint64_t kRvaScrTypeMapPtr            = 0x0AAE3878ull;
+    constexpr uint64_t kRvaMissionFlag              = 0x09E40E38ull;
+    constexpr uint64_t kRvaUiScriptEventMgr         = 0x074FC240ull;
+    constexpr uint64_t kRvaGameModeMgr              = 0x0AAE3B70ull;
+    constexpr uint64_t kRvaFnScrGcScopeEnter        = 0x00644B10ull;
+    constexpr uint64_t kRvaFnScrGcScopeExit         = 0x00644920ull;
+    constexpr uint64_t kRvaFnScrVmSwitchThread      = 0x00066080ull;
+    constexpr uint64_t kRvaFnScrVmRestoreThread     = 0x00065FD0ull;
+    constexpr uint64_t kRvaFnScrGcHandleResolve     = 0x01540FD0ull;
+    constexpr uint64_t kRvaFnScrVmInvokeMethod      = 0x00051860ull;
+    constexpr uint64_t kRvaFnGetMissionReplayFlags  = 0x014EAB50ull;
+    constexpr uint64_t kRvaFnDispatchUiScriptEvent  = 0x01B96760ull;
+    constexpr uint64_t kRvaFnStatIdIsUnlockedMiss   = 0x0332FAD0ull;
+    constexpr uint64_t kRvaFnStatIdSetInt           = 0x0332F990ull;
+    constexpr uint64_t kRvaFnMarkGameModeForExit    = 0x05B78330ull;
+    constexpr uint64_t kRvaFnLaunchGameMode         = 0x03C2B030ull;
+
+    constexpr uint32_t kHashScriptMain              = 0x5B5EEFFEu;
+    constexpr uint32_t kHashScrProgImp01            = 0x08D17348u;
+    constexpr uint32_t kHashScrProgImp03            = 0x17CA1D94u;
+    constexpr uint32_t kScrTypeIdMissionReplay      = 0x4861u;
+    constexpr uint32_t kScrPcStoryTickSteady        = 0x03652Du;
+    constexpr uint32_t kScrPcResolveMissionGuid     = 0x049A45u;
+    constexpr uint32_t kScrPcStartReplayMoveNext    = 0x7A1FFEu;
+
+    constexpr uint64_t kOffScrThreadProgPtr         = 0x270ull;
+    constexpr uint64_t kOffScrThreadTickHandle      = 0x2B0ull;
+    constexpr uint64_t kOffScrThreadScriptHash      = 0x2B8ull;
+    constexpr uint64_t kOffScrThreadState           = 0x344ull;
+    constexpr uint64_t kOffScrProgTypesPtr          = 0x30ull;
+    constexpr uint64_t kOffScrProgImportsCnt        = 0x144ull;
+    constexpr uint64_t kOffScrProgImportsPtr        = 0x148ull;
+
+    constexpr uint32_t kHashUiChannelPause          = 0x01C46AD2u;
+    constexpr uint32_t kHashUiEventItemSelected     = 0xB841988Cu;
+    constexpr uint32_t kHashUiEventSkipStage        = 0xB0D1F534u;
+    constexpr uint32_t kHashUiEventRestartStage     = 0x1BA4EF77u;
+    constexpr uint32_t kHashUiEventRestartMission   = 0x686063B4u;
+    constexpr uint32_t kHashUiEventQuitMission      = 0xC9738CD6u;
+    constexpr uint32_t kHashStatBaseHighestMedal    = 0x88B7A27Fu;
+    constexpr uint32_t kHashMissionGateProlo        = 0x62131F35u;
+    constexpr uint32_t kHashMissionGateChase        = 0x03DA4607u;
+    constexpr uint32_t kHashMissionGateCh2          = 0x3C9B93B4u;
+    constexpr uint32_t kHashMissionGateCh3          = 0x44457A80u;
+    constexpr uint32_t kHashMissionGateCh4          = 0x2625203Au;
+    constexpr uint32_t kHashMissionGateCh5          = 0x5F04E6E1u;
+    constexpr uint32_t kGameModeKeyStory000         = 0x1DE05EB0u;
 
     struct WeatherPresetDef
     {
@@ -201,8 +255,9 @@ namespace
     int g_FlyMenuScroll = 0;
     int g_MissionMenuIndex = 0;
     int g_MissionMenuScroll = 0;
-    int g_MissionCatIndex = 0;       // 0=Ana Hikaye, 1=Tumu, 2..6=Bolum 1..5, 7=Aktif Gorevler
-    int g_MissionActionMode = 0;     // 0=Goreve Zipla (Jump), 1=Gorevi Gec (Pass), 2=Otomatik Gec (Arm)
+    int g_MissionCatIndex = 0;       // 0=Ana Hikaye, 1=Tumu, 2..6=Bolum 1..5, 7=Diger/Yan, 8=Aktif
+    int g_MissionActionMode = 0;     // 0=Gorevi Baslat (Aninda Replay), 1=Flow Jump, 2=Flow Pass, 3=Flow Arm
+    int g_MissionCtrlAction = 0;     // 0=Gorevden Cik, 1=Asamayi Gec, 2=Asamayi Yeniden Baslat, 3=Gorevi Yeniden Baslat
     std::string g_MissionSearch;
     std::vector<int> g_MissionSearchIndices;
     std::vector<uint32_t> g_ActiveFlowNodes;
@@ -212,6 +267,37 @@ namespace
     bool g_PendingFlowRefresh = false;
     int  g_PendingMissionIdx = -1;
     int  g_PendingMissionAction = -1;
+
+    // Direct In-VM Story Replay (Pause-Safe Main-Thread Hook Durumu)
+    using PauseSafeTickFn = void(__stdcall*)();
+    PauseSafeTickFn g_OrigPauseSafeTick = nullptr;
+    int g_PauseSafeHookId = 0;
+    bool g_PauseSafeHookTried = false;
+
+    struct PendingMissionReplayJob
+    {
+        uint32_t candidateHashes[12] = {};
+        int candidateCount = 0;
+        uint32_t chapterGateHash = 0;
+        char title[96] = {};
+        int stage = 0;            // 0=PreClean, 1=InvokeDirectReplay
+        int preCleanTicks = 0;
+        bool preCleanQuitSent = false;
+        bool preCleanExitingReplay = false;
+        int preCleanSettleTicks = 0;
+        int directRetries = 0;
+        int directCooldown = 0;
+    };
+
+    std::mutex g_ReplayMutex;
+    PendingMissionReplayJob g_ReplayJob{};
+    std::atomic<bool> g_ReplayJobActive{ false };
+    std::atomic<int>  g_PendingPauseCtrl{ -1 };
+    std::mutex g_ReplayToastMutex;
+    char g_ReplayToastMsg[256] = {};
+    uint32_t g_ReplayToastCol = 0x00E599FFu;
+    double g_ReplayToastSec = 4.0;
+    std::atomic<bool> g_ReplayToastPending{ false };
     double g_LastWeatherCycleTime = 0.0;
     bool g_WeatherAppliedOnce = false;
 
@@ -3414,7 +3500,6 @@ namespace
             if (dir > 0)
             {
                 g_SubMenu = SUB_STORY_MISSIONS;
-                g_PendingFlowRefresh = true;
                 RebuildMissionSearchList();
             }
             return;
@@ -3583,8 +3668,8 @@ namespace
             *outCol = 0xBAE6FDFFu;
             break;
         case 6:
-            *outLabel = "Görevler (220 Görev)";
-            *outDesc = "Bölüm 1–5 tüm hikaye/yan görevler: göreve zıpla, aktif görevleri gör veya görevi geç.";
+            *outLabel = "Görevler (145 Görev)";
+            *outDesc = "Bölüm 1–5 tüm hikaye/yan görevleri ANINDA başlat (%100 save uyumlu) veya aktif görevi yönet.";
             std::snprintf(outVal, valCap, "AÇ ▸");
             *outCol = 0xFBBF24FFu;
             break;
@@ -3914,25 +3999,884 @@ namespace
         }
     }
 
-    // ---- Hikaye & Gorev Secici (ViceHook Story Flow — Build 1.0.2.1) ----
+    // ---- Hikaye & Gorev Secici (Aninda Story Replay Sandbox + ViceHook Flow — Build 1.0.2.1) ----
+    struct alignas(8) ScrFnDesc16
+    {
+        uint32_t fn_pc;
+        uint32_t flags;
+        uint64_t prog_ptr;
+    };
+    static_assert(sizeof(ScrFnDesc16) == 16, "ScrFnDesc16 size mismatch");
+
+    struct alignas(16) StartReplaySM
+    {
+        int32_t  state;            // +0x00: -1
+        uint32_t pad_04;           // +0x04: 0
+        uint64_t builder_box;      // +0x08: 0
+        uint64_t builder_task;     // +0x10: 0
+        uint64_t mrs_ptr;          // +0x18: live MissionReplayService*
+        uint8_t  mission_guid[16]; // +0x20: 16B GUID
+        uint64_t cancel_token;     // +0x30: 0
+        uint64_t awaiter1;         // +0x38: 0
+        uint64_t awaiter2;         // +0x40: 0
+        uint64_t pad_48;           // +0x48: 0
+    };
+    static_assert(sizeof(StartReplaySM) == 0x50, "StartReplaySM size mismatch");
+
+    struct CStatId
+    {
+        uint32_t base_hash;
+        uint32_t perm_hash;
+        uint32_t prefix_hash;
+    };
+    static_assert(sizeof(CStatId) == 12, "CStatId size mismatch");
+
+    struct UiScriptEventPayload
+    {
+        uint32_t event_type_hash;
+        uint32_t int_param;
+        uint32_t hash_param;
+        uint32_t pad_0c;
+        uint32_t data_hash;
+        uint32_t pad_14;
+    };
+    static_assert(sizeof(UiScriptEventPayload) == 24, "UiScriptEventPayload size mismatch");
+
+    void PostReplayToast(const char* text, uint32_t rgba, double seconds = 4.2)
+    {
+        std::lock_guard<std::mutex> lk(g_ReplayToastMutex);
+        std::snprintf(g_ReplayToastMsg, sizeof(g_ReplayToastMsg), "%s", text ? text : "");
+        g_ReplayToastCol = rgba;
+        g_ReplayToastSec = seconds;
+        g_ReplayToastPending.store(true, std::memory_order_release);
+    }
+
+    uint64_t SplitMix64ScrTypeHash(uint64_t x)
+    {
+        x ^= x >> 33;
+        x *= 0xFF51AFD7ED558CCDull;
+        x ^= x >> 33;
+        x *= 0xC4CEB9FE1A85EC53ull;
+        return x ^ (x >> 33);
+    }
+
+    // SEH-guarded POD call wrappers (no C++ destructors inside __try!)
+    using ScrGcScopeEnterFn   = void(__stdcall*)(uint32_t*, uint32_t);
+    using ScrGcScopeExitFn    = void(__stdcall*)(uint32_t*);
+    using ScrVmSwitchFn       = void(__stdcall*)(uint64_t, void*, uint8_t*, uint8_t, uint8_t);
+    using ScrVmRestoreFn      = void(__stdcall*)(uint8_t*);
+    using ScrGcHandleResolveFn= uint64_t(__stdcall*)(uint32_t);
+    using ScrVmInvokeMethodFn = void(__stdcall*)(void*, const ScrFnDesc16*, uint32_t, const uint64_t*, uint64_t*, uint32_t);
+    using DispatchUiEventFn   = uint8_t(__stdcall*)(const void*, uint32_t, const UiScriptEventPayload*);
+    using GetReplayFlagsFn    = uint32_t(__stdcall*)();
+    using StatIsUnlockedFn    = uint8_t(__stdcall*)(const CStatId*);
+    using StatSetIntFn        = uint8_t(__stdcall*)(const CStatId*, int32_t, uint64_t);
+    using MarkExitFn          = void(__stdcall*)();
+    using LaunchGameModeFn    = uint8_t(__stdcall*)(uint32_t);
+
+    bool SafeCallInvokeScrVmMethod(
+        ScrVmInvokeMethodFn fn,
+        void* vm,
+        const ScrFnDesc16* desc,
+        uint32_t argc,
+        const uint64_t* argv,
+        uint64_t* retOut,
+        uint32_t retFlag,
+        DWORD* outExc)
+    {
+        __try
+        {
+            fn(vm, desc, argc, argv, retOut, retFlag);
+            return true;
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+            if (outExc) *outExc = GetExceptionCode();
+            return false;
+        }
+    }
+
+    uint64_t SafeCallResolveGcHandle(ScrGcHandleResolveFn fn, uint32_t handle)
+    {
+        __try
+        {
+            return fn(handle);
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+            return 0;
+        }
+    }
+
+    uint32_t SafeCallReadMissionReplayFlags(uint64_t base)
+    {
+        __try
+        {
+            auto fn = reinterpret_cast<GetReplayFlagsFn>(base + kRvaFnGetMissionReplayFlags);
+            return fn();
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+            return 0;
+        }
+    }
+
+    uint8_t SafeCallDispatchPauseAction(uint64_t base, uint32_t actionHash)
+    {
+        uint64_t mgr = 0;
+        if (!SafeReadMem(base + kRvaUiScriptEventMgr, mgr) || mgr <= 0x10000ull)
+            return 0;
+        UiScriptEventPayload payload{};
+        payload.event_type_hash = kHashUiEventItemSelected;
+        payload.hash_param = actionHash;
+        __try
+        {
+            auto fn = reinterpret_cast<DispatchUiEventFn>(base + kRvaFnDispatchUiScriptEvent);
+            return fn(reinterpret_cast<const void*>(mgr), kHashUiChannelPause, &payload);
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+            return 0;
+        }
+    }
+
+    void SafeUnlockMissionMedalGate(uint64_t base, uint32_t missionHash)
+    {
+        if (missionHash == 0)
+            return;
+        CStatId id{ kHashStatBaseHighestMedal, 0u, missionHash };
+        __try
+        {
+            auto isUnl = reinterpret_cast<StatIsUnlockedFn>(base + kRvaFnStatIdIsUnlockedMiss);
+            if (isUnl(&id) != 0)
+                return;
+            auto setI = reinterpret_cast<StatSetIntFn>(base + kRvaFnStatIdSetInt);
+            setI(&id, 1, 1);
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+        }
+    }
+
+    bool SafeTriggerExitReplaySandbox(uint64_t base)
+    {
+        uint64_t slotAddr = base + kRvaGameModeMgr;
+        uint64_t gm = 0;
+        if (!SafeReadMem(slotAddr, gm) || gm <= 0x10000ull || gm >= 0x00007FFFFFFF0000ull)
+            gm = slotAddr;
+
+        uint64_t retUrlPtr = 0;
+        uint32_t retUrlPrefix = 0;
+        if (gm > 0x10000ull && SafeReadMem(gm + 0x50ull, retUrlPtr) && retUrlPtr > 0x10000ull)
+            SafeReadMem(retUrlPtr, retUrlPrefix);
+
+        // "amer" little-endian = 0x72656D61
+        bool validReturnUrl = (retUrlPtr > 0x10000ull && retUrlPrefix == 0x72656D61u);
+        if (validReturnUrl)
+        {
+            __try
+            {
+                reinterpret_cast<MarkExitFn>(base + kRvaFnMarkGameModeForExit)();
+            }
+            __except (EXCEPTION_EXECUTE_HANDLER)
+            {
+            }
+            uint32_t mState = 0;
+            uint8_t fail1b2 = 0;
+            SafeReadMem(gm + 0x74ull, mState);
+            SafeReadMem(gm + 0x1B2ull, fail1b2);
+            if (mState == 3u && fail1b2 == 0u)
+                return true;
+        }
+
+        uint8_t ret = 0;
+        __try
+        {
+            ret = reinterpret_cast<LaunchGameModeFn>(base + kRvaFnLaunchGameMode)(kGameModeKeyStory000);
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+            ret = 0;
+        }
+        uint32_t mState = 0;
+        SafeReadMem(gm + 0x74ull, mState);
+        return (ret != 0u || mState == 3u);
+    }
+
+    struct VmThreadScopeGuard
+    {
+        uint32_t* gcGuard = nullptr;
+        uint8_t*  vmCtx = nullptr;
+        bool switched = false;
+        ScrVmRestoreFn restoreFn = nullptr;
+        ScrGcScopeExitFn gcExitFn = nullptr;
+
+        VmThreadScopeGuard(ScrVmRestoreFn rFn, ScrGcScopeExitFn gFn)
+            : restoreFn(rFn), gcExitFn(gFn)
+        {
+            gcGuard = static_cast<uint32_t*>(_aligned_malloc(8, 8));
+            vmCtx = static_cast<uint8_t*>(_aligned_malloc(0x68, 16));
+            if (gcGuard) std::memset(gcGuard, 0, 8);
+            if (vmCtx) std::memset(vmCtx, 0, 0x68);
+        }
+
+        ~VmThreadScopeGuard()
+        {
+            if (switched && vmCtx && vmCtx[0x60] == 1 && restoreFn)
+                restoreFn(vmCtx);
+            if (gcGuard && gcExitFn)
+                gcExitFn(gcGuard);
+            if (vmCtx) _aligned_free(vmCtx);
+            if (gcGuard) _aligned_free(gcGuard);
+        }
+    };
+
+    int CollectMainStoryScriptThreads(uint64_t base, uint64_t* outArr, int maxCount)
+    {
+        uint64_t arrPtr = 0;
+        uint16_t arrCnt = 0;
+        if (!SafeReadMem(base + kRvaScrThreads, arrPtr) || arrPtr <= 0x10000ull)
+            return 0;
+        if (!SafeReadMem(base + kRvaScrThreads + 8ull, arrCnt))
+            return 0;
+        int limit = std::min<int>(arrCnt, 512);
+        int found = 0;
+        for (int i = 0; i < limit && found < maxCount; ++i)
+        {
+            uint64_t tptr = 0;
+            if (!SafeReadMem(arrPtr + static_cast<uint64_t>(i) * 8ull, tptr) || tptr <= 0x10000ull)
+                continue;
+            uint32_t shash = 0;
+            if (!SafeReadMem(tptr + kOffScrThreadScriptHash, shash) || shash != kHashScriptMain)
+                continue;
+            uint8_t st = 0xFF;
+            if (!SafeReadMem(tptr + kOffScrThreadState, st) || (st >= 4 && st <= 7))
+                continue;
+            bool dup = false;
+            for (int k = 0; k < found; ++k)
+                if (outArr[k] == tptr) { dup = true; break; }
+            if (!dup)
+                outArr[found++] = tptr;
+        }
+        return found;
+    }
+
+    bool ResolveStoryImportProgs(uint64_t storyThread, uint64_t* outImp01, uint64_t* outImp03)
+    {
+        uint64_t storyProg = 0;
+        if (!SafeReadMem(storyThread + kOffScrThreadProgPtr, storyProg) || storyProg <= 0x10000ull)
+            return false;
+        uint32_t impCnt = 0;
+        uint64_t impArr = 0;
+        if (!SafeReadMem(storyProg + kOffScrProgImportsCnt, impCnt) || impCnt == 0)
+            return false;
+        if (impCnt > 256) impCnt = 256;
+        if (!SafeReadMem(storyProg + kOffScrProgImportsPtr, impArr) || impArr <= 0x10000ull)
+            return false;
+        uint64_t imp01 = 0, imp03 = 0;
+        for (uint32_t i = 0; i < impCnt; ++i)
+        {
+            uint64_t entry = impArr + static_cast<uint64_t>(i) * 0x18ull;
+            uint64_t p = 0;
+            uint32_t h = 0;
+            if (!SafeReadMem(entry, p) || p <= 0x10000ull)
+                continue;
+            if (!SafeReadMem(entry + 8ull, h))
+                continue;
+            if (h == kHashScrProgImp01) imp01 = p;
+            else if (h == kHashScrProgImp03) imp03 = p;
+        }
+        if (imp01 > 0x10000ull && imp03 > 0x10000ull)
+        {
+            *outImp01 = imp01;
+            *outImp03 = imp03;
+            return true;
+        }
+        return false;
+    }
+
+    uint64_t ResolveCanonicalScrType(uint64_t base, uint64_t imp01Prog)
+    {
+        uint64_t typesPtr = 0;
+        if (!SafeReadMem(imp01Prog + kOffScrProgTypesPtr, typesPtr) || typesPtr <= 0x10000ull)
+            return 0;
+        uint64_t rawType = typesPtr + static_cast<uint64_t>(kScrTypeIdMissionReplay) * 0x88ull;
+        int32_t dedupFlag = 0;
+        if (!SafeReadMem(rawType + 0x6Cull, dedupFlag))
+            return 0;
+        if (dedupFlag >= 0)
+            return rawType;
+
+        uint32_t cap = 0;
+        uint64_t tbl = 0;
+        if (SafeReadMem(base + kRvaScrTypeMapCap, cap) && cap > 0 && ((cap & (cap - 1u)) == 0) &&
+            SafeReadMem(base + kRvaScrTypeMapPtr, tbl) && tbl > 0x10000ull)
+        {
+            uint64_t mask = static_cast<uint64_t>(cap - 1u);
+            uint64_t start = SplitMix64ScrTypeHash(rawType) & mask;
+            uint32_t maxSteps = std::min<uint32_t>(cap, 4096u);
+            for (uint32_t step = 0; step < maxSteps; ++step)
+            {
+                uint64_t slot = tbl + ((start + step) & mask) * 16ull;
+                uint64_t k = 0;
+                if (!SafeReadMem(slot, k) || k == 0)
+                    break;
+                if (k == rawType)
+                {
+                    uint64_t v = 0;
+                    if (SafeReadMem(slot + 8ull, v) && v > 0x10000ull)
+                        return v;
+                    break;
+                }
+            }
+        }
+        return rawType;
+    }
+
+    int ProbeLiveMissionReplayServiceInScope(
+        uint64_t base,
+        uint64_t storyThread,
+        uint64_t expectedMrsType,
+        uint64_t* outMrsPtr,
+        uint8_t* outIsInReplay)
+    {
+        uint32_t tickHandle = 0;
+        if (!SafeReadMem(storyThread + kOffScrThreadTickHandle, tickHandle) || tickHandle == 0)
+            return 6;
+        auto resolveFn = reinterpret_cast<ScrGcHandleResolveFn>(base + kRvaFnScrGcHandleResolve);
+        uint64_t tickCb = SafeCallResolveGcHandle(resolveFn, tickHandle);
+        if (tickCb <= 0x10000ull)
+            return 6;
+        uint32_t pc = 0;
+        if (!SafeReadMem(tickCb + 0x18ull, pc) || pc != kScrPcStoryTickSteady)
+            return 6;
+
+        uint64_t obj0236 = 0, enum0431 = 0, runner089c = 0, container0047 = 0, list0187 = 0, arr = 0;
+        if (!SafeReadMem(tickCb + 0x28ull, obj0236) || obj0236 <= 0x10000ull) return 7;
+        if (!SafeReadMem(obj0236 + 0x08ull, enum0431) || enum0431 <= 0x10000ull) return 7;
+        if (!SafeReadMem(enum0431 + 0x18ull, runner089c) || runner089c <= 0x10000ull) return 7;
+        if (!SafeReadMem(runner089c + 0x08ull, container0047) || container0047 <= 0x10000ull) return 7;
+        if (!SafeReadMem(container0047 + 0x08ull, list0187) || list0187 <= 0x10000ull) return 7;
+        if (!SafeReadMem(list0187 + 0x08ull, arr) || arr <= 0x10000ull) return 7;
+
+        uint32_t cnt = 0, arrLen = 0, stride = 0;
+        if (!SafeReadMem(list0187 + 0x10ull, cnt)) return 7;
+        if (!SafeReadMem(arr + 0x08ull, arrLen)) return 7;
+        if (!SafeReadMem(arr + 0x10ull, stride) || stride != 8u) return 7;
+
+        uint32_t n = std::min<uint32_t>(std::min<uint32_t>(cnt, arrLen), 4096u);
+        for (uint32_t i = 0; i < n; ++i)
+        {
+            uint64_t svc = 0;
+            if (!SafeReadMem(arr + 0x28ull + static_cast<uint64_t>(i) * 8ull, svc) || svc <= 0x10000ull)
+                continue;
+            uint64_t svcType = 0;
+            if (SafeReadMem(svc, svcType) && svcType == expectedMrsType)
+            {
+                uint8_t inReplay = 0;
+                SafeReadMem(svc + 0x08ull, inReplay);
+                if (outMrsPtr) *outMrsPtr = svc;
+                if (outIsInReplay) *outIsInReplay = inReplay;
+                return 0;
+            }
+        }
+        return 7;
+    }
+
+    bool ProbeLiveMissionReplayServiceStandalone(uint64_t base, uint64_t* outMrsPtr, uint8_t* outIsInReplay)
+    {
+        uint64_t threads[8] = {};
+        int tcnt = CollectMainStoryScriptThreads(base, threads, 8);
+        if (tcnt <= 0)
+            return false;
+
+        auto enterGc   = reinterpret_cast<ScrGcScopeEnterFn>(base + kRvaFnScrGcScopeEnter);
+        auto exitGc    = reinterpret_cast<ScrGcScopeExitFn>(base + kRvaFnScrGcScopeExit);
+        auto switchVm  = reinterpret_cast<ScrVmSwitchFn>(base + kRvaFnScrVmSwitchThread);
+        auto restoreVm = reinterpret_cast<ScrVmRestoreFn>(base + kRvaFnScrVmRestoreThread);
+
+        bool hasFirst = false;
+        uint64_t firstMrs = 0;
+        uint8_t firstInReplay = 0;
+
+        for (int i = 0; i < tcnt; ++i)
+        {
+            uint64_t imp01 = 0, imp03 = 0;
+            if (!ResolveStoryImportProgs(threads[i], &imp01, &imp03))
+                continue;
+            uint64_t expectedType = ResolveCanonicalScrType(base, imp01);
+            if (expectedType <= 0x10000ull)
+                continue;
+
+            VmThreadScopeGuard scope(restoreVm, exitGc);
+            if (!scope.gcGuard || !scope.vmCtx)
+                continue;
+            enterGc(scope.gcGuard, 2);
+            scope.vmCtx[0x60] = 1;
+            switchVm(threads[i], nullptr, scope.vmCtx, 1, 0);
+            scope.switched = true;
+
+            uint64_t mrs = 0;
+            uint8_t inRep = 0;
+            if (ProbeLiveMissionReplayServiceInScope(base, threads[i], expectedType, &mrs, &inRep) == 0)
+            {
+                if (inRep != 0)
+                {
+                    if (outMrsPtr) *outMrsPtr = mrs;
+                    if (outIsInReplay) *outIsInReplay = inRep;
+                    return true;
+                }
+                if (!hasFirst)
+                {
+                    hasFirst = true;
+                    firstMrs = mrs;
+                    firstInReplay = inRep;
+                }
+            }
+        }
+        if (hasFirst)
+        {
+            if (outMrsPtr) *outMrsPtr = firstMrs;
+            if (outIsInReplay) *outIsInReplay = firstInReplay;
+            return true;
+        }
+        return false;
+    }
+
+    bool IsInMissionReplaySandboxLive(uint64_t base)
+    {
+        uint8_t inRep = 0;
+        return ProbeLiveMissionReplayServiceStandalone(base, nullptr, &inRep) && inRep != 0;
+    }
+
+    bool IsFreeRoamMissionActiveLive(uint64_t base)
+    {
+        uint8_t mflag = 0;
+        if (SafeReadMem(base + kRvaMissionFlag, mflag) && mflag != 0)
+            return true;
+        uint32_t rflags = SafeCallReadMissionReplayFlags(base);
+        return (rflags & 1u) != 0;
+    }
+
+    // Returns 0 on success, or non-zero error code (2/6/8=transient retryable, 9=GUID not found, 10=bad SM state, 11=VM fault)
+    int InvokeDirectMissionReplayMainThread(uint64_t base, const uint32_t* candidates, int candCount, int32_t* outSmState, uint32_t* outResolvedHash)
+    {
+        if (!candidates || candCount <= 0)
+            return 1;
+        uint64_t threads[4] = {};
+        if (CollectMainStoryScriptThreads(base, threads, 4) <= 0)
+            return 2;
+        uint64_t tptr = threads[0];
+        uint8_t tstate = 0xFF;
+        if (!SafeReadMem(tptr + kOffScrThreadState, tstate) || tstate > 3)
+            return 2;
+
+        uint64_t imp01 = 0, imp03 = 0;
+        if (!ResolveStoryImportProgs(tptr, &imp01, &imp03))
+            return 3;
+        uint64_t expectedMrsType = ResolveCanonicalScrType(base, imp01);
+        if (expectedMrsType <= 0x10000ull)
+            return 4;
+
+        auto enterGc   = reinterpret_cast<ScrGcScopeEnterFn>(base + kRvaFnScrGcScopeEnter);
+        auto exitGc    = reinterpret_cast<ScrGcScopeExitFn>(base + kRvaFnScrGcScopeExit);
+        auto switchVm  = reinterpret_cast<ScrVmSwitchFn>(base + kRvaFnScrVmSwitchThread);
+        auto restoreVm = reinterpret_cast<ScrVmRestoreFn>(base + kRvaFnScrVmRestoreThread);
+        auto invokeFn  = reinterpret_cast<ScrVmInvokeMethodFn>(base + kRvaFnScrVmInvokeMethod);
+
+        VmThreadScopeGuard scope(restoreVm, exitGc);
+        if (!scope.gcGuard || !scope.vmCtx)
+            return 5;
+        enterGc(scope.gcGuard, 2);
+        scope.vmCtx[0x60] = 1;
+        switchVm(tptr, nullptr, scope.vmCtx, 1, 0);
+        scope.switched = true;
+
+        uint64_t vmPtr = 0;
+        std::memcpy(&vmPtr, scope.vmCtx + 0x18, sizeof(uint64_t));
+        if (vmPtr <= 0x10000ull)
+            return 5;
+        void* vm = reinterpret_cast<void*>(vmPtr);
+
+        uint64_t mrsPtr = 0;
+        uint8_t isInReplay = 0;
+        int probeErr = ProbeLiveMissionReplayServiceInScope(base, tptr, expectedMrsType, &mrsPtr, &isInReplay);
+        if (probeErr != 0)
+            return probeErr;
+        if (isInReplay != 0)
+            return 8;
+
+        // Sanity-check internal DI fields [mrs+0x10..+0x30]
+        bool saneField = false;
+        for (uint64_t off = 0x10ull; off <= 0x30ull; off += 8ull)
+        {
+            uint64_t fp = 0;
+            if (!SafeReadMem(mrsPtr + off, fp))
+                return 7;
+            if (fp > 0x10000ull && fp < 0x0000800000000000ull)
+                saneField = true;
+        }
+        if (!saneField)
+            return 7;
+
+        // Call #1: ResolveMissionGuidFromHash (imp03_prog, PC=0x049A45)
+        alignas(16) uint8_t guid16[16] = {};
+        uint32_t resolvedHash = 0;
+        ScrFnDesc16 fnResolve{ kScrPcResolveMissionGuid, 0u, imp03 };
+        for (int i = 0; i < candCount; ++i)
+        {
+            uint32_t ch = candidates[i];
+            if (ch == 0)
+                continue;
+            std::memset(guid16, 0, sizeof(guid16));
+            uint64_t argv1[3] = { 0ull, static_cast<uint64_t>(ch), reinterpret_cast<uint64_t>(guid16) };
+            uint64_t ret1 = 0;
+            DWORD exc = 0;
+            if (!SafeCallInvokeScrVmMethod(invokeFn, vm, &fnResolve, 3u, argv1, &ret1, 1u, &exc))
+            {
+                char logMsg[160] = {};
+                std::snprintf(logMsg, sizeof(logMsg), "[SadoMOD] ResolveMissionGuidFromHash SEH exc=0x%08lX cand=0x%08X", exc, ch);
+                logLine(logMsg);
+                return 11;
+            }
+            bool nonZeroGuid = false;
+            for (int b = 0; b < 16; ++b)
+                if (guid16[b] != 0) { nonZeroGuid = true; break; }
+            if ((ret1 & 0xFFull) != 0 && nonZeroGuid)
+            {
+                resolvedHash = ch;
+                break;
+            }
+        }
+        if (resolvedHash == 0)
+            return 9;
+
+        // Call #2: MissionReplayService::StartReplayAsync::MoveNext (imp01_prog, PC=0x7A1FFE)
+        StartReplaySM sm{};
+        sm.state = -1;
+        sm.mrs_ptr = mrsPtr;
+        std::memcpy(sm.mission_guid, guid16, 16);
+        ScrFnDesc16 fnStart{ kScrPcStartReplayMoveNext, 0u, imp01 };
+        uint64_t argv2[1] = { reinterpret_cast<uint64_t>(&sm) };
+        DWORD exc2 = 0;
+        if (!SafeCallInvokeScrVmMethod(invokeFn, vm, &fnStart, 1u, argv2, nullptr, 0u, &exc2))
+        {
+            char logMsg[160] = {};
+            std::snprintf(logMsg, sizeof(logMsg), "[SadoMOD] StartReplayAsync SEH exc=0x%08lX hash=0x%08X", exc2, resolvedHash);
+            logLine(logMsg);
+            return 11;
+        }
+        int32_t smState = sm.state;
+        if (outSmState) *outSmState = smState;
+        if (outResolvedHash) *outResolvedHash = resolvedHash;
+
+        if (smState == 0 || smState == 1 || smState == -2)
+            return 0;
+        return 10;
+    }
+
+    void StepMissionReplayOnMainThread(uint64_t base)
+    {
+        // 1) Anlik Aktif Gorev Kontrolu (Cik / Asama Gec / Yeniden Baslat)
+        int ctrl = g_PendingPauseCtrl.exchange(-1, std::memory_order_acq_rel);
+        if (ctrl >= 0)
+        {
+            if (ctrl == 0)
+            {
+                if (IsInMissionReplaySandboxLive(base))
+                {
+                    bool ok = SafeTriggerExitReplaySandbox(base);
+                    logLine(ok ? "[SadoMOD] Replay Sandbox cikisi tetiklendi (Serbest Dolasim)." : "[SadoMOD] Replay Sandbox cikisi basarisiz.");
+                    PostReplayToast(ok ? "[SadoMOD] GÖREVDEN ÇIKILIYOR (SERBEST DOLAŞIM)..." : "[SadoMOD] GÖREVDEN ÇIKILAMADI!", ok ? 0x2EE88AFFu : 0xFF5A5AFFu);
+                }
+                else
+                {
+                    uint8_t r = SafeCallDispatchPauseAction(base, kHashUiEventQuitMission);
+                    PostReplayToast(r ? "[SadoMOD] AKTİF GÖREVDEN ÇIKILDI!" : "[SadoMOD] ŞU AN AKTİF GÖREV YOK.", r ? 0x2EE88AFFu : 0xFBBF24FFu);
+                }
+            }
+            else
+            {
+                uint32_t h = (ctrl == 1) ? kHashUiEventSkipStage
+                           : (ctrl == 2) ? kHashUiEventRestartStage
+                                         : kHashUiEventRestartMission;
+                const char* okTxt = (ctrl == 1) ? "[SadoMOD] AŞAMA GEÇİLDİ!"
+                                  : (ctrl == 2) ? "[SadoMOD] AŞAMA YENİDEN BAŞLATILIYOR..."
+                                                : "[SadoMOD] GÖREV YENİDEN BAŞLATILIYOR...";
+                uint8_t r = SafeCallDispatchPauseAction(base, h);
+                PostReplayToast(r ? okTxt : "[SadoMOD] ŞU AN AKTİF GÖREV YOK.", r ? 0x2EE88AFFu : 0xFBBF24FFu);
+            }
+        }
+
+        // 2) Aninda Gorev Baslatma Durum Makinesi (PreClean -> InvokeDirectReplay)
+        if (!g_ReplayJobActive.load(std::memory_order_acquire))
+            return;
+
+        std::unique_lock<std::mutex> lk(g_ReplayMutex, std::try_to_lock);
+        if (!lk.owns_lock())
+            return;
+        if (!g_ReplayJobActive.load(std::memory_order_relaxed))
+            return;
+
+        PendingMissionReplayJob& job = g_ReplayJob;
+        if (job.stage == 0)
+        {
+            // Stage 0: PreClean (mevcut Replay veya aktif gorev varsa once temizce cik)
+            if (job.preCleanExitingReplay)
+            {
+                uint8_t inRep = 1;
+                bool freeRoamReady = ProbeLiveMissionReplayServiceStandalone(base, nullptr, &inRep) && inRep == 0;
+                if (freeRoamReady)
+                {
+                    ++job.preCleanSettleTicks;
+                    if (job.preCleanSettleTicks >= 30)
+                        job.stage = 1;
+                }
+                else if (job.preCleanTicks >= 900)
+                {
+                    job.stage = 1;
+                }
+                else
+                {
+                    job.preCleanSettleTicks = 0;
+                }
+                ++job.preCleanTicks;
+                return;
+            }
+            if (!job.preCleanQuitSent)
+            {
+                if (IsInMissionReplaySandboxLive(base))
+                {
+                    SafeTriggerExitReplaySandbox(base);
+                    job.preCleanQuitSent = true;
+                    job.preCleanExitingReplay = true;
+                    job.preCleanTicks = 1;
+                    job.preCleanSettleTicks = 0;
+                    PostReplayToast("[SadoMOD] MEVCUT GÖREVDEN ÇIKILIP YENİ GÖREV AÇILIYOR...", 0xFBBF24FFu, 5.0);
+                    return;
+                }
+                if (IsFreeRoamMissionActiveLive(base))
+                {
+                    SafeCallDispatchPauseAction(base, kHashUiEventQuitMission);
+                    job.preCleanQuitSent = true;
+                    job.preCleanExitingReplay = false;
+                    job.preCleanTicks = 1;
+                    return;
+                }
+                job.stage = 1;
+            }
+            else
+            {
+                if (!IsFreeRoamMissionActiveLive(base) || job.preCleanTicks >= 45)
+                {
+                    job.stage = 1;
+                }
+                else
+                {
+                    ++job.preCleanTicks;
+                    return;
+                }
+            }
+        }
+
+        if (job.stage == 1)
+        {
+            if (job.directCooldown > 0)
+            {
+                --job.directCooldown;
+                return;
+            }
+
+            // Bellek ici madalya kilitlerini ac (diske autosave yazmaz!)
+            SafeUnlockMissionMedalGate(base, kHashMissionGateProlo);
+            SafeUnlockMissionMedalGate(base, kHashMissionGateChase);
+            if (job.chapterGateHash != 0)
+                SafeUnlockMissionMedalGate(base, job.chapterGateHash);
+            for (int i = 0; i < job.candidateCount; ++i)
+                SafeUnlockMissionMedalGate(base, job.candidateHashes[i]);
+
+            int32_t smState = -99;
+            uint32_t resolvedHash = 0;
+            int err = InvokeDirectMissionReplayMainThread(base, job.candidateHashes, job.candidateCount, &smState, &resolvedHash);
+            if (err == 0)
+            {
+                SafeUnlockMissionMedalGate(base, resolvedHash);
+                char logMsg[196] = {};
+                std::snprintf(logMsg, sizeof(logMsg), "[SadoMOD] Direct Story Replay baslatildi: %s (hash=0x%08X, sm=%d)", job.title, resolvedHash, smState);
+                logLine(logMsg);
+                char toast[196] = {};
+                std::snprintf(toast, sizeof(toast), "[SadoMOD] GÖREV BAŞLATILIYOR: %s", job.title);
+                PostReplayToast(toast, 0x2EE88AFFu, 4.5);
+                g_ReplayJobActive.store(false, std::memory_order_release);
+                return;
+            }
+
+            // Gecici mesgul hata kodlarinda (2/6/8) 8 kez dene
+            if ((err == 2 || err == 6 || err == 8) && job.directRetries < 8)
+            {
+                ++job.directRetries;
+                job.directCooldown = 15;
+                return;
+            }
+
+            char logMsg[196] = {};
+            std::snprintf(logMsg, sizeof(logMsg), "[SadoMOD] Direct Story Replay basarisiz: %s (err=%d)", job.title, err);
+            logLine(logMsg);
+            char toast[196] = {};
+            if (err == 9)
+                std::snprintf(toast, sizeof(toast), "[SadoMOD] %s replay listesinde değil — Flow Jump modunu deneyin.", job.title);
+            else
+                std::snprintf(toast, sizeof(toast), "[SadoMOD] GÖREV BAŞLATILAMADI (%s • Hata %d)", job.title, err);
+            PostReplayToast(toast, 0xFF5A5AFFu, 4.5);
+            g_ReplayJobActive.store(false, std::memory_order_release);
+        }
+    }
+
+    void __stdcall PauseSafeTickDetour()
+    {
+        if (g_OrigPauseSafeTick)
+            g_OrigPauseSafeTick();
+
+        if (g_Unloading)
+            return;
+
+        // Sifir maliyetli hizli yol: gorev istegi yoksa ~1 ns icinde cik
+        if (!g_ReplayJobActive.load(std::memory_order_acquire) &&
+            g_PendingPauseCtrl.load(std::memory_order_acquire) < 0)
+            return;
+
+        thread_local bool s_InPauseSafeTick = false;
+        if (s_InPauseSafeTick)
+            return;
+        s_InPauseSafeTick = true;
+
+        uint64_t base = g_SnowCachedBase;
+        if (base > 0x10000ull)
+            StepMissionReplayOnMainThread(base);
+
+        s_InPauseSafeTick = false;
+    }
+
+    bool EnsurePauseSafeTickHookInstalled()
+    {
+        if (g_PauseSafeHookId > 0)
+            return true;
+        if (g_PauseSafeHookTried)
+            return false;
+        g_PauseSafeHookTried = true;
+
+        uint64_t base = 0;
+        size_t imgSize = 0;
+        if (!GetBuild1021GameImageCached(base, imgSize))
+            return false;
+        if (imgSize != 0 && kRvaPauseSafeTickTarget >= imgSize)
+            return false;
+
+        void* target = reinterpret_cast<void*>(base + kRvaPauseSafeTickTarget);
+        void* orig = nullptr;
+        int hid = hookInstall(g_Module, target, reinterpret_cast<void*>(&PauseSafeTickDetour), &orig, nullptr, 0);
+        if (hid > 0 && orig)
+        {
+            g_OrigPauseSafeTick = reinterpret_cast<PauseSafeTickFn>(orig);
+            g_PauseSafeHookId = hid;
+            logLine("[SadoMOD] Pause-safe Story Replay kancasi kuruldu (Build 1.0.2.1).");
+            return true;
+        }
+        logLine("[SadoMOD] UYARI: Pause-safe Story Replay kancasi kurulamadi.");
+        return false;
+    }
+
+    uint32_t ChapterGateHashFor(uint8_t chapter)
+    {
+        switch (chapter)
+        {
+        case 2: return kHashMissionGateCh2;
+        case 3: return kHashMissionGateCh3;
+        case 4: return kHashMissionGateCh4;
+        case 5: return kHashMissionGateCh5;
+        default: return 0u;
+        }
+    }
+
+    void QueueDirectMissionReplay(int missionIdx)
+    {
+        if (missionIdx < 0 || missionIdx >= kGta6MissionCount)
+            return;
+        if (!EnsurePauseSafeTickHookInstalled())
+        {
+            ShowToast("[SadoMOD] Anında Replay yalnızca GTA 6 Build 1.0.2.1'de desteklenir!", 0xFF5A5AFFu, 4.5);
+            return;
+        }
+
+        const auto& m = kGta6Missions[missionIdx];
+        PendingMissionReplayJob job{};
+        auto pushCand = [&](uint32_t h) {
+            if (h == 0 || job.candidateCount >= 12)
+                return;
+            for (int i = 0; i < job.candidateCount; ++i)
+                if (job.candidateHashes[i] == h)
+                    return;
+            job.candidateHashes[job.candidateCount++] = h;
+        };
+        auto pushMid = [&](const char* s) {
+            if (!s || !s[0])
+                return;
+            pushCand(Joaat(s));
+            size_t len = std::strlen(s);
+            if (len > 7 && _stricmp(s + len - 7, "_PARENT") == 0)
+            {
+                std::string stripped(s, len - 7);
+                pushCand(Joaat(stripped.c_str()));
+            }
+        };
+
+        // 1) Secili gorevin kendi missionId'si
+        pushMid(m.missionId);
+        // 2) Ayni scriptHash'i paylasan tum kardes varyantlar (parent group -> somut DB kaydi cozumlemesi)
+        if (m.scriptHash != 0)
+        {
+            for (int i = 0; i < kGta6MissionCount; ++i)
+            {
+                if (i != missionIdx && kGta6Missions[i].scriptHash == m.scriptHash)
+                    pushMid(kGta6Missions[i].missionId);
+            }
+            pushCand(m.scriptHash);
+        }
+        job.chapterGateHash = ChapterGateHashFor(m.chapter);
+        std::snprintf(job.title, sizeof(job.title), "%s", m.title);
+        job.stage = 0;
+
+        {
+            std::lock_guard<std::mutex> lk(g_ReplayMutex);
+            g_ReplayJob = job;
+            g_ReplayJobActive.store(true, std::memory_order_release);
+        }
+        char msg[160] = {};
+        std::snprintf(msg, sizeof(msg), "[SadoMOD] GÖREV HAZIRLANIYOR: %s...", m.title);
+        ShowToast(msg, 0x38BDF8FFu, 3.0);
+    }
+
+    constexpr int kMissionHeaderRows = 5;
+
     bool IsMissionNodeActive(uint32_t node)
     {
-        return std::binary_search(g_ActiveFlowNodes.begin(), g_ActiveFlowNodes.end(), node);
+        return node != 0 && std::binary_search(g_ActiveFlowNodes.begin(), g_ActiveFlowNodes.end(), node);
     }
 
     const char* MissionCatLabel(int cat)
     {
         static const char* const kLabels[] = {
-            "Ana Hikaye (98)",
-            "Tüm Görevler (220)",
+            "Ana Hikaye (102)",
+            "Tüm Görevler (145)",
             "Bölüm 1",
             "Bölüm 2",
             "Bölüm 3",
             "Bölüm 4",
             "Bölüm 5",
+            "Diğer / Yan",
             "Aktif / Sıradaki"
         };
-        return kLabels[std::clamp(cat, 0, 7)];
+        return kLabels[std::clamp(cat, 0, 8)];
     }
 
     const char* MissionKindTr(uint8_t kind)
@@ -3956,18 +4900,20 @@ namespace
                 continue;
             else if (g_MissionCatIndex >= 2 && g_MissionCatIndex <= 6 && m.chapter != (g_MissionCatIndex - 1))
                 continue;
-            else if (g_MissionCatIndex == 7 && !IsMissionNodeActive(m.node))
+            else if (g_MissionCatIndex == 7 && m.chapter != 0 && m.kind == MKIND_STORY)
+                continue;
+            else if (g_MissionCatIndex == 8 && !IsMissionNodeActive(m.flowNode))
                 continue;
 
             if (!g_MissionSearch.empty())
             {
                 if (!ContainsCaseInsensitive(m.title, g_MissionSearch) &&
-                    !ContainsCaseInsensitive(m.codeId, g_MissionSearch))
+                    !ContainsCaseInsensitive(m.missionId, g_MissionSearch))
                     continue;
             }
             g_MissionSearchIndices.push_back(i);
         }
-        int totalRows = std::max(5, 4 + static_cast<int>(g_MissionSearchIndices.size()));
+        int totalRows = std::max(kMissionHeaderRows + 1, kMissionHeaderRows + static_cast<int>(g_MissionSearchIndices.size()));
         if (g_MissionMenuIndex >= totalRows)
             g_MissionMenuIndex = std::max(0, totalRows - 1);
         if (g_MissionMenuScroll > g_MissionMenuIndex)
@@ -4015,7 +4961,7 @@ namespace
 
         int activeNamed = 0;
         for (int i = 0; i < kGta6MissionCount; ++i)
-            if (IsMissionNodeActive(kGta6Missions[i].node))
+            if (IsMissionNodeActive(kGta6Missions[i].flowNode))
                 ++activeNamed;
 
         RebuildMissionSearchList();
@@ -4036,6 +4982,20 @@ namespace
             return;
         const auto& m = kGta6Missions[missionIdx];
 
+        // Mod 0 (Varsayilan): Aninda Story Replay Sandbox (%100 save uyumlu, kaydi bozmaz!)
+        if (actionMode == 0)
+        {
+            QueueDirectMissionReplay(missionIdx);
+            return;
+        }
+
+        // Ikincil Flow modlari (1=Jump, 2=Pass, 3=Arm)
+        if (m.flowNode == 0)
+        {
+            ShowToast("[SadoMOD] Bu görev için Flow düğümü yok — Anında Replay modunu kullanın!", 0xFBBF24FFu, 4.0);
+            return;
+        }
+
         using FlowRunFn = int(__cdecl*)(const char*, char*, int);
         HMODULE vhMod = GetModuleHandleW(L"ViceHook.dll");
         auto fnFlowRun = vhMod ? reinterpret_cast<FlowRunFn>(GetProcAddress(vhMod, "flowRun")) : nullptr;
@@ -4051,7 +5011,7 @@ namespace
             ShowToast("[SadoMOD] Önceki hikaye zıplaması sürüyor, biraz bekleyin!", 0xFBBF24FFu);
             return;
         }
-        if (g_FlowInMission && actionMode != 2)
+        if (g_FlowInMission && actionMode != 3)
         {
             ShowToast("[SadoMOD] Şu an bir görev açık! Serbest dolaşımda deneyin.", 0xFF5A5AFFu, 3.8);
             return;
@@ -4059,29 +5019,28 @@ namespace
 
         char cmd[128] = {};
         char out[512] = {};
-        if (actionMode == 0)
-            std::snprintf(cmd, sizeof(cmd), "jump 0x%08X timeout=6000", m.node);
-        else if (actionMode == 1)
-            std::snprintf(cmd, sizeof(cmd), "pass 0x%08X", m.node);
+        if (actionMode == 1)
+            std::snprintf(cmd, sizeof(cmd), "jump 0x%08X timeout=6000", m.flowNode);
+        else if (actionMode == 2)
+            std::snprintf(cmd, sizeof(cmd), "pass 0x%08X", m.flowNode);
         else
-            std::snprintf(cmd, sizeof(cmd), "arm 0x%08X", m.node);
+            std::snprintf(cmd, sizeof(cmd), "arm 0x%08X", m.flowNode);
 
         int ok = fnFlowRun(cmd, out, static_cast<int>(sizeof(out)));
         char toast[220] = {};
         if (ok)
         {
-            if (actionMode == 0)
-                std::snprintf(toast, sizeof(toast), "[SadoMOD] GÖREVE ZIPLANIYOR: %s (Bölüm %d) • Duraklatma açmadan bekleyin!", m.title, static_cast<int>(m.chapter));
-            else if (actionMode == 1)
-                std::snprintf(toast, sizeof(toast), "[SadoMOD] GÖREV GEÇİLDİ: %s (Bölüm %d)", m.title, static_cast<int>(m.chapter));
+            if (actionMode == 1)
+                std::snprintf(toast, sizeof(toast), "[SadoMOD] HİKAYE ZIPLANDI: %s • Haritada görev simgesi açıldı.", m.title);
+            else if (actionMode == 2)
+                std::snprintf(toast, sizeof(toast), "[SadoMOD] GÖREV GEÇİLDİ: %s", m.title);
             else
                 std::snprintf(toast, sizeof(toast), "[SadoMOD] OTOMATİK GEÇİŞ KURULDU: %s", m.title);
-            ShowToast(toast, (actionMode == 0) ? 0xFBBF24FFu : 0x2EE88AFFu, 4.5);
+            ShowToast(toast, (actionMode == 1) ? 0xFBBF24FFu : 0x2EE88AFFu, 4.5);
         }
         else
         {
             const char* errLine = (out[0] != '\0') ? out : "İşlem reddedildi (aktif görev olmayabilir).";
-            // Ilk anlamli satiri al
             char shortErr[110] = {};
             size_t j = 0;
             for (size_t i = 0; errLine[i] != '\0' && j + 1 < sizeof(shortErr); ++i)
@@ -4105,7 +5064,7 @@ namespace
         if (index == 0)
         {
             *outLabel = "Bölüm / Filtre";
-            *outDesc = "Sol / Sağ ok ile Ana Hikaye, Bölüm 1–5, Tümü veya Aktif Görevler seçin.";
+            *outDesc = "Sol / Sağ ok ile Ana Hikaye, Bölüm 1–5, Tümü, Diğer veya Aktif Görevler seçin.";
             std::snprintf(outVal, valCap, "‹ %s ›", MissionCatLabel(g_MissionCatIndex));
             *outCol = 0x38BDF8FFu;
             return;
@@ -4129,32 +5088,55 @@ namespace
         if (index == 2)
         {
             static const char* const kModes[] = {
-                "‹ Göreve Zıpla (Jump) ›",
+                "‹ Görevi Başlat (Replay) ›",
+                "‹ Hikayeyi Zıplat (Jump) ›",
                 "‹ Görevi Geç (Pass) ›",
                 "‹ Otomatik Geç (Arm) ›"
             };
             static const char* const kModeDescs[] = {
-                "Enter ile seçili göreve hikaye akışını zıplatır (serbest dolaşımda kullanın; autosave güncellenir).",
-                "Enter ile şu an haritada/akışta aktif olan görevi tamamlandı sayıp sonrakine geçirir.",
-                "Kendiliğinden başlayan görevi sırası gelince başlamadan otomatik geçecek şekilde kurar."
+                "Enter ile seçili görevi ANINDA başlatır! %100 save uyumludur, kaydınızı bozmaz.",
+                "Hikaye zaman çizgisini o göreve çeker ve haritada görev ikonunu açar (autosave güncellenir).",
+                "Şu an hikaye akışında aktif olan görevi tamamlandı sayıp sonrakine geçirir.",
+                "Seçili görevi sırası gelince başlamadan otomatik geçecek şekilde kurar."
             };
-            int m = std::clamp(g_MissionActionMode, 0, 2);
+            int m = std::clamp(g_MissionActionMode, 0, 3);
             *outLabel = "İşlem Modu";
             *outDesc = kModeDescs[m];
             std::snprintf(outVal, valCap, "%s", kModes[m]);
-            *outCol = (m == 0) ? 0xFBBF24FFu : 0x2EE88AFFu;
+            *outCol = (m == 0) ? 0x2EE88AFFu : 0xFBBF24FFu;
             return;
         }
         if (index == 3)
         {
+            static const char* const kCtrls[] = {
+                "‹ Görevden Çık ›",
+                "‹ Aşamayı Geç ›",
+                "‹ Aşamayı Yeniden ›",
+                "‹ Görevi Yeniden ›"
+            };
+            static const char* const kCtrlDescs[] = {
+                "Enter: Açık olan görevden veya Replay oturumundan çıkıp Serbest Dolaşıma döner.",
+                "Enter: Oynanan görevdeki mevcut aşamayı / kontrol noktasını atlar.",
+                "Enter: Oynanan görevdeki mevcut aşamayı baştan başlatır.",
+                "Enter: Oynanan görevi en baştan yeniden başlatır."
+            };
+            int c = std::clamp(g_MissionCtrlAction, 0, 3);
+            *outLabel = "Aktif Görev Kontrolü";
+            *outDesc = kCtrlDescs[c];
+            std::snprintf(outVal, valCap, "%s", kCtrls[c]);
+            *outCol = (c == 0) ? 0xFF7B7BFFu : 0x38BDF8FFu;
+            return;
+        }
+        if (index == 4)
+        {
             *outLabel = "Aktif Görevleri Yenile";
-            *outDesc = "Oyun belleğinden şu an açık olan görevleri tarar ve [AKTİF] etiketlerini günceller.";
+            *outDesc = "Oyun belleğinden hikaye akışındaki aktif görev düğümlerini tarar.";
             std::snprintf(outVal, valCap, "⏎ YENİLE");
             *outCol = 0x00E599FFu;
             return;
         }
 
-        int listIdx = index - 4;
+        int listIdx = index - kMissionHeaderRows;
         if (g_MissionSearchIndices.empty() || listIdx < 0 || listIdx >= static_cast<int>(g_MissionSearchIndices.size()))
         {
             *outLabel = "(Eşleşen görev yok)";
@@ -4165,15 +5147,23 @@ namespace
         }
 
         const auto& m = kGta6Missions[g_MissionSearchIndices[listIdx]];
-        bool active = IsMissionNodeActive(m.node);
-        std::snprintf(sLabelBuf, sizeof(sLabelBuf), "[B%d] %s", static_cast<int>(m.chapter), m.title);
+        bool active = IsMissionNodeActive(m.flowNode);
+        if (m.chapter > 0)
+            std::snprintf(sLabelBuf, sizeof(sLabelBuf), "[B%d] %s", static_cast<int>(m.chapter), m.title);
+        else
+            std::snprintf(sLabelBuf, sizeof(sLabelBuf), "[Ek] %s", m.title);
         *outLabel = sLabelBuf;
-        std::snprintf(sDescBuf, sizeof(sDescBuf), "Bölüm %d • %s • 0x%08X%s%s",
-            static_cast<int>(m.chapter), MissionKindTr(m.kind), m.node,
-            active ? " • ŞU AN AKTİF" : "",
-            m.selfStart ? " • Otomatik başlar" : "");
+        std::snprintf(sDescBuf, sizeof(sDescBuf), "%s • %s • ID: %s%s",
+            (m.chapter > 0) ? (std::string("Bölüm ") + std::to_string(m.chapter)).c_str() : "Ek Hikaye",
+            MissionKindTr(m.kind), m.missionId,
+            active ? " • ŞU AN AKTİF" : "");
         *outDesc = sDescBuf;
-        if (active)
+        if (g_MissionActionMode == 0)
+        {
+            std::snprintf(outVal, valCap, "▶ BAŞLAT");
+            *outCol = (m.kind == MKIND_STORY) ? 0x2EE88AFFu : 0x38BDF8FFu;
+        }
+        else if (active)
         {
             std::snprintf(outVal, valCap, "● AKTİF");
             *outCol = 0x2EE88AFFu;
@@ -4311,7 +5301,7 @@ namespace
                        : isPlayer ? kPlayerMenuItemCount
                        : isVisual ? kVisualMenuItemCount
                        : isFly ? kFlyMenuItemCount
-                       : isMission ? std::max(5, 4 + static_cast<int>(g_MissionSearchIndices.size()))
+                       : isMission ? std::max(kMissionHeaderRows + 1, kMissionHeaderRows + static_cast<int>(g_MissionSearchIndices.size()))
                                    : kMenuItemCount;
         int curIndex = isVeh ? g_VehMenuIndex
                      : isLoc ? g_LocMenuIndex
@@ -4355,7 +5345,7 @@ namespace
         drawRect(xLeft, headerY + headerH * 0.55f, panelW, headerH * 0.45f, 0x0D1929FFu);
         drawRect(xLeft, headerY + headerH - PxY(2.5f), panelW, PxY(2.5f), 0x00E599FFu);
         DrawTextShadow("SADOMOD VI", xLeft + 0.014f, headerY + (headerH - titleSz) * 0.44f, titleSz, 0xFFFFFFFFu, 0);
-        DrawTextShadow("v1.4 • F5", xRight - 0.014f, headerY + (headerH - smallSz) * 0.48f, smallSz, 0x00E599FFu, 2);
+        DrawTextShadow("v1.5 • F5", xRight - 0.014f, headerY + (headerH - smallSz) * 0.48f, smallSz, 0x00E599FFu, 2);
 
         float subY = headerY + headerH;
         drawRect(xLeft, subY, panelW, subH, 0x090D14F5u);
@@ -4927,9 +5917,9 @@ namespace
                 {
                     g_MissionSearch.push_back(static_cast<char>(vk + 32));
                     RebuildMissionSearchList();
-                    g_MissionMenuIndex = g_MissionSearchIndices.empty() ? 1 : 4;
+                    g_MissionMenuIndex = g_MissionSearchIndices.empty() ? 1 : kMissionHeaderRows;
                     g_MissionMenuScroll = 0;
-                    ClampMenuScroll(g_MissionMenuIndex, g_MissionMenuScroll, std::max(5, 4 + static_cast<int>(g_MissionSearchIndices.size())));
+                    ClampMenuScroll(g_MissionMenuIndex, g_MissionMenuScroll, std::max(kMissionHeaderRows + 1, kMissionHeaderRows + static_cast<int>(g_MissionSearchIndices.size())));
                 }
             }
         }
@@ -4941,9 +5931,9 @@ namespace
                 {
                     g_MissionSearch.push_back(static_cast<char>(vk));
                     RebuildMissionSearchList();
-                    g_MissionMenuIndex = g_MissionSearchIndices.empty() ? 1 : 4;
+                    g_MissionMenuIndex = g_MissionSearchIndices.empty() ? 1 : kMissionHeaderRows;
                     g_MissionMenuScroll = 0;
-                    ClampMenuScroll(g_MissionMenuIndex, g_MissionMenuScroll, std::max(5, 4 + static_cast<int>(g_MissionSearchIndices.size())));
+                    ClampMenuScroll(g_MissionMenuIndex, g_MissionMenuScroll, std::max(kMissionHeaderRows + 1, kMissionHeaderRows + static_cast<int>(g_MissionSearchIndices.size())));
                 }
             }
         }
@@ -4953,7 +5943,7 @@ namespace
             {
                 g_MissionSearch.push_back(' ');
                 RebuildMissionSearchList();
-                g_MissionMenuIndex = g_MissionSearchIndices.empty() ? 1 : 4;
+                g_MissionMenuIndex = g_MissionSearchIndices.empty() ? 1 : kMissionHeaderRows;
                 g_MissionMenuScroll = 0;
             }
         }
@@ -4985,7 +5975,7 @@ namespace
             return;
         }
 
-        int totalItems = std::max(5, 4 + static_cast<int>(g_MissionSearchIndices.size()));
+        int totalItems = std::max(kMissionHeaderRows + 1, kMissionHeaderRows + static_cast<int>(g_MissionSearchIndices.size()));
         if (ConsumeKeyJustPressed(VK_UP) || ConsumeKeyJustPressed(VK_NUMPAD8) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_UP))
         {
             g_MissionMenuIndex = (g_MissionMenuIndex - 1 + totalItems) % totalItems;
@@ -5000,31 +5990,45 @@ namespace
         {
             if (g_MissionMenuIndex == 0)
             {
-                g_MissionCatIndex = (g_MissionCatIndex + 7) % 8;
+                g_MissionCatIndex = (g_MissionCatIndex + 8) % 9;
+                if (g_MissionCatIndex == 8 && !g_FlowStateKnown)
+                    g_PendingFlowRefresh = true;
                 RebuildMissionSearchList();
             }
             else if (g_MissionMenuIndex == 2)
             {
-                g_MissionActionMode = (g_MissionActionMode + 2) % 3;
+                g_MissionActionMode = (g_MissionActionMode + 3) % 4;
+            }
+            else if (g_MissionMenuIndex == 3)
+            {
+                g_MissionCtrlAction = (g_MissionCtrlAction + 3) % 4;
             }
         }
         else if (ConsumeKeyJustPressed(VK_RIGHT) || ConsumeKeyJustPressed(VK_NUMPAD6) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_RIGHT))
         {
             if (g_MissionMenuIndex == 0)
             {
-                g_MissionCatIndex = (g_MissionCatIndex + 1) % 8;
+                g_MissionCatIndex = (g_MissionCatIndex + 1) % 9;
+                if (g_MissionCatIndex == 8 && !g_FlowStateKnown)
+                    g_PendingFlowRefresh = true;
                 RebuildMissionSearchList();
             }
             else if (g_MissionMenuIndex == 2)
             {
-                g_MissionActionMode = (g_MissionActionMode + 1) % 3;
+                g_MissionActionMode = (g_MissionActionMode + 1) % 4;
+            }
+            else if (g_MissionMenuIndex == 3)
+            {
+                g_MissionCtrlAction = (g_MissionCtrlAction + 1) % 4;
             }
         }
         else if (ConsumeKeyJustPressed(VK_RETURN) || ConsumeKeyJustPressed(VK_NUMPAD5) || ConsumeKeyJustPressed(VK_GAMEPAD_A))
         {
             if (g_MissionMenuIndex == 0)
             {
-                g_MissionCatIndex = (g_MissionCatIndex + 1) % 8;
+                g_MissionCatIndex = (g_MissionCatIndex + 1) % 9;
+                if (g_MissionCatIndex == 8 && !g_FlowStateKnown)
+                    g_PendingFlowRefresh = true;
                 RebuildMissionSearchList();
             }
             else if (g_MissionMenuIndex == 1)
@@ -5037,20 +6041,33 @@ namespace
             }
             else if (g_MissionMenuIndex == 2)
             {
-                g_MissionActionMode = (g_MissionActionMode + 1) % 3;
+                g_MissionActionMode = (g_MissionActionMode + 1) % 4;
             }
             else if (g_MissionMenuIndex == 3)
+            {
+                if (EnsurePauseSafeTickHookInstalled())
+                {
+                    g_PendingPauseCtrl.store(std::clamp(g_MissionCtrlAction, 0, 3), std::memory_order_release);
+                    g_MenuOpen = false;
+                    g_SubMenu = SUB_NONE;
+                }
+                else
+                {
+                    ShowToast("[SadoMOD] Görev kontrolü yalnızca GTA 6 Build 1.0.2.1'de desteklenir!", 0xFF5A5AFFu);
+                }
+            }
+            else if (g_MissionMenuIndex == 4)
             {
                 g_PendingFlowRefresh = true;
             }
             else
             {
-                int listIdx = g_MissionMenuIndex - 4;
+                int listIdx = g_MissionMenuIndex - kMissionHeaderRows;
                 if (listIdx >= 0 && listIdx < static_cast<int>(g_MissionSearchIndices.size()))
                 {
                     g_PendingMissionIdx = g_MissionSearchIndices[listIdx];
                     g_PendingMissionAction = g_MissionActionMode;
-                    if (g_MissionActionMode == 0)
+                    if (g_MissionActionMode == 0 || g_MissionActionMode == 1)
                     {
                         g_MenuOpen = false;
                         g_SubMenu = SUB_NONE;
@@ -5251,6 +6268,12 @@ namespace
             g_PendingTpNearestTransit = false;
             TeleportToNearestTransitFiber(me);
         }
+        if (g_ReplayToastPending.exchange(false, std::memory_order_acq_rel))
+        {
+            std::lock_guard<std::mutex> lk(g_ReplayToastMutex);
+            ShowToast(g_ReplayToastMsg, g_ReplayToastCol, g_ReplayToastSec);
+        }
+
         if (g_PendingFlowRefresh)
         {
             g_PendingFlowRefresh = false;
@@ -5379,6 +6402,14 @@ namespace
     void OnUnloadCleanup()
     {
         g_Unloading = true;
+        g_ReplayJobActive.store(false, std::memory_order_release);
+        g_PendingPauseCtrl.store(-1, std::memory_order_release);
+        if (g_PauseSafeHookId > 0)
+        {
+            hookRemove(g_PauseSafeHookId);
+            g_PauseSafeHookId = 0;
+            g_OrigPauseSafeTick = nullptr;
+        }
         Ped me = PLAYER::PLAYER_PED_ID();
         int playerIdx = PLAYER::GET_PLAYER_INDEX();
         ReleaseFlyEntity(me);

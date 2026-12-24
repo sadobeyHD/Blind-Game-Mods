@@ -42,10 +42,13 @@ NVIDIA DLSS Frame Generation (Streamline / MFGUnlocker) ile tam uyumludur.
   * 206 mekanlik Hizli Isinlanma alt menusu (13 Metro/Metrobus duragi,
     kuaforler, restoranlar, AVM, bar, havalimani, evler, modifiye, silah,
     adalar + Rastgele Metro/Metrobus Duragi + Kalici Favori Kaydetme).
-  * Gorevler (Hikaye & Gorev Secici) alt menusu: Bolum 1-5 arasi 220
-    dogrulanmis GTA 6 gorevi (98 Ana Hikaye + yan/karakter/kontak gorevleri),
-    bolum filtresi, canli A-Z arama, aktif/siradaki gorevleri goruntuleme,
-    Goreve Zipla (Jump), Gorevi Gec (Pass) ve Otomatik Gec (Arm).
+  * Gorevler (Aninda Gorev Baslatici & Kontrol) alt menusu: Bolum 1-5 arasi
+    145 tekrar oynanabilir GTA 6 gorevi (102 Ana Hikaye + yan/karakter/kontak
+    gorevleri). Enter ile secili gorevi oyunun resmi Story Replay Sandbox
+    motoru uzerinden ANINDA baslatir (%100 save dosyasinda bile sorunsuz
+    calisir ve kaydinizi bozmaz!), bolum filtresi, canli A-Z arama,
+    Aktif Gorev Kontrolu (Gorevden Cik / Asamayi Gec / Asamayi Yeniden /
+    Gorevi Yeniden) ve istege bagli Flow Jump / Pass / Arm modlari.
   * Hava Durumu ve Kosullari alt menusu: 3D Kar Yagisi + Yerel Zemin Kari
     (%25/%50/%75/%100 — ic mekanda duran 3D kar yagisi, kisa uygun degisken
     gokyuzu/sis/ruzgar, 4 kademeli Kar Kalinligi / Ayak Izi Derinligi
