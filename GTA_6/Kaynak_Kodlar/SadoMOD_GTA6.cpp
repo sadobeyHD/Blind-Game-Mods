@@ -14,6 +14,7 @@
 #include "natives.h"
 #include "gta6_vehicles.h"
 #include "gta6_locations.h"
+#include "gta6_missions.h"
 
 namespace
 {
@@ -63,7 +64,7 @@ namespace
     constexpr float kMaxEnemyDistance = 150.0f;
     constexpr ULONGLONG kScanIntervalMs = 350;
     constexpr double kHostileMemorySec = 4.0;
-    constexpr int kMenuItemCount = 7;
+    constexpr int kMenuItemCount = 8;
     constexpr int kPlayerMenuItemCount = 6;
     constexpr int kVisualMenuItemCount = 8;
     constexpr int kFlyMenuItemCount = 3;
@@ -161,7 +162,8 @@ namespace
         SUB_WEATHER_CONDITIONS = 3,
         SUB_PLAYER_COMBAT = 4,
         SUB_VISUAL_ASSIST = 5,
-        SUB_FLY_MODE = 6
+        SUB_FLY_MODE = 6,
+        SUB_STORY_MISSIONS = 7
     };
 
     struct SavedFavLoc
@@ -197,6 +199,19 @@ namespace
     int g_VisualMenuScroll = 0;
     int g_FlyMenuIndex = 0;
     int g_FlyMenuScroll = 0;
+    int g_MissionMenuIndex = 0;
+    int g_MissionMenuScroll = 0;
+    int g_MissionCatIndex = 0;       // 0=Ana Hikaye, 1=Tumu, 2..6=Bolum 1..5, 7=Aktif Gorevler
+    int g_MissionActionMode = 0;     // 0=Goreve Zipla (Jump), 1=Gorevi Gec (Pass), 2=Otomatik Gec (Arm)
+    std::string g_MissionSearch;
+    std::vector<int> g_MissionSearchIndices;
+    std::vector<uint32_t> g_ActiveFlowNodes;
+    bool g_FlowStateKnown = false;
+    bool g_FlowBusy = false;
+    bool g_FlowInMission = false;
+    bool g_PendingFlowRefresh = false;
+    int  g_PendingMissionIdx = -1;
+    int  g_PendingMissionAction = -1;
     double g_LastWeatherCycleTime = 0.0;
     bool g_WeatherAppliedOnce = false;
 
@@ -3341,6 +3356,8 @@ namespace
     }
 
     // ---- Erisilebilirlik Menusu (F5) - Kategorize Ana Menu & Alt Menuler ----
+    void RebuildMissionSearchList();
+
     void ActivateMenuItem(int index, int dir, int playerIdx, const Ped& me)
     {
         (void)playerIdx;
@@ -3394,6 +3411,14 @@ namespace
             }
             return;
         case 6:
+            if (dir > 0)
+            {
+                g_SubMenu = SUB_STORY_MISSIONS;
+                g_PendingFlowRefresh = true;
+                RebuildMissionSearchList();
+            }
+            return;
+        case 7:
             g_UiScaleIndex = (g_UiScaleIndex + dir + 4) % 4;
             SaveSettings();
             return;
@@ -3557,7 +3582,13 @@ namespace
             std::snprintf(outVal, valCap, "AÇ ▸");
             *outCol = 0xBAE6FDFFu;
             break;
-        case 6: {
+        case 6:
+            *outLabel = "Görevler (220 Görev)";
+            *outDesc = "Bölüm 1–5 tüm hikaye/yan görevler: göreve zıpla, aktif görevleri gör veya görevi geç.";
+            std::snprintf(outVal, valCap, "AÇ ▸");
+            *outCol = 0xFBBF24FFu;
+            break;
+        case 7: {
             static const char* const v[] = { "‹ Kompakt ›", "‹ Orta ›", "‹ Büyük ›", "‹ Çok Büyük ›" };
             *outLabel = "Menü Boyutu";
             *outDesc = "Menü panelinin ve yazıların ekran boyutunu ayarlar.";
@@ -3883,6 +3914,277 @@ namespace
         }
     }
 
+    // ---- Hikaye & Gorev Secici (ViceHook Story Flow — Build 1.0.2.1) ----
+    bool IsMissionNodeActive(uint32_t node)
+    {
+        return std::binary_search(g_ActiveFlowNodes.begin(), g_ActiveFlowNodes.end(), node);
+    }
+
+    const char* MissionCatLabel(int cat)
+    {
+        static const char* const kLabels[] = {
+            "Ana Hikaye (98)",
+            "Tüm Görevler (220)",
+            "Bölüm 1",
+            "Bölüm 2",
+            "Bölüm 3",
+            "Bölüm 4",
+            "Bölüm 5",
+            "Aktif / Sıradaki"
+        };
+        return kLabels[std::clamp(cat, 0, 7)];
+    }
+
+    const char* MissionKindTr(uint8_t kind)
+    {
+        switch (kind)
+        {
+        case MKIND_STORY:     return "Ana Hikaye";
+        case MKIND_CONTACT:   return "Kontak";
+        case MKIND_CHARACTER: return "Karakter";
+        default:              return "Yan Görev";
+        }
+    }
+
+    void RebuildMissionSearchList()
+    {
+        g_MissionSearchIndices.clear();
+        for (int i = 0; i < kGta6MissionCount; ++i)
+        {
+            const auto& m = kGta6Missions[i];
+            if (g_MissionCatIndex == 0 && m.kind != MKIND_STORY)
+                continue;
+            else if (g_MissionCatIndex >= 2 && g_MissionCatIndex <= 6 && m.chapter != (g_MissionCatIndex - 1))
+                continue;
+            else if (g_MissionCatIndex == 7 && !IsMissionNodeActive(m.node))
+                continue;
+
+            if (!g_MissionSearch.empty())
+            {
+                if (!ContainsCaseInsensitive(m.title, g_MissionSearch) &&
+                    !ContainsCaseInsensitive(m.codeId, g_MissionSearch))
+                    continue;
+            }
+            g_MissionSearchIndices.push_back(i);
+        }
+        int totalRows = std::max(5, 4 + static_cast<int>(g_MissionSearchIndices.size()));
+        if (g_MissionMenuIndex >= totalRows)
+            g_MissionMenuIndex = std::max(0, totalRows - 1);
+        if (g_MissionMenuScroll > g_MissionMenuIndex)
+            g_MissionMenuScroll = g_MissionMenuIndex;
+    }
+
+    void RefreshStoryFlowFiber(bool showToastMsg)
+    {
+        using GetFlowStateFn = BOOL(__cdecl*)(VhFlow*);
+        using GetFlowNodesFn = int(__cdecl*)(uint32_t*, int);
+        HMODULE vhMod = GetModuleHandleW(L"ViceHook.dll");
+        auto fnState = vhMod ? reinterpret_cast<GetFlowStateFn>(GetProcAddress(vhMod, "getFlowState")) : nullptr;
+        auto fnNodes = vhMod ? reinterpret_cast<GetFlowNodesFn>(GetProcAddress(vhMod, "getFlowActiveNodes")) : nullptr;
+
+        g_ActiveFlowNodes.clear();
+        g_FlowStateKnown = false;
+        g_FlowBusy = false;
+        g_FlowInMission = false;
+
+        if (!fnState || !fnNodes)
+        {
+            if (showToastMsg)
+                ShowToast("[SadoMOD] ViceHook hikaye akışı bu sürümde bulunamadı.", 0xFF5A5AFFu);
+            RebuildMissionSearchList();
+            return;
+        }
+
+        VhFlow st{};
+        if (fnState(&st))
+        {
+            g_FlowStateKnown = true;
+            g_FlowBusy = (st.busy != FALSE);
+            g_FlowInMission = (st.running != FALSE && st.ticking == FALSE);
+        }
+
+        std::vector<uint32_t> buf(4096, 0u);
+        int count = fnNodes(buf.data(), static_cast<int>(buf.size()));
+        if (count > 0)
+        {
+            if (count > static_cast<int>(buf.size()))
+                count = static_cast<int>(buf.size());
+            g_ActiveFlowNodes.assign(buf.begin(), buf.begin() + count);
+            std::sort(g_ActiveFlowNodes.begin(), g_ActiveFlowNodes.end());
+        }
+
+        int activeNamed = 0;
+        for (int i = 0; i < kGta6MissionCount; ++i)
+            if (IsMissionNodeActive(kGta6Missions[i].node))
+                ++activeNamed;
+
+        RebuildMissionSearchList();
+        if (showToastMsg)
+        {
+            char msg[160] = {};
+            if (g_FlowInMission)
+                std::snprintf(msg, sizeof(msg), "[SadoMOD] HİKAYE: Görev devam ediyor (%d aktif görev düğümü)", activeNamed);
+            else
+                std::snprintf(msg, sizeof(msg), "[SadoMOD] HİKAYE YENİLENDİ: Şu an %d aktif/sıradaki görev var", activeNamed);
+            ShowToast(msg, 0x38BDF8FFu);
+        }
+    }
+
+    void ExecutePendingMissionActionFiber(int missionIdx, int actionMode)
+    {
+        if (missionIdx < 0 || missionIdx >= kGta6MissionCount)
+            return;
+        const auto& m = kGta6Missions[missionIdx];
+
+        using FlowRunFn = int(__cdecl*)(const char*, char*, int);
+        HMODULE vhMod = GetModuleHandleW(L"ViceHook.dll");
+        auto fnFlowRun = vhMod ? reinterpret_cast<FlowRunFn>(GetProcAddress(vhMod, "flowRun")) : nullptr;
+        if (!fnFlowRun)
+        {
+            ShowToast("[SadoMOD] ViceHook flowRun bulunamadı!", 0xFF5A5AFFu);
+            return;
+        }
+
+        RefreshStoryFlowFiber(false);
+        if (g_FlowBusy)
+        {
+            ShowToast("[SadoMOD] Önceki hikaye zıplaması sürüyor, biraz bekleyin!", 0xFBBF24FFu);
+            return;
+        }
+        if (g_FlowInMission && actionMode != 2)
+        {
+            ShowToast("[SadoMOD] Şu an bir görev açık! Serbest dolaşımda deneyin.", 0xFF5A5AFFu, 3.8);
+            return;
+        }
+
+        char cmd[128] = {};
+        char out[512] = {};
+        if (actionMode == 0)
+            std::snprintf(cmd, sizeof(cmd), "jump 0x%08X timeout=6000", m.node);
+        else if (actionMode == 1)
+            std::snprintf(cmd, sizeof(cmd), "pass 0x%08X", m.node);
+        else
+            std::snprintf(cmd, sizeof(cmd), "arm 0x%08X", m.node);
+
+        int ok = fnFlowRun(cmd, out, static_cast<int>(sizeof(out)));
+        char toast[220] = {};
+        if (ok)
+        {
+            if (actionMode == 0)
+                std::snprintf(toast, sizeof(toast), "[SadoMOD] GÖREVE ZIPLANIYOR: %s (Bölüm %d) • Duraklatma açmadan bekleyin!", m.title, static_cast<int>(m.chapter));
+            else if (actionMode == 1)
+                std::snprintf(toast, sizeof(toast), "[SadoMOD] GÖREV GEÇİLDİ: %s (Bölüm %d)", m.title, static_cast<int>(m.chapter));
+            else
+                std::snprintf(toast, sizeof(toast), "[SadoMOD] OTOMATİK GEÇİŞ KURULDU: %s", m.title);
+            ShowToast(toast, (actionMode == 0) ? 0xFBBF24FFu : 0x2EE88AFFu, 4.5);
+        }
+        else
+        {
+            const char* errLine = (out[0] != '\0') ? out : "İşlem reddedildi (aktif görev olmayabilir).";
+            // Ilk anlamli satiri al
+            char shortErr[110] = {};
+            size_t j = 0;
+            for (size_t i = 0; errLine[i] != '\0' && j + 1 < sizeof(shortErr); ++i)
+            {
+                char ch = errLine[i];
+                if (ch == '\r' || ch == '\n') ch = ' ';
+                shortErr[j++] = ch;
+            }
+            shortErr[j] = '\0';
+            std::snprintf(toast, sizeof(toast), "[SadoMOD] %s", shortErr);
+            ShowToast(toast, 0xFF5A5AFFu, 4.5);
+        }
+        RefreshStoryFlowFiber(false);
+    }
+
+    void GetMissionMenuItemDisplay(int index, const char** outLabel, char* outVal, size_t valCap, uint32_t* outCol, const char** outDesc)
+    {
+        static char sLabelBuf[128] = {};
+        static char sDescBuf[220] = {};
+
+        if (index == 0)
+        {
+            *outLabel = "Bölüm / Filtre";
+            *outDesc = "Sol / Sağ ok ile Ana Hikaye, Bölüm 1–5, Tümü veya Aktif Görevler seçin.";
+            std::snprintf(outVal, valCap, "‹ %s ›", MissionCatLabel(g_MissionCatIndex));
+            *outCol = 0x38BDF8FFu;
+            return;
+        }
+        if (index == 1)
+        {
+            *outLabel = "Görev Ara";
+            *outDesc = "Klavyeden harf yazarak arayın (Delete: Temizle, Backspace: Sil / Geri).";
+            if (g_MissionSearch.empty())
+            {
+                std::snprintf(outVal, valCap, "(Yazarak Ara...)");
+                *outCol = 0x94A3B8FFu;
+            }
+            else
+            {
+                std::snprintf(outVal, valCap, "\"%s\" (%d)", g_MissionSearch.c_str(), static_cast<int>(g_MissionSearchIndices.size()));
+                *outCol = 0xFBBF24FFu;
+            }
+            return;
+        }
+        if (index == 2)
+        {
+            static const char* const kModes[] = {
+                "‹ Göreve Zıpla (Jump) ›",
+                "‹ Görevi Geç (Pass) ›",
+                "‹ Otomatik Geç (Arm) ›"
+            };
+            static const char* const kModeDescs[] = {
+                "Enter ile seçili göreve hikaye akışını zıplatır (serbest dolaşımda kullanın; autosave güncellenir).",
+                "Enter ile şu an haritada/akışta aktif olan görevi tamamlandı sayıp sonrakine geçirir.",
+                "Kendiliğinden başlayan görevi sırası gelince başlamadan otomatik geçecek şekilde kurar."
+            };
+            int m = std::clamp(g_MissionActionMode, 0, 2);
+            *outLabel = "İşlem Modu";
+            *outDesc = kModeDescs[m];
+            std::snprintf(outVal, valCap, "%s", kModes[m]);
+            *outCol = (m == 0) ? 0xFBBF24FFu : 0x2EE88AFFu;
+            return;
+        }
+        if (index == 3)
+        {
+            *outLabel = "Aktif Görevleri Yenile";
+            *outDesc = "Oyun belleğinden şu an açık olan görevleri tarar ve [AKTİF] etiketlerini günceller.";
+            std::snprintf(outVal, valCap, "⏎ YENİLE");
+            *outCol = 0x00E599FFu;
+            return;
+        }
+
+        int listIdx = index - 4;
+        if (g_MissionSearchIndices.empty() || listIdx < 0 || listIdx >= static_cast<int>(g_MissionSearchIndices.size()))
+        {
+            *outLabel = "(Eşleşen görev yok)";
+            *outDesc = "Filtreyi veya aramayı değiştirin (Delete ile aramayı temizleyebilirsiniz).";
+            std::snprintf(outVal, valCap, "—");
+            *outCol = 0x94A3B8FFu;
+            return;
+        }
+
+        const auto& m = kGta6Missions[g_MissionSearchIndices[listIdx]];
+        bool active = IsMissionNodeActive(m.node);
+        std::snprintf(sLabelBuf, sizeof(sLabelBuf), "[B%d] %s", static_cast<int>(m.chapter), m.title);
+        *outLabel = sLabelBuf;
+        std::snprintf(sDescBuf, sizeof(sDescBuf), "Bölüm %d • %s • 0x%08X%s%s",
+            static_cast<int>(m.chapter), MissionKindTr(m.kind), m.node,
+            active ? " • ŞU AN AKTİF" : "",
+            m.selfStart ? " • Otomatik başlar" : "");
+        *outDesc = sDescBuf;
+        if (active)
+        {
+            std::snprintf(outVal, valCap, "● AKTİF");
+            *outCol = 0x2EE88AFFu;
+        }
+        else
+        {
+            std::snprintf(outVal, valCap, "%s", MissionKindTr(m.kind));
+            *outCol = (m.kind == MKIND_STORY) ? 0xFBBF24FFu : 0x94A3B8FFu;
+        }
+    }
+
     void GetVehicleMenuItemDisplay(int index, const char** outLabel, char* outVal, size_t valCap, uint32_t* outCol, const char** outDesc)
     {
         if (index == 0)
@@ -4001,6 +4303,7 @@ namespace
         bool isPlayer = (g_SubMenu == SUB_PLAYER_COMBAT);
         bool isVisual = (g_SubMenu == SUB_VISUAL_ASSIST);
         bool isFly = (g_SubMenu == SUB_FLY_MODE);
+        bool isMission = (g_SubMenu == SUB_STORY_MISSIONS);
 
         int totalItems = isVeh ? std::max(4, 3 + static_cast<int>(g_VehSearchIndices.size()))
                        : isLoc ? std::max(6, 5 + static_cast<int>(g_LocSearchIndices.size()))
@@ -4008,21 +4311,24 @@ namespace
                        : isPlayer ? kPlayerMenuItemCount
                        : isVisual ? kVisualMenuItemCount
                        : isFly ? kFlyMenuItemCount
-                               : kMenuItemCount;
+                       : isMission ? std::max(5, 4 + static_cast<int>(g_MissionSearchIndices.size()))
+                                   : kMenuItemCount;
         int curIndex = isVeh ? g_VehMenuIndex
                      : isLoc ? g_LocMenuIndex
                      : isWeather ? g_WeatherMenuIndex
                      : isPlayer ? g_PlayerMenuIndex
                      : isVisual ? g_VisualMenuIndex
                      : isFly ? g_FlyMenuIndex
-                             : g_MenuIndex;
+                     : isMission ? g_MissionMenuIndex
+                                 : g_MenuIndex;
         int curScroll = isVeh ? g_VehMenuScroll
                       : isLoc ? g_LocMenuScroll
                       : isWeather ? g_WeatherMenuScroll
                       : isPlayer ? g_PlayerMenuScroll
                       : isVisual ? g_VisualMenuScroll
                       : isFly ? g_FlyMenuScroll
-                              : g_MenuScrollOffset;
+                      : isMission ? g_MissionMenuScroll
+                                  : g_MenuScrollOffset;
 
         float panelW  = kPanelW[sc];
         float headerH = kHeaderH[sc];
@@ -4049,7 +4355,7 @@ namespace
         drawRect(xLeft, headerY + headerH * 0.55f, panelW, headerH * 0.45f, 0x0D1929FFu);
         drawRect(xLeft, headerY + headerH - PxY(2.5f), panelW, PxY(2.5f), 0x00E599FFu);
         DrawTextShadow("SADOMOD VI", xLeft + 0.014f, headerY + (headerH - titleSz) * 0.44f, titleSz, 0xFFFFFFFFu, 0);
-        DrawTextShadow("v1.3 • F5", xRight - 0.014f, headerY + (headerH - smallSz) * 0.48f, smallSz, 0x00E599FFu, 2);
+        DrawTextShadow("v1.4 • F5", xRight - 0.014f, headerY + (headerH - smallSz) * 0.48f, smallSz, 0x00E599FFu, 2);
 
         float subY = headerY + headerH;
         drawRect(xLeft, subY, panelW, subH, 0x090D14F5u);
@@ -4059,7 +4365,8 @@ namespace
                              : isPlayer ? "OYUNCU & KORUMA"
                              : isVisual ? "DÜŞMAN & NİŞANGAH"
                              : isFly ? "UÇMA MODU"
-                                     : "ANA MENÜ";
+                             : isMission ? "GÖREVLER (HİKAYE & SEÇİCİ)"
+                                         : "ANA MENÜ";
         DrawTextShadow(subTitle, xLeft + 0.014f, subY + (subH - smallSz) * 0.45f, smallSz, 0x8CA8C8FFu, 0);
         char counter[32] = {};
         std::snprintf(counter, sizeof(counter), "%d / %d", curIndex + 1, totalItems);
@@ -4095,6 +4402,8 @@ namespace
                 GetVisualMenuItemDisplay(idx, &label, value, sizeof(value), &valCol, &desc);
             else if (isFly)
                 GetFlyMenuItemDisplay(idx, &label, value, sizeof(value), &valCol, &desc);
+            else if (isMission)
+                GetMissionMenuItemDisplay(idx, &label, value, sizeof(value), &valCol, &desc);
             else
                 GetMenuItemDisplay(idx, &label, value, sizeof(value), &valCol, &desc);
             if (selected)
@@ -4133,6 +4442,7 @@ namespace
         drawRect(xLeft, y, panelW, PxY(1.0f), 0x1E293BCCu);
         DrawTextShadow(isVeh ? "↑↓ Seç  •  Enter Çağır  •  A-Z Ara  •  Backspace Geri  •  F5 Kapat"
                        : isLoc ? "↑↓ Seç  •  Enter Işınlan  •  A-Z Ara  •  Backspace Geri  •  F5 Kapat"
+                       : isMission ? "↑↓ Seç  •  Enter Uygula  •  A-Z Ara  •  Backspace Geri  •  F5 Kapat"
                        : (g_SubMenu != SUB_NONE) ? "↑↓ Seç  •  ←→ / Enter Değiştir  •  Backspace / ESC Geri  •  F5 Kapat"
                                                  : "↑↓ Seç  •  Enter / → Aç  •  ESC / F5 Kapat",
             xLeft + panelW * 0.5f, y + (footerH - smallSz) * 0.45f, smallSz, 0x94A3B8FFu, 1);
@@ -4607,6 +4917,149 @@ namespace
         }
     }
 
+    void HandleMissionSubMenuInputs()
+    {
+        for (int vk = 'A'; vk <= 'Z'; ++vk)
+        {
+            if (ConsumeKeyJustPressed(vk))
+            {
+                if (g_MissionSearch.size() < 24)
+                {
+                    g_MissionSearch.push_back(static_cast<char>(vk + 32));
+                    RebuildMissionSearchList();
+                    g_MissionMenuIndex = g_MissionSearchIndices.empty() ? 1 : 4;
+                    g_MissionMenuScroll = 0;
+                    ClampMenuScroll(g_MissionMenuIndex, g_MissionMenuScroll, std::max(5, 4 + static_cast<int>(g_MissionSearchIndices.size())));
+                }
+            }
+        }
+        for (int vk = '0'; vk <= '9'; ++vk)
+        {
+            if (ConsumeKeyJustPressed(vk))
+            {
+                if (g_MissionSearch.size() < 24)
+                {
+                    g_MissionSearch.push_back(static_cast<char>(vk));
+                    RebuildMissionSearchList();
+                    g_MissionMenuIndex = g_MissionSearchIndices.empty() ? 1 : 4;
+                    g_MissionMenuScroll = 0;
+                    ClampMenuScroll(g_MissionMenuIndex, g_MissionMenuScroll, std::max(5, 4 + static_cast<int>(g_MissionSearchIndices.size())));
+                }
+            }
+        }
+        if (ConsumeKeyJustPressed(VK_SPACE) && !g_MissionSearch.empty())
+        {
+            if (g_MissionSearch.size() < 24)
+            {
+                g_MissionSearch.push_back(' ');
+                RebuildMissionSearchList();
+                g_MissionMenuIndex = g_MissionSearchIndices.empty() ? 1 : 4;
+                g_MissionMenuScroll = 0;
+            }
+        }
+        if (ConsumeKeyJustPressed(VK_DELETE))
+        {
+            if (!g_MissionSearch.empty())
+            {
+                g_MissionSearch.clear();
+                RebuildMissionSearchList();
+            }
+        }
+
+        if (ConsumeKeyJustPressed(VK_ESCAPE) || ConsumeKeyJustPressed(VK_NUMPAD0) || ConsumeKeyJustPressed(VK_GAMEPAD_B))
+        {
+            g_SubMenu = SUB_NONE;
+            return;
+        }
+        if (ConsumeKeyJustPressed(VK_BACK))
+        {
+            if (!g_MissionSearch.empty())
+            {
+                g_MissionSearch.pop_back();
+                RebuildMissionSearchList();
+            }
+            else
+            {
+                g_SubMenu = SUB_NONE;
+            }
+            return;
+        }
+
+        int totalItems = std::max(5, 4 + static_cast<int>(g_MissionSearchIndices.size()));
+        if (ConsumeKeyJustPressed(VK_UP) || ConsumeKeyJustPressed(VK_NUMPAD8) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_UP))
+        {
+            g_MissionMenuIndex = (g_MissionMenuIndex - 1 + totalItems) % totalItems;
+            ClampMenuScroll(g_MissionMenuIndex, g_MissionMenuScroll, totalItems);
+        }
+        else if (ConsumeKeyJustPressed(VK_DOWN) || ConsumeKeyJustPressed(VK_NUMPAD2) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_DOWN))
+        {
+            g_MissionMenuIndex = (g_MissionMenuIndex + 1) % totalItems;
+            ClampMenuScroll(g_MissionMenuIndex, g_MissionMenuScroll, totalItems);
+        }
+        else if (ConsumeKeyJustPressed(VK_LEFT) || ConsumeKeyJustPressed(VK_NUMPAD4) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_LEFT))
+        {
+            if (g_MissionMenuIndex == 0)
+            {
+                g_MissionCatIndex = (g_MissionCatIndex + 7) % 8;
+                RebuildMissionSearchList();
+            }
+            else if (g_MissionMenuIndex == 2)
+            {
+                g_MissionActionMode = (g_MissionActionMode + 2) % 3;
+            }
+        }
+        else if (ConsumeKeyJustPressed(VK_RIGHT) || ConsumeKeyJustPressed(VK_NUMPAD6) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_RIGHT))
+        {
+            if (g_MissionMenuIndex == 0)
+            {
+                g_MissionCatIndex = (g_MissionCatIndex + 1) % 8;
+                RebuildMissionSearchList();
+            }
+            else if (g_MissionMenuIndex == 2)
+            {
+                g_MissionActionMode = (g_MissionActionMode + 1) % 3;
+            }
+        }
+        else if (ConsumeKeyJustPressed(VK_RETURN) || ConsumeKeyJustPressed(VK_NUMPAD5) || ConsumeKeyJustPressed(VK_GAMEPAD_A))
+        {
+            if (g_MissionMenuIndex == 0)
+            {
+                g_MissionCatIndex = (g_MissionCatIndex + 1) % 8;
+                RebuildMissionSearchList();
+            }
+            else if (g_MissionMenuIndex == 1)
+            {
+                if (!g_MissionSearch.empty())
+                {
+                    g_MissionSearch.clear();
+                    RebuildMissionSearchList();
+                }
+            }
+            else if (g_MissionMenuIndex == 2)
+            {
+                g_MissionActionMode = (g_MissionActionMode + 1) % 3;
+            }
+            else if (g_MissionMenuIndex == 3)
+            {
+                g_PendingFlowRefresh = true;
+            }
+            else
+            {
+                int listIdx = g_MissionMenuIndex - 4;
+                if (listIdx >= 0 && listIdx < static_cast<int>(g_MissionSearchIndices.size()))
+                {
+                    g_PendingMissionIdx = g_MissionSearchIndices[listIdx];
+                    g_PendingMissionAction = g_MissionActionMode;
+                    if (g_MissionActionMode == 0)
+                    {
+                        g_MenuOpen = false;
+                        g_SubMenu = SUB_NONE;
+                    }
+                }
+            }
+        }
+    }
+
     void HandleAllInputs(int playerIdx, const Ped& me, double now)
     {
         PollAsyncFallbackKeys();
@@ -4720,6 +5173,11 @@ namespace
                 [&](int i, int d) { ActivateFlyMenuItem(i, d, me); });
             return;
         }
+        if (g_SubMenu == SUB_STORY_MISSIONS)
+        {
+            HandleMissionSubMenuInputs();
+            return;
+        }
 
         if (ConsumeKeyJustPressed(VK_ESCAPE) || ConsumeKeyJustPressed(VK_BACK) ||
             ConsumeKeyJustPressed(VK_NUMPAD0) || ConsumeKeyJustPressed(VK_GAMEPAD_B))
@@ -4792,6 +5250,19 @@ namespace
         {
             g_PendingTpNearestTransit = false;
             TeleportToNearestTransitFiber(me);
+        }
+        if (g_PendingFlowRefresh)
+        {
+            g_PendingFlowRefresh = false;
+            RefreshStoryFlowFiber(true);
+        }
+        if (g_PendingMissionIdx >= 0)
+        {
+            int mIdx = g_PendingMissionIdx;
+            int mAct = g_PendingMissionAction;
+            g_PendingMissionIdx = -1;
+            g_PendingMissionAction = -1;
+            ExecutePendingMissionActionFiber(mIdx, mAct);
         }
 
         bool slowStep = (now - g_LastSlowTick >= 0.5);
