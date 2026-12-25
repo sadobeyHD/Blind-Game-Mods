@@ -1,5 +1,5 @@
 ========================================================================
-  SADOMOD GTA 6  —  AZ GOREN OYUNCULAR ICIN ERISILEBILIRLIK MODU
+  SADOMOD v2 (GTA 6)  —  AZ GOREN OYUNCULAR ICIN ERISILEBILIRLIK MODU
 ========================================================================
 
 Tek oyunculu (Offline / Story) mod icin tasarlanmistir.
@@ -40,23 +40,28 @@ NVIDIA DLSS Frame Generation (Streamline / MFGUnlocker) ile tam uyumludur.
     (Yatay), Sag Kenar (Kompakt — oyun ortasini acik birakir) ve Klasik
     (Eski tasarim) + 7 Arka Plan Rengi + %30-%96 Arka Plan Opakligi +
     4 kademeli Menu Boyutu (Kompakt / Orta / Buyuk / Cok Buyuk).
-  * Kisa sekme basliklari: Oyuncu (Olumsuzluk, Polis Aranmasi, Hasarsiz
-    Arac Tamiri), Silahlar (Sinirsiz Mermi, Hazir Silah Setleri, 106 Silah,
-    Elimdeki Silahi Birak), Vucut, Kiyafet, Gorunum, Ucus, Araclar, Harita,
-    Hava, Gorevler ve Ayarlar + tam fare ve klavye/gamepad destegi.
+  * Kisa sekme basliklari (12 sekme): Oyuncu (Olumsuzluk, Polis Aranmasi,
+    Hasarsiz Arac Tamiri, 1.0x-2.5x Hizli Kosma & Yuzme, 3m-30m Yuksek
+    Ziplama + Patlayici Inis, 3'e kadar Silahli Koruma, Canli Bakiye ile
+    Cuzdana Para Cekme & BuckMe Bankaya Yatirma), Silahlar (Sinirsiz
+    Mermi, 106 Silah, Elimdeki Silahi Birak), Vucut, Kiyafet, Stil (Kisa/
+    Orta/Uzun Sac, 28 Canli Sac Rengi, Sakal & Biyik, Gozluk, Saat, Sapka),
+    Gorunum, Ucus, Araclar, Harita, Hava, Gorevler ve Ayarlar.
   * 290+ araclik kategorili ve canli aramali Arac Cagir alt menusu.
   * 106 dogrulanmis silahlik Silahlar alt menusu: 14 kategori + canli A-Z
     arama + "Elimdeki Silahi Birak" (2'li silah slotunda yer acma) +
     alinca otomatik kusanma + anlik mermi doldurma.
-  * Lucia & Vucut Gelistirme alt menusu: Lucia icin hazir profiller
-    (Atletik, Kasli, Vucut Gelistirmeci, Zayif/Ince, Dolgun, Orijinal)
-    ve Lucia/Jason icin -%100..+%100 canli kas & yag ayarlari (kayda
-    yazmaz, kapatinca orijinal vucuda doner).
-  * Takim Elbiseler & Kombinler alt menusu: Jason (16) ve Lucia (14) icin
-    toplam 30 hazir 4 parcali takim elbise/blazer kombini + ayri ayri
-    Takim Ceketleri/Blazerlar, Resmi Gomlekler, Kumas Pantolon/Kalem
-    Etekler, Klasik Oxford/Kadin Ayakkabilari + mevcut karakteri otomatik
-    algilama + tek tusla Orijinal Kiyafete Don.
+  * Lucia & Jason Vucut Gelistirme alt menusu: 7 hazir profil (Atletik,
+    Kasli, Vucut Gelistirmeci, Fit & Belirgin, Zayif/Ince, Dolgun/Kivrimli,
+    Orijinal), genel Kas/Yag, 7 bolgesel sekillendirme (Gogus, Kalca &
+    Basen, Bel & Karin, Kollar Biceps/Triceps, Omuzlar & Sirt, Bacaklar
+    Uyluk/Baldir, Boyun), Kas Belirginligi (Definisyon %0-%150) ve Terleme
+    / Islaklik efekti (kayda yazmaz, kapatinca orijinal vucuda doner).
+  * Kiyafet (Takim & Sik Dekolte) alt menusu: Jason (16) ve Lucia (14)
+    icin toplam 30 hazir 4 parcali takim elbise/blazer kombini + Lucia
+    icin 24 sik dekolte gece/kokteyl elbisesi ve crop/etek kombini + ayri
+    ayri Ceketler/Blazerlar, Gomlek & Crop Ustler, Kumas Pantolon &
+    Kalem/Tup Etekler, Klasik Ayakkabilar + tek tusla Orijinal Kiyafete Don.
   * 206 mekanlik Hizli Isinlanma alt menusu (Isarete Git [F7], Isaret
     Degisince Otomatik Isinlan [150m varis korumali + 3 tekrar], SadoVI
     birebir Serbest Ucus [Noclip] — yaya/arac duvarlardan gecme, 0.1x-10x
@@ -71,17 +76,14 @@ NVIDIA DLSS Frame Generation (Streamline / MFGUnlocker) ile tam uyumludur.
     calisir ve kaydinizi bozmaz!), bolum filtresi, canli A-Z arama,
     Aktif Gorev Kontrolu (Gorevden Cik / Asamayi Gec / Asamayi Yeniden /
     Gorevi Yeniden) ve istege bagli Flow Jump / Pass / Arm modlari.
-  * Hava Durumu ve Kosullari alt menusu: 3D Kar Yagisi + Yerel Zemin Kari
-    (%25/%50/%75/%100 — ic mekanda duran 3D kar yagisi, kisa uygun degisken
-    gokyuzu/sis/ruzgar, 4 kademeli Kar Kalinligi / Ayak Izi Derinligi
-    [10/25/45/70 cm] ve oyuncu cevresinde ~38m yuksek cozunurluklu kar),
-    24 dogrulanmis GTA 6 hava durumu (Gunesli, Acik, Bulutlu, Sisli,
-    Deniz Sisi, Ciseleyen, Yagmurlu, Siddetli Yagmur, Gok Gurultulu,
-    Simsekli Firtina, Tropikal Firtina, Kasirga/Hurricane, Kum Firtinasi),
-    Hava Kilidi, Rastgele Hava, Otomatik Hava Dongusu (1/3/5/10 dk),
-    Yagmur Siddeti (%0-%100), Ruzgar Hizi (0-35 m/s) & Yonu (8 pusula yonu),
-    Okyanus Dalga Yuksekligi (x0-x5), Anlik Simsek Caktirma, Gunun Saati &
-    Saat Dondurma, Gece Gorusu, Termal Gorus ve tek tusla Dogal Havaya Don.
+  * Hava Durumu ve Kosullari alt menusu: 24 dogrulanmis GTA 6 hava durumu
+    (Gunesli, Acik, Bulutlu, Sisli, Deniz Sisi, Ciseleyen, Yagmurlu,
+    Siddetli Yagmur, Gok Gurultulu, Simsekli Firtina, Tropikal Firtina,
+    Kasirga/Hurricane, Kum Firtinasi), Gunduz Kilidi (F8), Hava Kilidi,
+    Rastgele Hava, Otomatik Hava Dongusu (1/3/5/10 dk), Yagmur Siddeti
+    (%0-%100), Ruzgar Hizi (0-35 m/s) & Yonu (8 pusula yonu), Okyanus Dalga
+    Yuksekligi (x0-x5), Anlik Simsek Caktirma, Gunun Saati & Saat Dondurma,
+    Gece Gorusu, Termal Gorus ve tek tusla Dogal Havaya Don.
   * Sadece dusmanlari (saldiran/catisan NPC ve polisler) isaretler;
     sivilleri, hayvanlari ve hikaye karakterini es gecer.
   * Gercek RAGE 9 kemiklerine dayali dolgun Insan Vucut (Dolgu) ve

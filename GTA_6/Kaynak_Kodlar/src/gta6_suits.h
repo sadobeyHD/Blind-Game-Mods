@@ -203,6 +203,133 @@ namespace sado_suits
 
     constexpr int kSuitComboCount = (int)(sizeof(kSuitCombos) / sizeof(kSuitCombos[0]));
 
+    // ---- Dogrulanmis Build 1.0.2.1 Sik Dekolte & Gece Kiyafet Kombinleri (Lucia) ----
+    // jacketHash == 0 ise onceki ceket/blazer kategorisi (0xB82D0DBA) otomatik cikarilir.
+    constexpr SuitComboDef kChicCombos[] = {
+        {
+            "Kırmızı Gece Kokteyl Elbisesi #01",
+            "Şık kırmızı kokteyl elbisesi + kırmızı klasik ayakkabı.",
+            GENDER_FEMALE, 0u, 0x35F03B3Fu, 0u, 0x4D28A924u
+        },
+        {
+            "Kırmızı Gece Kokteyl Elbisesi #02",
+            "Zarif kırmızı gece kokteyl elbisesi #02 + kırmızı ayakkabı.",
+            GENDER_FEMALE, 0u, 0x9F5CB215u, 0u, 0x4D28A924u
+        },
+        {
+            "Kırmızı Gala Kokteyl Elbisesi #03",
+            "Gösterişli kırmızı gala kokteyl elbisesi + siyah klasik ayakkabı.",
+            GENDER_FEMALE, 0u, 0xC8AAA854u, 0u, 0x01732501u
+        },
+        {
+            "Kırmızı Dekolte Kokteyl #04",
+            "Şık kırmızı dekolte kokteyl elbisesi #04 + kırmızı ayakkabı.",
+            GENDER_FEMALE, 0u, 0xE39CFEBAu, 0u, 0x4D28A924u
+        },
+        {
+            "Kırmızı VIP Kokteyl #05",
+            "VIP kırmızı gece elbisesi #05 + siyah klasik ayakkabı.",
+            GENDER_FEMALE, 0u, 0xE9FC5726u, 0u, 0x01732501u
+        },
+        {
+            "Siyah Gece Kokteyl Elbisesi #01",
+            "Klasik siyah gece kokteyl elbisesi + siyah klasik ayakkabı.",
+            GENDER_FEMALE, 0u, 0x07E3474Au, 0u, 0x01732501u
+        },
+        {
+            "Siyah Gece Kokteyl Elbisesi #02",
+            "Şık siyah gece kokteyl elbisesi #02 + siyah klasik ayakkabı.",
+            GENDER_FEMALE, 0u, 0x1BDEA9BFu, 0u, 0x0277EB31u
+        },
+        {
+            "Siyah Dekolte Kokteyl #03",
+            "Zarif siyah kokteyl elbisesi #03 + siyah klasik ayakkabı.",
+            GENDER_FEMALE, 0u, 0x59E8C019u, 0u, 0x01732501u
+        },
+        {
+            "Siyah Gala Kokteyl #04",
+            "Siyah gala gece elbisesi #04 + siyah klasik ayakkabı.",
+            GENDER_FEMALE, 0u, 0x5B36BABDu, 0u, 0x0277EB31u
+        },
+        {
+            "Siyah VIP Kokteyl #05",
+            "VIP siyah gece elbisesi #05 + siyah klasik ayakkabı.",
+            GENDER_FEMALE, 0u, 0xFE834C66u, 0u, 0x01732501u
+        },
+        {
+            "Beyaz Vice City Kokteyl Elbisesi",
+            "Parlak beyaz kokteyl elbisesi + beyaz klasik ayakkabı.",
+            GENDER_FEMALE, 0u, 0xC5240D76u, 0u, 0x095094FEu
+        },
+        {
+            "Pembe Parti Kokteyl Elbisesi",
+            "Vice City pembe kokteyl elbisesi + pembe klasik ayakkabı.",
+            GENDER_FEMALE, 0u, 0x0C6E1C09u, 0u, 0x03A51574u
+        },
+        {
+            "Zümrüt Yeşili Kokteyl Elbisesi",
+            "Şık zümrüt yeşili kokteyl elbisesi + siyah klasik ayakkabı.",
+            GENDER_FEMALE, 0u, 0x64187FB3u, 0u, 0x01732501u
+        },
+        {
+            "Turuncu Yazlık Kokteyl Elbisesi",
+            "Canlı turuncu yazlık kokteyl elbisesi + beyaz klasik ayakkabı.",
+            GENDER_FEMALE, 0u, 0x14DF89B3u, 0u, 0x095094FEu
+        },
+        {
+            "Siyah Mini Gece Elbisesi #01",
+            "Modern siyah mini gece elbisesi + siyah klasik ayakkabı.",
+            GENDER_FEMALE, 0u, 0x2C868A97u, 0u, 0x01732501u
+        },
+        {
+            "Siyah Mini Gece Elbisesi #02",
+            "Şık siyah mini gece elbisesi #02 + siyah klasik ayakkabı.",
+            GENDER_FEMALE, 0u, 0x2E686ADDu, 0u, 0x0277EB31u
+        },
+        {
+            "Kırmızı Mini Gece Elbisesi",
+            "Dikkat çekici kırmızı mini gece elbisesi + kırmızı ayakkabı.",
+            GENDER_FEMALE, 0u, 0x6970846Au, 0u, 0x4D28A924u
+        },
+        {
+            "Beyaz Mini Gece Elbisesi",
+            "Zarif beyaz mini gece elbisesi + beyaz klasik ayakkabı.",
+            GENDER_FEMALE, 0u, 0x3E552E34u, 0u, 0x095094FEu
+        },
+        {
+            "Mor Gece Mini Elbisesi",
+            "Şık mor gece mini elbisesi + siyah klasik ayakkabı.",
+            GENDER_FEMALE, 0u, 0x219574E1u, 0u, 0x01732501u
+        },
+        {
+            "Lacivert Gece Mini Elbisesi",
+            "Koyu lacivert mini elbise + siyah klasik ayakkabı.",
+            GENDER_FEMALE, 0u, 0xF8A5EB55u, 0u, 0x01732501u
+        },
+        {
+            "Siyah Crop Üst & Dar Siyah Etek",
+            "Siyah dekolte crop üst + siyah dar tüp etek + siyah ayakkabı.",
+            GENDER_FEMALE, 0u, 0x84807AF7u, 0x42E3E18Fu, 0x01732501u
+        },
+        {
+            "Kırmızı Crop Üst & Siyah Kalem Etek",
+            "Kırmızı crop üst + siyah kalem etek + kırmızı klasik ayakkabı.",
+            GENDER_FEMALE, 0u, 0x3AFB1023u, 0x840F48ACu, 0x4D28A924u
+        },
+        {
+            "Beyaz Crop Üst & Kırmızı Kalem Etek",
+            "Beyaz crop üst + kırmızı kalem etek + beyaz klasik ayakkabı.",
+            GENDER_FEMALE, 0u, 0x1546D86Bu, 0x26660A2Au, 0x095094FEu
+        },
+        {
+            "Siyah Kadife Ceket & Crop Gece Kombini",
+            "Siyah kadife ceket + siyah crop üst + siyah dar etek + siyah ayakkabı.",
+            GENDER_FEMALE, 0xB577082Fu, 0x8BCE0286u, 0x42E3E18Fu, 0x01732501u
+        },
+    };
+
+    constexpr int kChicComboCount = (int)(sizeof(kChicCombos) / sizeof(kChicCombos[0]));
+
     // ---- Tekil Takim Elbise Parcalari (Kendi Kombinini Olustur) ----
     constexpr SuitPieceDef kSuitPieces[] = {
         // ---- JASON CEKETLER & BLAZERLAR ----
@@ -260,6 +387,13 @@ namespace sado_suits
         { "Siyah Resmi Gömlek #04",     "Siyah kadın takım gömleği.",                   GENDER_FEMALE, SLOT_SHIRT, 0x249D1F28u },
         { "Haki Resmi Gömlek #03",      "Haki kadın resmi gömleği.",                    GENDER_FEMALE, SLOT_SHIRT, 0x48314B75u },
         { "Klasik Resmi Gömlek #01",    "Düğmeli resmi kadın gömleği.",                 GENDER_FEMALE, SLOT_SHIRT, 0x55136539u },
+        { "Siyah Dekolte Crop Üst #01", "Şık siyah askılı crop üst.",                   GENDER_FEMALE, SLOT_SHIRT, 0x84807AF7u },
+        { "Siyah Dekolte Crop Üst #02", "Alternatif siyah dekolte crop üst.",           GENDER_FEMALE, SLOT_SHIRT, 0x8BCE0286u },
+        { "Kırmızı Dekolte Crop Üst",   "Canlı kırmızı askılı crop üst.",               GENDER_FEMALE, SLOT_SHIRT, 0x3AFB1023u },
+        { "Beyaz Dekolte Crop Üst",     "Şık beyaz askılı crop üst.",                   GENDER_FEMALE, SLOT_SHIRT, 0x1546D86Bu },
+        { "Mor Dekolte Crop Üst",       "Şık mor askılı crop üst.",                     GENDER_FEMALE, SLOT_SHIRT, 0xF1B9B653u },
+        { "Pembe Crop Gömlek",          "Açık pembe şık crop gömlek.",                  GENDER_FEMALE, SLOT_SHIRT, 0x967D4685u },
+        { "Beyaz Crop Gömlek",          "Şık beyaz crop gömlek.",                       GENDER_FEMALE, SLOT_SHIRT, 0x8E967C99u },
 
         // ---- JASON KUMAS PANTOLONLAR ----
         { "Siyah Kumaş Pantolon #01",   "Klasik siyah takım elbise pantolonu.",         GENDER_MALE, SLOT_PANTS, 0x0E4CE3C3u },
@@ -279,6 +413,9 @@ namespace sado_suits
         { "Siyah Kumaş Pantolon #09",   "Alternatif siyah kadın kumaş pantolonu.",      GENDER_FEMALE, SLOT_PANTS, 0xA86884D4u },
         { "Siyah Kalem Etek #01",       "Şık siyah resmi kalem etek.",                  GENDER_FEMALE, SLOT_PANTS, 0x840F48ACu },
         { "Siyah Kalem Etek #02",       "Alternatif siyah kalem etek.",                 GENDER_FEMALE, SLOT_PANTS, 0x880C0CDBu },
+        { "Siyah Dar Tüp Etek #01",     "Şık vücuda oturan siyah tüp etek.",            GENDER_FEMALE, SLOT_PANTS, 0x42E3E18Fu },
+        { "Kırmızı Kalem Etek",         "Şık kırmızı kalem etek.",                      GENDER_FEMALE, SLOT_PANTS, 0x26660A2Au },
+        { "Pembe Kalem Etek",           "Vice City pembe kalem etek.",                  GENDER_FEMALE, SLOT_PANTS, 0xAC75D41Au },
         { "Beyaz Kumaş Pantolon #03",   "Beyaz kadın kumaş pantolonu.",                 GENDER_FEMALE, SLOT_PANTS, 0x85B4BF6Du },
         { "Lacivert Kumaş Pantolon",    "Lacivert kadın kumaş pantolonu.",              GENDER_FEMALE, SLOT_PANTS, 0x83865E92u },
         { "Mavi Kumaş Pantolon",        "Mavi ofis kumaş pantolonu.",                   GENDER_FEMALE, SLOT_PANTS, 0x3573D0FEu },
@@ -323,6 +460,8 @@ namespace sado_suits
     constexpr uint64_t kRvaPinOutfitRecord        = 0x01DB7CA0ull;
     constexpr uint64_t kRvaLookupMetapedOutfit    = 0x0075E940ull;
     constexpr uint64_t kRvaStreamApplyOutfit      = 0x02797AE0ull;
+    constexpr uint64_t kRvaRemoveCategories       = 0x027AB720ull;
+    constexpr uint32_t kCatJackets                = 0xB82D0DBAu;
 
     constexpr uint64_t kOffPedModelInfo           = 0x20ull;
     constexpr uint64_t kOffPedEntityId            = 0x9Cull;
@@ -667,6 +806,36 @@ namespace sado_suits
         }
     }
 
+    // POD-only SEH: Ceket/Blazer kategorisini cikarir (ceket gerektirmeyen gece/dekolte elbisesi giyerken)
+    inline void RemoveJacketCategorySeh(uint64_t base, size_t imgSize, Ped me)
+    {
+        if (!base || imgSize < 0x0B000000ull) return;
+        __try
+        {
+            uint64_t ped = ResolvePlayerPedSeh(base, imgSize, me);
+            if (!IsPtrOk(ped)) return;
+            uint32_t entId = *reinterpret_cast<const uint32_t*>(ped + kOffPedEntityId);
+            if (entId == 0) return;
+            using GetMpDataFn = uint64_t(__fastcall*)(uint32_t);
+            if (!IsPtrOk(reinterpret_cast<GetMpDataFn>(base + kRvaGetPedMetapedData)(entId)))
+                return;
+
+            struct CatSlice16
+            {
+                const uint32_t* ptr;
+                uint32_t count;
+                uint32_t pad;
+            };
+            uint32_t cat = kCatJackets;
+            CatSlice16 slice = { &cat, 1u, 0u };
+            using RemoveCatsFn = void(__fastcall*)(uint64_t, const CatSlice16*, uint8_t*, uint8_t);
+            reinterpret_cast<RemoveCatsFn>(base + kRvaRemoveCategories)(ped, &slice, nullptr, 0x1Du);
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+        }
+    }
+
     // POD-only SEH: Karakteri varsayilan hikaye kiyafetine dondurur (default_outfit_hash = 0x2F6863DD)
     inline bool ResetDefaultOutfitSeh(uint64_t base, size_t imgSize, Ped me)
     {
@@ -714,10 +883,11 @@ namespace sado_suits
 
         void QueueCombo(const SuitComboDef& combo)
         {
-            // Temiz giyinme sirasi: Pantolon -> Ayakkabi -> Gomlek -> Takim Ceket/Blazer
+            // Temiz giyinme sirasi: (ceket yoksa eski ceketi cikar) -> Pantolon -> Ayakkabi -> Gomlek/Elbise -> Ceket
             m_queue.clear();
             m_active.active = false;
             m_cooldownTicks = 0;
+            m_pendingStripJacket = (combo.jacketHash == 0);
             if (combo.pantsHash  != 0) m_queue.push_back(combo.pantsHash);
             if (combo.shoesHash  != 0) m_queue.push_back(combo.shoesHash);
             if (combo.shirtHash  != 0) m_queue.push_back(combo.shirtHash);
@@ -729,12 +899,13 @@ namespace sado_suits
             m_queue.clear();
             m_active.active = false;
             m_cooldownTicks = 0;
+            m_pendingStripJacket = false;
             m_pendingReset = true;
         }
 
         bool HasWork() const
         {
-            return m_pendingReset || m_active.active || !m_queue.empty();
+            return m_pendingReset || m_pendingStripJacket || m_active.active || !m_queue.empty();
         }
 
         // Her karede cagirilir; is yoksa 0 maliyetle doner.
@@ -747,6 +918,14 @@ namespace sado_suits
             {
                 m_pendingReset = false;
                 return ResetDefaultOutfitSeh(base, imgSize, me) ? -1 : 0;
+            }
+
+            if (m_pendingStripJacket)
+            {
+                m_pendingStripJacket = false;
+                RemoveJacketCategorySeh(base, imgSize, me);
+                m_cooldownTicks = 3;
+                return 0;
             }
 
             if (m_cooldownTicks > 0)
@@ -785,5 +964,6 @@ namespace sado_suits
         ActiveStream m_active = {};
         int m_cooldownTicks = 0;
         bool m_pendingReset = false;
+        bool m_pendingStripJacket = false;
     };
 }
