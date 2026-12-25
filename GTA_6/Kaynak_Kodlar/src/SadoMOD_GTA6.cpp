@@ -77,10 +77,10 @@ namespace
     constexpr int kMenuItemCount = 12;
     constexpr int kPlayerMenuItemCount = 12;
     constexpr int kVisualMenuItemCount = 8;
-    constexpr int kFlyMenuItemCount = 7;
+    constexpr int kFlyMenuItemCount = 3;
     constexpr int kWeatherMenuItemCount = 15;
     constexpr int kBodyShapeMenuItemCount = 16;
-    constexpr int kSettingsMenuItemCount = 10;
+    constexpr int kSettingsMenuItemCount = 11;
     constexpr int kWeaponHeaderRows = 6;
     constexpr int kSuitHeaderRows = 4;
     constexpr int kStyleHeaderRows = 3;
@@ -210,9 +210,10 @@ namespace
     int  g_UiBgOpacityIndex   = 7;      // 0..7 (%30..%96) Arka Plan Opakligi
     int  g_UiCursorSizeIndex  = 2;      // 0=Normal, 1=Orta, 2=Buyuk, 3=Cok Buyuk, 4=Dev
     int  g_UiCursorColorIndex = 1;      // 0=Beyaz, 1=Sari, 2=Yesil, 3=Turkuaz, 4=Kirmizi, 5=Pembe, 6=Turuncu
-    int  g_UiTextColorIndex   = 0;      // 0=Beyaz, 1=Sari, 2=Turuncu, 3=Yesil, 4=Mavi
-    bool g_UiSoundsEnabled    = true;   // Menu ses efektleri (varsayilan acik)
-    int  g_UiSoundVolIndex    = 3;      // 0=Kapali, 1=%25, 2=%50, 3=%75, 4=%100
+    int  g_UiTextColorIndex     = 0;      // 0=Beyaz, 1=Sari, 2=Turuncu, 3=Yesil, 4=Mavi
+    bool g_UiSoundsEnabled      = true;   // Menu ses efektleri (varsayilan acik)
+    bool g_UiWheelSoundsEnabled = true;   // Mouse tekerlegi ses efektleri (yukari/asagi)
+    int  g_UiSoundVolIndex      = 3;      // 0=Kapali, 1=%25, 2=%50, 3=%75, 4=%100
     int  g_MenuToggleKeyIndex = 0;      // 0=F5, 1=F1
     sado_sfx::Player g_MenuSfx;
 
@@ -693,6 +694,7 @@ namespace
         std::fprintf(f, "ui_cursor_color=%d\n", g_UiCursorColorIndex);
         std::fprintf(f, "ui_text_color=%d\n", g_UiTextColorIndex);
         std::fprintf(f, "ui_sounds_enabled=%d\n", g_UiSoundsEnabled ? 1 : 0);
+        std::fprintf(f, "ui_wheel_sounds=%d\n", g_UiWheelSoundsEnabled ? 1 : 0);
         std::fprintf(f, "ui_sound_vol=%d\n", g_UiSoundVolIndex);
         std::fprintf(f, "ui_menu_key=%d\n", g_MenuToggleKeyIndex);
         std::fprintf(f, "spawn_warp_in=%d\n", g_SpawnWarpIn ? 1 : 0);
@@ -770,6 +772,7 @@ namespace
                 else if (std::strcmp(key, "ui_cursor_color") == 0) g_UiCursorColorIndex = std::clamp(val, 0, 6);
                 else if (std::strcmp(key, "ui_text_color") == 0) g_UiTextColorIndex = std::clamp(val, 0, 4);
                 else if (std::strcmp(key, "ui_sounds_enabled") == 0) g_UiSoundsEnabled = (val != 0);
+                else if (std::strcmp(key, "ui_wheel_sounds") == 0) g_UiWheelSoundsEnabled = (val != 0);
                 else if (std::strcmp(key, "ui_sound_vol") == 0) g_UiSoundVolIndex = std::clamp(val, 0, 4);
                 else if (std::strcmp(key, "ui_menu_key") == 0) g_MenuToggleKeyIndex = std::clamp(val, 0, 1);
                 else if (std::strcmp(key, "spawn_warp_in") == 0) g_SpawnWarpIn = (val != 0);
@@ -4732,33 +4735,9 @@ namespace
     {
         switch (index)
         {
-        case 0:
-            g_FlyModeEnabled = !g_FlyModeEnabled;
-            if (!g_FlyModeEnabled)
-            {
-                ReleaseFlyEntity(me);
-                ShowToast("Uçma Modu Kapatıldı", 0xFBBF24FFu);
-            }
-            else
-            {
-                if (g_SadoNoclip.Enabled())
-                    g_SadoNoclip.SetEnabled(false);
-                ShowToast("Uçma Modu Açık • SPACE / E: Yukarı • CTRL / Q / C: Aşağı • F6: Kapat", 0x00E599FFu, 4.0);
-            }
-            break;
-        case 1:
-            g_FlySpeedIndex = (g_FlySpeedIndex + dir + 4) % 4;
-            break;
-        case 2:
-            g_FlyCamMode = (g_FlyCamMode + 1) % 2;
-            if (g_FlyCamMode == 0)
-                DestroyFlyCamera();
-            else
-                g_FlyMouseInit = false;
-            break;
-        case 3: {
+        case 0: {
             bool wantOn = !g_SadoNoclip.Enabled();
-            if (wantOn && g_FlyModeEnabled)
+            if (g_FlyModeEnabled)
             {
                 g_FlyModeEnabled = false;
                 ReleaseFlyEntity(me);
@@ -4772,14 +4751,11 @@ namespace
                 ShowToast("[SadoMOD] SERBEST UÇUŞ AÇILAMADI!", 0xFF5A5AFFu);
             break;
         }
-        case 4:
+        case 1:
             g_SadoNoclip.StepSpeed(dir);
             break;
-        case 5:
+        case 2:
             g_SadoNoclip.StepTransparency(dir);
-            break;
-        case 6:
-            g_F6FlyMode = (g_F6FlyMode + 1) % 2;
             break;
         default:
             break;
@@ -5080,46 +5056,21 @@ namespace
         switch (index)
         {
         case 0:
-            *outLabel = "Uçma Modu (Klasik)";
-            *outDesc = "SPACE / E: Yukarı  |  CTRL / Q / C: Aşağı  |  SHIFT: Hızlı  |  F6: Kapat";
-            setBool(g_FlyModeEnabled);
-            break;
-        case 1: {
-            static const char* const v[] = { "‹ Yavaş ›", "‹ Normal ›", "‹ Hızlı ›", "‹ Çok Hızlı ›" };
-            *outLabel = "Uçma Hızı";
-            *outDesc = "Klasik uçma modundaki hareket hızını ayarlar.";
-            std::snprintf(outVal, valCap, "%s", v[std::clamp(g_FlySpeedIndex, 0, 3)]);
-            *outCol = 0x38BDF8FFu;
-            break;
-        }
-        case 2:
-            *outLabel = "Kamera Modu";
-            *outDesc = "Doğal Oyun Kamerası veya %10 hassasiyetli 360° Serbest Mouse.";
-            std::snprintf(outVal, valCap, "%s", (g_FlyCamMode == 1) ? "‹ Serbest Mouse ›" : "‹ Doğal Kamera ›");
-            *outCol = 0x38BDF8FFu;
-            break;
-        case 3:
-            *outLabel = "Serbest Uçuş (Noclip)";
-            *outDesc = "Yaya veya araçla duvarlardan geçerek uçun (WASD, Space/Ctrl, Shift hızlı, Alt yavaş, F6 ile aç/kapat).";
+            *outLabel = "Serbest Uçuş (Noclip) (F6)";
+            *outDesc = "Yaya veya araçla duvarlardan geçerek fare/WASD ile uçun (Space/Ctrl yukarı-aşağı, Shift hızlı, Alt yavaş, F6 ile aç/kapat).";
             setBool(g_SadoNoclip.Enabled());
             break;
-        case 4:
-            *outLabel = "Noclip Uçuş Hızı";
+        case 1:
+            *outLabel = "Uçuş Hızı";
             *outDesc = "Serbest Uçuş (Noclip) hız çarpanı (0.1x – 10.0x, Sol / Sağ ok ile ayarlayın).";
             std::snprintf(outVal, valCap, "‹ %.1fx ›", g_SadoNoclip.SpeedFactor());
             *outCol = 0x38BDF8FFu;
             break;
-        case 5:
-            *outLabel = "Noclip Saydamlığı";
+        case 2:
+            *outLabel = "Uçuş Saydamlığı";
             *outDesc = "Serbest Uçuş açıkken karakter, araç ve silahların saydamlığı (%0 – %100, Sol / Sağ ok).";
             std::snprintf(outVal, valCap, "‹ %%%d ›", g_SadoNoclip.Transparency());
             *outCol = 0x38BDF8FFu;
-            break;
-        case 6:
-            *outLabel = "F6 Kısayol Modu";
-            *outDesc = "F6 tuşuna bastığınızda hangi uçuş modunun açılacağını seçin (F6 açık olanı her zaman kapatır).";
-            std::snprintf(outVal, valCap, "%s", (g_F6FlyMode == 1) ? "‹ Serbest Uçuş ›" : "‹ Klasik Uçma ›");
-            *outCol = 0xFBBF24FFu;
             break;
         default:
             *outLabel = "";
@@ -7334,10 +7285,14 @@ namespace
             SaveSettings();
             break;
         case 8:
-            g_UiSoundVolIndex = std::clamp(g_UiSoundVolIndex + dir, 0, 4);
+            g_UiWheelSoundsEnabled = !g_UiWheelSoundsEnabled;
             SaveSettings();
             break;
         case 9:
+            g_UiSoundVolIndex = std::clamp(g_UiSoundVolIndex + dir, 0, 4);
+            SaveSettings();
+            break;
+        case 10:
             g_MenuToggleKeyIndex = (g_MenuToggleKeyIndex + 1) % 2;
             SaveSettings();
             ShowToast(g_MenuToggleKeyIndex == 1
@@ -7447,7 +7402,13 @@ namespace
             std::snprintf(outVal, valCap, "%s", g_UiSoundsEnabled ? "● AÇIK" : "○ KAPALI");
             *outCol = g_UiSoundsEnabled ? 0x2EE88AFFu : 0x94A3B8FFu;
             break;
-        case 8: {
+        case 8:
+            *outLabel = "Tekerlek Sesleri";
+            *outDesc = "Menü seçeneklerinde fare tekerleği ile yukarı/aşağı gezerken özel tekerlek seslerini çalar.";
+            std::snprintf(outVal, valCap, "%s", g_UiWheelSoundsEnabled ? "● AÇIK" : "○ KAPALI");
+            *outCol = g_UiWheelSoundsEnabled ? 0x2EE88AFFu : 0x94A3B8FFu;
+            break;
+        case 9: {
             static const char* const kVolLabels[5] = {
                 "‹ Kapalı ›", "‹ %25 ›", "‹ %50 ›", "‹ %75 ›", "‹ %100 ›"
             };
@@ -7457,7 +7418,7 @@ namespace
             *outCol = (g_UiSoundsEnabled && g_UiSoundVolIndex > 0) ? 0x2EE88AFFu : 0x94A3B8FFu;
             break;
         }
-        case 9:
+        case 10:
             *outLabel = "Menü Açma Tuşu";
             *outDesc = "SadoMOD menüsünü açıp kapatmak için kullanılacak kısayol tuşunu seçin (F5 veya F1).";
             std::snprintf(outVal, valCap, "‹ %s ›", CurrentMenuToggleKeyName());
@@ -7808,6 +7769,8 @@ namespace
 
     void DrawCustomCursor(float mx, float my)
     {
+        if (!g_MenuOpen)
+            return;
         static constexpr float kSizesPx[5] = { 22.0f, 30.0f, 40.0f, 52.0f, 66.0f };
         float px = kSizesPx[std::clamp(g_UiCursorSizeIndex, 0, 4)];
         float sx = PxX(px);
@@ -9577,37 +9540,24 @@ namespace
         }
         if (ConsumeKeyJustPressed(VK_F6))
         {
-            if (g_SadoNoclip.Enabled())
-            {
-                g_SadoNoclip.SetEnabled(false);
-                PlayMenuSfx(sado_sfx::SFX_OFF);
-                ShowToast("[SadoMOD] SERBEST UÇUŞ (NOCLIP): KAPALI", 0xFBBF24FFu);
-            }
-            else if (g_FlyModeEnabled)
+            if (g_FlyModeEnabled)
             {
                 g_FlyModeEnabled = false;
                 ReleaseFlyEntity(me);
-                PlayMenuSfx(sado_sfx::SFX_OFF);
-                ShowToast("Uçma Modu Kapatıldı", 0xFBBF24FFu);
             }
-            else if (g_F6FlyMode == 1)
+            bool wantOn = !g_SadoNoclip.Enabled();
+            if (g_SadoNoclip.SetEnabled(wantOn))
             {
-                if (g_SadoNoclip.SetEnabled(true))
-                {
-                    PlayMenuSfx(sado_sfx::SFX_ON);
-                    ShowToast("[SadoMOD] SERBEST UÇUŞ (NOCLIP): AÇIK • WASD / Space / Ctrl • F6: Kapat", 0x2EE88AFFu, 3.8);
-                }
-                else
-                {
-                    PlayMenuSfx(sado_sfx::SFX_OFF);
-                    ShowToast("[SadoMOD] SERBEST UÇUŞ AÇILAMADI!", 0xFF5A5AFFu);
-                }
+                PlayMenuSfx(wantOn ? sado_sfx::SFX_ON : sado_sfx::SFX_OFF);
+                ShowToast(wantOn
+                    ? "[SadoMOD] SERBEST UÇUŞ (NOCLIP): AÇIK • WASD / Space / Ctrl • F6: Kapat"
+                    : "[SadoMOD] SERBEST UÇUŞ (NOCLIP): KAPALI",
+                    wantOn ? 0x2EE88AFFu : 0xFBBF24FFu, 3.8);
             }
             else
             {
-                g_FlyModeEnabled = true;
-                PlayMenuSfx(sado_sfx::SFX_ON);
-                ShowToast("Uçma Modu Açık • SPACE / E: Yukarı • CTRL / Q / C: Aşağı • F6: Kapat", 0x00E599FFu, 4.0);
+                PlayMenuSfx(sado_sfx::SFX_OFF);
+                ShowToast("[SadoMOD] SERBEST UÇUŞ AÇILAMADI!", 0xFF5A5AFFu);
             }
         }
         if (ConsumeKeyJustPressed(VK_F7))
@@ -9632,7 +9582,7 @@ namespace
                 blockGameKey(menuVk);
                 blockGameKey(VK_ESCAPE);
                 blockGameKey(VK_BACK);
-                blockGameInput(VH_BLOCK_PAD_NAV);
+                blockGameInput(VH_BLOCK_PAD_NAV | VH_BLOCK_MOUSE);
             }
             return;
         }
@@ -9749,24 +9699,31 @@ namespace
                     if (idxPtr && scrollPtr && ms.x >= L.contentX && ms.x <= (L.contentX + L.contentW) &&
                         ms.y >= L.listY && ms.y <= (L.listY + L.listH))
                     {
+                        bool wheeled = false;
                         if (dWheel >= 120)
                         {
-                            *idxPtr = std::max(0, *idxPtr - 2);
+                            wheeled = true;
+                            int prevIdx = *idxPtr;
+                            *idxPtr = std::max(0, *idxPtr - 1);
                             ClampMenuScroll(*idxPtr, *scrollPtr, totalItems);
-                            PlayMenuSfx(sado_sfx::SFX_TAB);
+                            if (*idxPtr != prevIdx && g_UiWheelSoundsEnabled)
+                                PlayMenuSfx(sado_sfx::SFX_WHEEL_UP);
                         }
                         else if (dWheel <= -120)
                         {
-                            *idxPtr = std::min(totalItems - 1, *idxPtr + 2);
+                            wheeled = true;
+                            int prevIdx = *idxPtr;
+                            *idxPtr = std::min(totalItems - 1, *idxPtr + 1);
                             ClampMenuScroll(*idxPtr, *scrollPtr, totalItems);
-                            PlayMenuSfx(sado_sfx::SFX_TAB);
+                            if (*idxPtr != prevIdx && g_UiWheelSoundsEnabled)
+                                PlayMenuSfx(sado_sfx::SFX_WHEEL_DOWN);
                         }
 
                         int slot = static_cast<int>((ms.y - L.listY) / L.rowH);
                         int hitIdx = *scrollPtr + slot;
                         if (slot >= 0 && slot < L.visSlots && hitIdx >= 0 && hitIdx < totalItems)
                         {
-                            if (moved || leftClick || rightClick)
+                            if ((!wheeled && moved) || leftClick || rightClick)
                             {
                                 g_ModernSidebarFocus = false;
                                 *idxPtr = hitIdx;
