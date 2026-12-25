@@ -13,8 +13,7 @@ NVIDIA DLSS Frame Generation (Streamline / MFGUnlocker) ile tam uyumludur.
   F2          : Serbest Ucus (Noclip) Ac / Kapat (Dogal 360° fare kamerasi)
   F3          : Dusman Isaretci (ESP) Ac / Kapat
   F4          : 1. Sahis Kamera (FPS) Ac / Kapat (Yaya)
-  F7          : Harita Isaretine (Waypoint) Guvenli Isinlanma
-  F8          : Aydinlik Gunduz Kilidi (12:00 + Gunesli Hava) Ac / Kapat
+  F8          : Hava Durumu Degistir (24 GTA 6 hava durumu arasinda sirayla gecer)
   Insert      : ViceHook Hot-Reload (oyunu kapatmadan modu yeniler)
 
 ------------------------------------------------------------------------
@@ -46,15 +45,15 @@ NVIDIA DLSS Frame Generation (Streamline / MFGUnlocker) ile tam uyumludur.
     ve tekerlek sesleri ayri ac/kapat + %25-%100 seviye) + F5 / F1 Menu
     Acma Tusu secimi.
   * Kisa sekme basliklari (12 sekme): Oyuncu (Olumsuzluk, Polis Aranmasi,
-    Hasarsiz Arac Tamiri, 1. Sahis Kamera [F4], Dogal Hizli Bacak
-    Animasyonlu 1.0x-5.0x Hizli Kosma, 3m-30m Yuksek Ziplama + Patlayici
-    Inis, 5 silah secenekli ve oyuncunun saldirdigi hedefe aninda ates
-    eden 3'e kadar Silahli Koruma, Canli Bakiye ile Cuzdana Para Cekme &
-    BuckMe Bankaya Yatirma), Silahlar (Sinirsiz Mermi, 106 Silah, Elimdeki
-    Silahi Birak), Vucut, Kiyafet, Stil (Kisa/Orta/Uzun Sac, 28 Canli Sac
-    Rengi, Sakal & Biyik, Gozluk, Saat, Sapka), Gorunum, Ucus (SadoVI
-    birebir dogal 360° fare kamerali Serbest Ucus Noclip [F2], 0.1x-10x
-    hiz, %0-%100 saydamlik), Araclar, Harita, Hava, Gorevler ve Ayarlar.
+    Hasarsiz Arac Tamiri, 1. Sahis Kamera [F4], Silah Eli [Sag El / Sol El],
+    3m-30m Yuksek Ziplama + Patlayici Inis, 5 silah secenekli ve oyuncunun
+    saldirdigi hedefe aninda ates eden 3'e kadar Silahli Koruma, Canli Bakiye
+    ile Cuzdana Para Cekme & BuckMe Bankaya Yatirma), Silahlar (Sinirsiz
+    Mermi, 106 Silah, Elimdeki Silahi Birak), Vucut, Kiyafet, Stil (Kisa/
+    Orta/Uzun Sac, 28 Canli Sac Rengi, Sakal & Biyik, Gozluk, Saat, Sapka),
+    Gorunum, Ucus (SadoVI birebir dogal 360° fare kamerali Serbest Ucus
+    Noclip [F2], 0.1x-10x hiz, %0-%100 saydamlik), Araclar, Harita, Hava
+    (F8 ile 24 hava durumu gecisi), Gorevler ve Ayarlar.
   * 290+ araclik kategorili ve canli aramali Arac Cagir alt menusu.
   * 106 dogrulanmis silahlik Silahlar alt menusu: 14 kategori + canli A-Z
     arama + "Elimdeki Silahi Birak" (2'li silah slotunda yer acma) +
@@ -72,7 +71,7 @@ NVIDIA DLSS Frame Generation (Streamline / MFGUnlocker) ile tam uyumludur.
     tusla Ciplak (tamamen kiyafetsiz, ic camasiri/bikini dahil kaldirir) +
     tekil parcalar (Ceket, Gomlek/Crop, Pantolon/Etek/Sort, Ayakkabi/Sneaker)
     ve tek tusla Orijinal Kiyafete Don.
-  * 206 mekanlik Hizli Isinlanma alt menusu (Isarete Git [F7], Isaret
+  * 206 mekanlik Hizli Isinlanma alt menusu (Isarete Git, Isaret
     Degisince Otomatik Isinlan [150m varis korumali + 3 tekrar], SadoVI
     birebir Serbest Ucus [Noclip] — yaya/arac duvarlardan gecme, 0.1x-10x
     Ucus Hizi, %0-%100 Ucus Saydamligi, Shift 4x hizli / Alt 0.25x yavas,

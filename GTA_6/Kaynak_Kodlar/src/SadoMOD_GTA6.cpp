@@ -198,6 +198,9 @@ namespace
     bool g_GodModeEnabled     = true;   // Karakter Olumsuzlugu + Dusmeme + Sinirsiz Dayaniklilik
     bool g_VehicleGodRepairEnabled = false; // Arac Tamiri & Hasarsizlik (Acik=hasar almaz, Kapali=hasar alir)
     bool g_FirstPersonEnabled = false;  // F4: 1. Sahis Kamera Modu (Yaya)
+    int  g_WeaponHandIndex    = 0;      // 0=Sag El, 1=Sol El
+    bool g_PendingApplyWeaponHand = false;
+    uint32_t g_LastAutoHandWep = 0;
     bool g_InfiniteAmmoEnabled = true;  // Sinirsiz Sarjor / Mermi
     bool g_NeverWantedEnabled = true;   // Polis Aranmasi Kapali (true=Aranma Yok, false=Normal Aranma)
     bool g_FlyModeEnabled     = false;  // F2: Serbest Ucma Modu (Noclip)
@@ -361,14 +364,12 @@ namespace
     std::vector<int> g_SuitVisibleIndices;
     sado_suits::Engine g_SuitEngine;
 
-    // Oyuncu Ek Ozellikleri: Hizli Kosma, Hizli Yuzme, Yuksek Ziplama, Silahli Koruma
-    int  g_RunSpeedIndex = 0;            // 0=1.0x, 1=1.2x, 2=1.4x, 3=1.6x, 4=2.0x, 5=2.5x
+    // Oyuncu Ek Ozellikleri: Yuksek Ziplama, Silahli Koruma
     int  g_SwimSpeedIndex = 0;           // 0=1.0x, 1=1.2x, 2=1.4x, 3=1.6x, 4=2.0x, 5=2.5x
     int  g_SuperJumpIndex = 0;           // 0=Kapali, 1=3m, 2=5m, 3=8m, 4=12m, 5=20m, 6=30m
     bool g_SuperJumpExplosive = false;   // Yuksek ziplama patlayici inis
     int  g_BodyguardWeaponIdx = 0;       // 0=Taarruz, 1=Hafif Makineli, 2=Pompali, 3=Tabanca, 4=Makineli Tufek
     sado_jump::Engine g_SuperJumpEngine;
-    bool g_MoveRateApplied = false;
     struct ActiveBodyguard
     {
         Ped ped{};
@@ -726,11 +727,11 @@ namespace
         std::fprintf(f, "noclip_speed_tenths=%d\n", g_SadoNoclip.SpeedTenths());
         std::fprintf(f, "noclip_transparency=%d\n", g_SadoNoclip.Transparency());
         std::fprintf(f, "f6_fly_mode=%d\n", g_F6FlyMode);
-        std::fprintf(f, "run_speed=%d\n", g_RunSpeedIndex);
         std::fprintf(f, "swim_speed=%d\n", g_SwimSpeedIndex);
         std::fprintf(f, "super_jump=%d\n", g_SuperJumpIndex);
         std::fprintf(f, "super_jump_explosive=%d\n", g_SuperJumpExplosive ? 1 : 0);
         std::fprintf(f, "guard_weapon=%d\n", g_BodyguardWeaponIdx);
+        std::fprintf(f, "weapon_hand=%d\n", g_WeaponHandIndex);
         std::fclose(f);
     }
 
@@ -800,11 +801,11 @@ namespace
                 else if (std::strcmp(key, "noclip_speed_tenths") == 0) g_SadoNoclip.SetSpeedTenths(val);
                 else if (std::strcmp(key, "noclip_transparency") == 0) g_SadoNoclip.SetTransparency(val);
                 else if (std::strcmp(key, "f6_fly_mode") == 0) g_F6FlyMode = std::clamp(val, 0, 1);
-                else if (std::strcmp(key, "run_speed") == 0) g_RunSpeedIndex = std::clamp(val, 0, 5);
                 else if (std::strcmp(key, "swim_speed") == 0) g_SwimSpeedIndex = std::clamp(val, 0, 5);
                 else if (std::strcmp(key, "super_jump") == 0) g_SuperJumpIndex = std::clamp(val, 0, 6);
                 else if (std::strcmp(key, "super_jump_explosive") == 0) g_SuperJumpExplosive = (val != 0);
                 else if (std::strcmp(key, "guard_weapon") == 0) g_BodyguardWeaponIdx = std::clamp(val, 0, 4);
+                else if (std::strcmp(key, "weapon_hand") == 0) g_WeaponHandIndex = std::clamp(val, 0, 1);
             }
         }
         std::fclose(f);
@@ -866,7 +867,7 @@ namespace
     bool IsDebouncedToggleKey(DWORD key)
     {
         return key == VK_F1 || key == VK_F5 || key == VK_F2 || key == VK_F3 ||
-               key == VK_F4 || key == VK_F7 || key == VK_F8;
+               key == VK_F4 || key == VK_F8;
     }
 
     void OnKeyboardMessage(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow)
@@ -917,7 +918,7 @@ namespace
         if (!gameInView())
             return;
         const int watchKeys[] = {
-            VK_F1, VK_F2, VK_F3, VK_F4, VK_F5, VK_F7, VK_F8,
+            VK_F1, VK_F2, VK_F3, VK_F4, VK_F5, VK_F8,
             VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT, VK_RETURN, VK_BACK, VK_ESCAPE,
             VK_NUMPAD8, VK_NUMPAD2, VK_NUMPAD4, VK_NUMPAD6, VK_NUMPAD5, VK_NUMPAD0
         };
@@ -1084,18 +1085,45 @@ namespace
     }
 
     // ---- Olay / Silah / Can / Polis Yardimcilari ----
-    uint32_t GetCurrentWeaponSafe(const Ped& p)
+    uint32_t GetCurrentWeaponSafe(const Ped& p, int attachPoint = 0)
     {
         if (!SafeNativeExists(kNidGetCurrentPedWeapon))
             return 0;
         alignas(16) uint64_t out[2] = {};
-        vh::invoke<uint64_t>(kNidGetCurrentPedWeapon, p, out, 0, FALSE);
+        vh::invoke<uint64_t>(kNidGetCurrentPedWeapon, p, out, attachPoint, FALSE);
         return static_cast<uint32_t>(out[0]);
+    }
+
+    uint32_t GetAnyHeldWeaponSafe(const Ped& p, int* outAttachPoint = nullptr)
+    {
+        const uint32_t unarmed = Joaat("WEAPON_UNARMED");
+        int primaryFirst = (g_WeaponHandIndex == 1) ? 1 : 0;
+        int secondTry    = 1 - primaryFirst;
+        uint32_t w = GetCurrentWeaponSafe(p, primaryFirst);
+        if (w != 0 && w != unarmed)
+        {
+            if (outAttachPoint) *outAttachPoint = primaryFirst;
+            return w;
+        }
+        w = GetCurrentWeaponSafe(p, secondTry);
+        if (w != 0 && w != unarmed)
+        {
+            if (outAttachPoint) *outAttachPoint = secondTry;
+            return w;
+        }
+        w = WEAPON::_GET_PED_CURRENT_HELD_WEAPON(p);
+        if (w != 0 && w != unarmed)
+        {
+            if (outAttachPoint) *outAttachPoint = 0;
+            return w;
+        }
+        if (outAttachPoint) *outAttachPoint = 0;
+        return 0;
     }
 
     void FillCurrentAmmoSafe(const Ped& p)
     {
-        uint32_t w = GetCurrentWeaponSafe(p);
+        uint32_t w = GetAnyHeldWeaponSafe(p);
         if (w == 0 || w == Joaat("WEAPON_UNARMED"))
             return;
         uint32_t ammoType = WEAPON::GET_PED_AMMO_TYPE_FROM_WEAPON(p, w);
@@ -2796,7 +2824,7 @@ namespace
         }
     }
 
-    // ---- Hizli Kosma / Yuzme, Para Cekme & Silahli Koruma Yardimcilari ----
+    // ---- Para Cekme & Silahli Koruma Yardimcilari ----
     static constexpr float kMoveSpeedMults[6] = { 1.0f, 1.5f, 2.0f, 2.5f, 3.5f, 5.0f };
     static constexpr float kSuperJumpHeights[7] = { 0.0f, 3.0f, 5.0f, 8.0f, 12.0f, 20.0f, 30.0f };
     static constexpr int64_t kMoneyPresets[8] = { 1000, 5000, 10000, 50000, 100000, 250000, 1000000, 5000000 };
@@ -2919,74 +2947,6 @@ namespace
             if (SafeExists(bg.ped) && !IsPedDeadOrDown(bg.ped))
                 ++n;
         return n;
-    }
-
-    void ApplyMoveSpeedTick(const Ped& me, float dt)
-    {
-        (void)dt;
-        if (!SafeExists(me) || IsPedDeadOrDown(me))
-            return;
-
-        int idx = std::clamp(g_RunSpeedIndex, 0, 5);
-        bool blocked = g_FlyModeEnabled || g_SadoNoclip.Enabled() || g_TeleportBusy || g_MenuOpen;
-        bool onFoot = (PED::IS_PED_ON_FOOT(me) != FALSE);
-        bool swimming = (PED::IS_PED_SWIMMING(me) != FALSE);
-
-        if (idx <= 0 || blocked || !onFoot || swimming)
-        {
-            if (g_MoveRateApplied)
-            {
-                PED::SET_PED_MOVE_RATE_OVERRIDE(me, 1.0f);
-                if (idx <= 0)
-                    PED::_SET_STAMINA_DEPLETION_MULTIPLIER(me, 1.0f);
-                g_MoveRateApplied = false;
-            }
-            return;
-        }
-
-        if (PED::IS_PED_RAGDOLL(me) != FALSE || PED::IS_PED_CLIMBING(me) != FALSE ||
-            PED::_IS_PED_CLIMBING_LADDER(me) != FALSE || ENTITY::IS_ENTITY_IN_AIR(me) != FALSE ||
-            PED::IS_PED_FALLING(me) != FALSE)
-        {
-            if (g_MoveRateApplied)
-            {
-                PED::SET_PED_MOVE_RATE_OVERRIDE(me, 1.0f);
-                g_MoveRateApplied = false;
-            }
-            return;
-        }
-
-        // Karakter hareket halindeyken (WASD / sol analog / kosma hizi > 0.25) dogal bacak animasyonu + kok hareketini hizlandir
-        bool movingInput = IsKeyHeld('W') || IsKeyHeld('A') || IsKeyHeld('S') || IsKeyHeld('D');
-        if (!movingInput)
-        {
-            VhPad pad{};
-            if (getPadState(&pad))
-            {
-                float lx = static_cast<float>(pad.thumbLX) / 32767.0f;
-                float ly = static_cast<float>(pad.thumbLY) / 32767.0f;
-                if (std::hypot(lx, ly) > 0.18f)
-                    movingInput = true;
-            }
-        }
-        bool isMoving = movingInput || (ENTITY::GET_ENTITY_SPEED(me) > 0.25f) || (TASK::IS_PED_SPRINTING(me) != FALSE);
-        if (!isMoving)
-        {
-            if (g_MoveRateApplied)
-            {
-                PED::SET_PED_MOVE_RATE_OVERRIDE(me, 1.0f);
-                g_MoveRateApplied = false;
-            }
-            return;
-        }
-
-        // 100% dogal karakter kontrolu + hizli bacak kosusu (kayma/isinlanma yok, gercek RAGE 9 root-motion hizlandirma)
-        static constexpr float kRunRateMults[6] = { 1.0f, 1.5f, 2.0f, 3.0f, 4.0f, 5.0f };
-        ENTITY::SET_ENTITY_MAX_SPEED(me, 100.0f);
-        PED::SET_PED_MOVE_RATE_OVERRIDE(me, kRunRateMults[idx]);
-        PED::_SET_STAMINA_DEPLETION_MULTIPLIER(me, 0.0f);
-        PED::_RESTORE_PED_STAMINA(me, 100.0f);
-        g_MoveRateApplied = true;
     }
 
     static constexpr int kGuardWeaponCount = 5;
@@ -3628,7 +3588,7 @@ namespace
         if (PLAYER::IS_PLAYER_FREE_AIMING(playerIdx) != FALSE ||
             PLAYER::IS_PLAYER_TARGETTING_ANYTHING(playerIdx) != FALSE)
             return true;
-        uint32_t w = GetCurrentWeaponSafe(me);
+        uint32_t w = GetAnyHeldWeaponSafe(me);
         return (w != 0 && w != Joaat("WEAPON_UNARMED"));
     }
 
@@ -4373,7 +4333,7 @@ namespace
     {
         if (index == 0)
         {
-            *outLabel = "İşarete Git (F7)";
+            *outLabel = "İşarete Git";
             *outDesc = "Haritadaki işaretli noktaya (Waypoint) zemini bekleyerek güvenle ışınlar.";
             std::snprintf(outVal, valCap, "⏎ GİT");
             *outCol = 0xFBBF24FFu;
@@ -4666,8 +4626,9 @@ namespace
             SetFirstPersonCamera(me, !g_FirstPersonEnabled, true);
             return;
         case 4:
-            g_RunSpeedIndex = (g_RunSpeedIndex + dir + 6) % 6;
-            ApplyMoveSpeedTick(me, 0.016f);
+            g_WeaponHandIndex = (g_WeaponHandIndex + dir + 2) % 2;
+            g_PendingApplyWeaponHand = true;
+            g_LastAutoHandWep = 0;
             break;
         case 5:
             g_SuperJumpIndex = (g_SuperJumpIndex + dir + 7) % 7;
@@ -4790,7 +4751,7 @@ namespace
         {
         case 0:
             *outLabel = "Oyuncu & Koruma";
-            *outDesc = "Ölümsüzlük, polis, araç tamiri, jet hızlı koşma, yüksek zıplama, silahlı koruma ve para çekme.";
+            *outDesc = "Ölümsüzlük, polis, araç tamiri, 1. şahıs kamera, yüksek zıplama, silahlı koruma ve para çekme.";
             std::snprintf(outVal, valCap, "AÇ ▸");
             *outCol = 0x2EE88AFFu;
             break;
@@ -4838,13 +4799,13 @@ namespace
             break;
         case 8:
             *outLabel = "Işınlanma";
-            *outDesc = "İşarete git (F7), otomatik işaret ışınlama, 206 mekan ve favoriler.";
+            *outDesc = "İşaret değişince otomatik ışınlan, 206 mekan ve favoriler.";
             std::snprintf(outVal, valCap, "%s", g_AutoWaypointEnabled ? "● AÇIK ▸" : "AÇ ▸");
             *outCol = g_AutoWaypointEnabled ? 0x2EE88AFFu : 0x00E599FFu;
             break;
         case 9:
             *outLabel = "Hava Durumu";
-            *outDesc = "24 hava durumu, gündüz kilidi (F8), yağmur, rüzgar, dalga, saat ve görüş.";
+            *outDesc = "24 hava durumu (F8), gündüz kilidi, yağmur, rüzgar, dalga, saat ve görüş.";
             std::snprintf(outVal, valCap, "AÇ ▸");
             *outCol = 0xBAE6FDFFu;
             break;
@@ -4899,17 +4860,12 @@ namespace
             *outDesc = "Yaya iken birinci şahıs (FPS) kamera açısını açar veya kapatır. Oyun içinde F4 ile de geçiş yapabilirsiniz.";
             setBool(g_FirstPersonEnabled);
             break;
-        case 4: {
-            static const char* const kRuns[6] = {
-                "‹ Normal (1.0x) ›", "‹ 1.5x (Hızlı) ›", "‹ 2.0x (Çok Hızlı) ›",
-                "‹ 3.0x (Süper) ›", "‹ 4.0x (Turbo) ›", "‹ 5.0x (JET!) ›"
-            };
-            *outLabel = "Hızlı Koşma";
-            *outDesc = "Gerçek hızlı koşma animasyonu! Karakteri normal kontrol ederken bacakları çok hızlı koşar.";
-            std::snprintf(outVal, valCap, "%s", kRuns[std::clamp(g_RunSpeedIndex, 0, 5)]);
-            *outCol = (g_RunSpeedIndex > 0) ? 0x2EE88AFFu : 0x94A3B8FFu;
+        case 4:
+            *outLabel = "Silah Eli (Sağ / Sol)";
+            *outDesc = "Tek elli silahları sağ veya sol elde tutar (1. ve 3. şahıs). Çift elli silahlarda omuz/taraf değiştirir (X).";
+            std::snprintf(outVal, valCap, "%s", (g_WeaponHandIndex == 1) ? "‹ Sol El ›" : "‹ Sağ El ›");
+            *outCol = (g_WeaponHandIndex == 1) ? 0x2EE88AFFu : 0x38BDF8FFu;
             break;
-        }
         case 5: {
             static const char* const kJumps[7] = { "‹ Kapalı ›", "‹ 3m ›", "‹ 5m ›", "‹ 8m ›", "‹ 12m ›", "‹ 20m ›", "‹ 30m ›" };
             *outLabel = "Yüksek Zıplama";
@@ -5118,14 +5074,14 @@ namespace
         {
         case 0: {
             int w = std::clamp(g_WeatherIndex, 0, kWeatherPresetCount - 1);
-            *outLabel = "Hava Durumu";
+            *outLabel = "Hava Durumu (F8)";
             *outDesc = kWeatherPresets[w].trDesc;
             std::snprintf(outVal, valCap, "‹ %s ›", kWeatherPresets[w].trLabel);
             *outCol = 0x38BDF8FFu;
             break;
         }
         case 1:
-            *outLabel = "Gündüz Kilidi (F8)";
+            *outLabel = "Gündüz Kilidi";
             *outDesc = "Saati 12:00 öğle ve havayı güneşli tutarak karanlığı açar.";
             setBool(g_DaylightLockEnabled);
             break;
@@ -6446,8 +6402,95 @@ namespace
             ShowToast("[SadoMOD] SİLAH BIRAKMA BU OYUN SÜRÜMÜNDE DESTEKLENMİYOR!", 0xFF5A5AFFu);
             return;
         }
-        vh::invoke<Entity>(kNidMakePedDropWeapon, me, TRUE, 0, FALSE, FALSE);
+        int heldPt = 0;
+        GetAnyHeldWeaponSafe(me, &heldPt);
+        vh::invoke<Entity>(kNidMakePedDropWeapon, me, TRUE, heldPt, FALSE, FALSE);
+        g_LastAutoHandWep = 0;
         ShowToast("[SadoMOD] ELİNİZDEKİ SİLAH BIRAKILDI! ARTIK YENİ SİLAH ALABİLİRSİNİZ.", 0x2EE88AFFu, 3.6);
+    }
+
+    void ApplyWeaponHandFiber(const Ped& me, bool showToast)
+    {
+        if (!SafeExists(me) || IsPedDeadOrDown(me))
+            return;
+        const bool wantLeft = (g_WeaponHandIndex == 1);
+        const uint32_t unarmed = Joaat("WEAPON_UNARMED");
+        int curPt = 0;
+        uint32_t curWep = GetAnyHeldWeaponSafe(me, &curPt);
+        if (curWep == 0 || curWep == unarmed)
+        {
+            if (showToast)
+            {
+                ShowToast(wantLeft
+                    ? "[SadoMOD v2] SİLAH ELİ: SOL EL (Silah çekince otomatik uygulanır)"
+                    : "[SadoMOD v2] SİLAH ELİ: SAĞ EL",
+                    wantLeft ? 0x2EE88AFFu : 0x38BDF8FFu);
+            }
+            return;
+        }
+
+        const bool isTwoHanded = (WEAPON::_IS_WEAPON_TWO_HANDED(curWep) != FALSE);
+        const int targetPt = wantLeft ? 1 : 0;
+        const int otherPt  = 1 - targetPt;
+
+        if (!isTwoHanded)
+        {
+            if (curPt != targetPt)
+            {
+                WEAPON::SET_CURRENT_PED_WEAPON(me, unarmed, TRUE, otherPt, FALSE, FALSE, 4);
+                WEAPON::SET_CURRENT_PED_WEAPON(me, curWep, TRUE, targetPt, FALSE, FALSE, 4);
+                WEAPON::_SET_PED_WEAPON_ATTACH_POINT_VISIBILITY(me, targetPt, TRUE);
+                WAIT(45);
+                uint32_t checkWep = GetCurrentWeaponSafe(me, targetPt);
+                if (checkWep == 0 || checkWep == unarmed)
+                {
+                    // Bu silah sol el slotunu kabul etmiyorsa kaybolmasin: sag elde tut + omuz degistir
+                    WEAPON::SET_CURRENT_PED_WEAPON(me, curWep, TRUE, 0, FALSE, FALSE, 4);
+                    WEAPON::_SET_PED_WEAPON_ATTACH_POINT_VISIBILITY(me, 0, TRUE);
+                    for (int i = 0; i < 3; ++i)
+                    {
+                        PAD::SET_CONTROL_VALUE_NEXT_FRAME(0, Joaat("INPUT_SWITCH_SHOULDER"), 1.0f);
+                        WAIT(0);
+                    }
+                    g_LastAutoHandWep = curWep;
+                    if (showToast)
+                        ShowToast("[SadoMOD v2] BU SİLAHTA OMUZ TARAFINA GEÇİLDİ (Nişan alırken X ile de değişir)", 0xFBBF24FFu, 3.6);
+                    return;
+                }
+            }
+            FillCurrentAmmoSafe(me);
+            g_LastAutoHandWep = curWep;
+            if (showToast)
+            {
+                ShowToast(wantLeft
+                    ? "[SadoMOD v2] SİLAH ELİ: SOL EL"
+                    : "[SadoMOD v2] SİLAH ELİ: SAĞ EL",
+                    wantLeft ? 0x2EE88AFFu : 0x38BDF8FFu);
+            }
+        }
+        else
+        {
+            // Cift elli silahlarda (tufek/pompali/keskin nisanci) RAGE 9 sol el slotunu desteklemez;
+            // silahi dusurmeden omuz/taraf degisimi (INPUT_SWITCH_SHOULDER) tetikle
+            if (curPt != 0)
+            {
+                WEAPON::SET_CURRENT_PED_WEAPON(me, unarmed, TRUE, 1, FALSE, FALSE, 4);
+                WEAPON::SET_CURRENT_PED_WEAPON(me, curWep, TRUE, 0, FALSE, FALSE, 4);
+            }
+            for (int i = 0; i < 3; ++i)
+            {
+                PAD::SET_CONTROL_VALUE_NEXT_FRAME(0, Joaat("INPUT_SWITCH_SHOULDER"), 1.0f);
+                WAIT(0);
+            }
+            g_LastAutoHandWep = curWep;
+            if (showToast)
+            {
+                ShowToast(wantLeft
+                    ? "[SadoMOD v2] SİLAH ELİ: SOL (Çift elli silahta omuz değiştirildi; nişanda X ile de değişir)"
+                    : "[SadoMOD v2] SİLAH ELİ: SAĞ (Çift elli silahta omuz değiştirildi; nişanda X ile de değişir)",
+                    wantLeft ? 0x2EE88AFFu : 0x38BDF8FFu, 3.8);
+            }
+        }
     }
 
     void GiveOrEquipWeaponFiber(int wepIdx, const Ped& me)
@@ -6457,10 +6500,26 @@ namespace
         if (!SafeExists(me) || IsPedDeadOrDown(me))
             return;
         const auto& w = kGta6Weapons[wepIdx];
+        auto equipPreferredHand = [&](uint32_t h) {
+            int pt = (g_WeaponHandIndex == 1 && WEAPON::_IS_WEAPON_TWO_HANDED(h) == FALSE) ? 1 : 0;
+            if (pt == 1)
+                WEAPON::SET_CURRENT_PED_WEAPON(me, Joaat("WEAPON_UNARMED"), TRUE, 0, FALSE, FALSE, 4);
+            else
+                WEAPON::SET_CURRENT_PED_WEAPON(me, Joaat("WEAPON_UNARMED"), TRUE, 1, FALSE, FALSE, 4);
+            WEAPON::SET_CURRENT_PED_WEAPON(me, h, TRUE, pt, FALSE, FALSE, 4);
+            if (pt == 1)
+            {
+                WAIT(40);
+                uint32_t chk = GetCurrentWeaponSafe(me, 1);
+                if (chk == 0 || chk == Joaat("WEAPON_UNARMED"))
+                    WEAPON::SET_CURRENT_PED_WEAPON(me, h, TRUE, 0, FALSE, FALSE, 4);
+            }
+            g_LastAutoHandWep = h;
+        };
         bool alreadyOwned = (WEAPON::HAS_PED_GOT_WEAPON(me, w.hash, 0, FALSE) != FALSE);
         if (alreadyOwned)
         {
-            WEAPON::SET_CURRENT_PED_WEAPON(me, w.hash, TRUE, 0, FALSE, FALSE, 4);
+            equipPreferredHand(w.hash);
             FillCurrentAmmoSafe(me);
             char msg[160] = {};
             std::snprintf(msg, sizeof(msg), "[SadoMOD] KUŞANILDI: %s", w.name);
@@ -6472,7 +6531,7 @@ namespace
         if (ok)
         {
             if (g_AutoEquipWeapon)
-                WEAPON::SET_CURRENT_PED_WEAPON(me, w.hash, TRUE, 0, FALSE, FALSE, 4);
+                equipPreferredHand(w.hash);
             FillCurrentAmmoSafe(me);
             char msg[160] = {};
             std::snprintf(msg, sizeof(msg), "[SadoMOD] SİLAH ALINDI: %s", w.name);
@@ -7781,7 +7840,7 @@ namespace
         switch (catIdx)
         {
         case 0: return g_GodModeEnabled || g_VehicleGodRepairEnabled || g_NeverWantedEnabled ||
-                       g_FirstPersonEnabled || g_RunSpeedIndex > 0 || g_SuperJumpIndex > 0 || !g_Bodyguards.empty();
+                       g_FirstPersonEnabled || g_WeaponHandIndex == 1 || g_SuperJumpIndex > 0 || !g_Bodyguards.empty();
         case 1: return g_InfiniteAmmoEnabled;
         case 2: return g_BodyShapeEnabled;
         case 4: return g_ActiveHairColorHash != 0;
@@ -9532,7 +9591,6 @@ namespace
         blockGameKey(VK_F2);
         blockGameKey(VK_F3);
         blockGameKey(VK_F4);
-        blockGameKey(VK_F7);
         blockGameKey(VK_F8);
 
         if (ConsumeKeyJustPressed(menuVk))
@@ -9594,19 +9652,21 @@ namespace
             else
                 PlayMenuSfx(sado_sfx::SFX_OFF);
         }
-        if (ConsumeKeyJustPressed(VK_F7))
-        {
-            PlayMenuSfx(sado_sfx::SFX_ON);
-            TeleportToWaypointFiber();
-        }
         if (ConsumeKeyJustPressed(VK_F8))
         {
-            g_DaylightLockEnabled = !g_DaylightLockEnabled;
-            ApplyDaylightLock(g_DaylightLockEnabled);
+            if (g_DaylightLockEnabled)
+            {
+                g_DaylightLockEnabled = false;
+                ApplyDaylightLock(false);
+            }
+            g_WeatherIndex = (g_WeatherIndex + 1) % kWeatherPresetCount;
+            ApplyWeatherByIndex(g_WeatherIndex, false);
             SaveSettings();
-            PlayMenuSfx(g_DaylightLockEnabled ? sado_sfx::SFX_ON : sado_sfx::SFX_OFF);
-            ShowToast(g_DaylightLockEnabled ? "[SadoMOD] AYDINLIK GÜNDÜZ KİLİDİ (12:00 + GÜNEŞLİ): AÇIK" : "[SadoMOD] GÜNDÜZ KİLİDİ: KAPALI",
-                      0xFFE650FFu);
+            PlayMenuSfx(sado_sfx::SFX_INC);
+            char msg[144] = {};
+            std::snprintf(msg, sizeof(msg), "[SadoMOD] HAVA DURUMU (%d/%d): %s  (F8: Değiştir)",
+                          g_WeatherIndex + 1, kWeatherPresetCount, kWeatherPresets[g_WeatherIndex].trLabel);
+            ShowToast(msg, 0x38BDF8FFu, 2.8);
         }
 
         if (!g_MenuOpen)
@@ -10056,6 +10116,27 @@ namespace
             g_PendingGiveWeaponIdx = -1;
             GiveOrEquipWeaponFiber(wIdx, me);
         }
+        if (g_PendingApplyWeaponHand)
+        {
+            g_PendingApplyWeaponHand = false;
+            ApplyWeaponHandFiber(me, true);
+        }
+        else if (g_WeaponHandIndex == 1 && !g_MenuOpen && !g_MeDeadCached)
+        {
+            uint32_t w0 = GetCurrentWeaponSafe(me, 0);
+            uint32_t unarmed = Joaat("WEAPON_UNARMED");
+            if (w0 != 0 && w0 != unarmed && w0 != g_LastAutoHandWep &&
+                WEAPON::_IS_WEAPON_TWO_HANDED(w0) == FALSE)
+            {
+                ApplyWeaponHandFiber(me, false);
+            }
+            else if (w0 == 0 || w0 == unarmed)
+            {
+                uint32_t w1 = GetCurrentWeaponSafe(me, 1);
+                if (w1 == 0 || w1 == unarmed)
+                    g_LastAutoHandWep = 0;
+            }
+        }
 
         if (g_PendingClearBodyguards)
         {
@@ -10247,7 +10328,6 @@ namespace
             GetBuild1021GameImageCached(nBase, nSize);
             g_SadoNoclip.Tick(me, dt, g_MenuOpen, g_TeleportBusy, g_GodModeEnabled, nBase);
         }
-        ApplyMoveSpeedTick(me, dt);
         g_SuperJumpEngine.Tick(me, dt,
             kSuperJumpHeights[std::clamp(g_SuperJumpIndex, 0, 6)],
             g_SuperJumpExplosive,
@@ -10330,8 +10410,6 @@ namespace
             vh::invoke<void>(kNidFirstPersonCameraMode, false);
             g_FirstPersonEnabled = false;
         }
-        if (g_MoveRateApplied && SafeExists(me))
-            PED::SET_PED_MOVE_RATE_OVERRIDE(me, 1.0f);
         DismissAllBodyguards(false);
         if (g_GodModeEnabled)
             DisableGodMode(me);
