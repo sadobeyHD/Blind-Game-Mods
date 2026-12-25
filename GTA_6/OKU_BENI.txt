@@ -12,7 +12,8 @@ NVIDIA DLSS Frame Generation (Streamline / MFGUnlocker) ile tam uyumludur.
   F5 / F1     : Buyuk Yazili Yuksek Kontrastli Erisilebilirlik Menusu (Ayarlardan secilebilir)
   F2          : Nisangah Ac / Stil Degistir (Daire, Arti, T, vb.)
   F3          : Dusman Isaretci (ESP) Ac / Kapat
-  F6          : Serbest Ucma Modu (Noclip) Ac / Kapat
+  F4          : 1. Sahis Kamera (FPS) Ac / Kapat (Yaya)
+  F6          : Serbest Ucus (Noclip) Ac / Kapat (Dogal 360° fare kamerasi)
   F7          : Harita Isaretine (Waypoint) Guvenli Isinlanma
   F8          : Aydinlik Gunduz Kilidi (12:00 + Gunesli Hava) Ac / Kapat
   Insert      : ViceHook Hot-Reload (oyunu kapatmadan modu yeniler)
@@ -46,14 +47,15 @@ NVIDIA DLSS Frame Generation (Streamline / MFGUnlocker) ile tam uyumludur.
     ve tekerlek sesleri ayri ac/kapat + %25-%100 seviye) + F5 / F1 Menu
     Acma Tusu secimi.
   * Kisa sekme basliklari (12 sekme): Oyuncu (Olumsuzluk, Polis Aranmasi,
-    Hasarsiz Arac Tamiri, Jet Destekli 1.0x-5.0x Hizli Kosma, 3m-30m Yuksek
-    Ziplama + Patlayici Inis, 5 silah secenekli ve oyuncunun saldirdigi
-    hedefe aninda ates eden 3'e kadar Silahli Koruma, Canli Bakiye ile
-    Cuzdana Para Cekme & BuckMe Bankaya Yatirma), Silahlar (Sinirsiz
-    Mermi, 106 Silah, Elimdeki Silahi Birak), Vucut, Kiyafet, Stil (Kisa/
-    Orta/Uzun Sac, 28 Canli Sac Rengi, Sakal & Biyik, Gozluk, Saat, Sapka),
-    Gorunum, Ucus (Serbest Ucus Noclip [F6], 0.1x-10x hiz, %0-%100
-    saydamlik), Araclar, Harita, Hava, Gorevler ve Ayarlar.
+    Hasarsiz Arac Tamiri, 1. Sahis Kamera [F4], Dogal Hizli Bacak
+    Animasyonlu 1.0x-5.0x Hizli Kosma, 3m-30m Yuksek Ziplama + Patlayici
+    Inis, 5 silah secenekli ve oyuncunun saldirdigi hedefe aninda ates
+    eden 3'e kadar Silahli Koruma, Canli Bakiye ile Cuzdana Para Cekme &
+    BuckMe Bankaya Yatirma), Silahlar (Sinirsiz Mermi, 106 Silah, Elimdeki
+    Silahi Birak), Vucut, Kiyafet, Stil (Kisa/Orta/Uzun Sac, 28 Canli Sac
+    Rengi, Sakal & Biyik, Gozluk, Saat, Sapka), Gorunum, Ucus (SadoVI
+    birebir dogal 360° fare kamerali Serbest Ucus Noclip [F6], 0.1x-10x
+    hiz, %0-%100 saydamlik), Araclar, Harita, Hava, Gorevler ve Ayarlar.
   * 290+ araclik kategorili ve canli aramali Arac Cagir alt menusu.
   * 106 dogrulanmis silahlik Silahlar alt menusu: 14 kategori + canli A-Z
     arama + "Elimdeki Silahi Birak" (2'li silah slotunda yer acma) +

@@ -75,7 +75,7 @@ namespace
     constexpr ULONGLONG kScanIntervalMs = 350;
     constexpr double kHostileMemorySec = 4.0;
     constexpr int kMenuItemCount = 12;
-    constexpr int kPlayerMenuItemCount = 12;
+    constexpr int kPlayerMenuItemCount = 13;
     constexpr int kVisualMenuItemCount = 8;
     constexpr int kFlyMenuItemCount = 3;
     constexpr int kWeatherMenuItemCount = 15;
@@ -197,6 +197,7 @@ namespace
     bool g_CrosshairAlwaysOn  = true;   // true=Her Zaman Acik, false=Sadece Silah/Nisan
     bool g_GodModeEnabled     = true;   // Karakter Olumsuzlugu + Dusmeme + Sinirsiz Dayaniklilik
     bool g_VehicleGodRepairEnabled = false; // Arac Tamiri & Hasarsizlik (Acik=hasar almaz, Kapali=hasar alir)
+    bool g_FirstPersonEnabled = false;  // F4: 1. Sahis Kamera Modu (Yaya)
     bool g_InfiniteAmmoEnabled = true;  // Sinirsiz Sarjor / Mermi
     bool g_NeverWantedEnabled = true;   // Polis Aranmasi Kapali (true=Aranma Yok, false=Normal Aranma)
     bool g_FlyModeEnabled     = false;  // F6: Serbest Ucma Modu (Noclip)
@@ -865,7 +866,7 @@ namespace
     bool IsDebouncedToggleKey(DWORD key)
     {
         return key == VK_F1 || key == VK_F5 || key == VK_F2 || key == VK_F3 ||
-               key == VK_F6 || key == VK_F7 || key == VK_F8;
+               key == VK_F4 || key == VK_F6 || key == VK_F7 || key == VK_F8;
     }
 
     void OnKeyboardMessage(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow)
@@ -904,7 +905,7 @@ namespace
         if (g_KeyDown[vk].load(std::memory_order_relaxed))
             return true;
         if (gameInView())
-            return (GetAsyncKeyState(vk) & 0x8000) != 0;
+            return sado_noclip::RawKeyDown(vk);
         return false;
     }
 
@@ -916,13 +917,13 @@ namespace
         if (!gameInView())
             return;
         const int watchKeys[] = {
-            VK_F1, VK_F2, VK_F3, VK_F5, VK_F6, VK_F7, VK_F8,
+            VK_F1, VK_F2, VK_F3, VK_F4, VK_F5, VK_F6, VK_F7, VK_F8,
             VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT, VK_RETURN, VK_BACK, VK_ESCAPE,
             VK_NUMPAD8, VK_NUMPAD2, VK_NUMPAD4, VK_NUMPAD6, VK_NUMPAD5, VK_NUMPAD0
         };
         for (int vk : watchKeys)
         {
-            bool cur = (GetAsyncKeyState(vk) & 0x8000) != 0;
+            bool cur = sado_noclip::RawKeyDown(vk);
             if (cur && !g_PrevAsyncKey[vk])
                 g_KeyJustPressed[vk].store(true, std::memory_order_relaxed);
             g_PrevAsyncKey[vk] = cur;
@@ -2922,112 +2923,70 @@ namespace
 
     void ApplyMoveSpeedTick(const Ped& me, float dt)
     {
+        (void)dt;
         if (!SafeExists(me) || IsPedDeadOrDown(me))
             return;
-        if (g_FlyModeEnabled || g_SadoNoclip.Enabled() || g_TeleportBusy)
-        {
-            if (g_MoveRateApplied)
-            {
-                PED::SET_PED_MOVE_RATE_OVERRIDE(me, 1.0f);
-                g_MoveRateApplied = false;
-            }
-            return;
-        }
 
         int idx = std::clamp(g_RunSpeedIndex, 0, 5);
+        bool blocked = g_FlyModeEnabled || g_SadoNoclip.Enabled() || g_TeleportBusy || g_MenuOpen;
         bool onFoot = (PED::IS_PED_ON_FOOT(me) != FALSE);
         bool swimming = (PED::IS_PED_SWIMMING(me) != FALSE);
-        if (idx <= 0 || !onFoot || swimming)
+
+        if (idx <= 0 || blocked || !onFoot || swimming)
         {
             if (g_MoveRateApplied)
             {
                 PED::SET_PED_MOVE_RATE_OVERRIDE(me, 1.0f);
+                if (idx <= 0)
+                    PED::_SET_STAMINA_DEPLETION_MULTIPLIER(me, 1.0f);
                 g_MoveRateApplied = false;
             }
             return;
         }
 
-        static constexpr float kAnimRates[6]   = { 1.0f, 1.35f, 1.65f, 1.95f, 2.25f, 2.50f };
-        static constexpr float kJogExtra[6]    = { 0.0f,  5.0f, 10.0f, 16.0f, 24.0f, 34.0f };
-        static constexpr float kSprintExtra[6] = { 0.0f, 10.0f, 18.0f, 30.0f, 45.0f, 62.0f };
-
-        PED::SET_PED_MOVE_RATE_OVERRIDE(me, kAnimRates[idx]);
-        g_MoveRateApplied = true;
-
-        if (g_MenuOpen)
-            return;
         if (PED::IS_PED_RAGDOLL(me) != FALSE || PED::IS_PED_CLIMBING(me) != FALSE ||
             PED::_IS_PED_CLIMBING_LADDER(me) != FALSE || ENTITY::IS_ENTITY_IN_AIR(me) != FALSE ||
             PED::IS_PED_FALLING(me) != FALSE)
-            return;
-
-        // Klavye + Gamepad hareket yonunu oku (WASD + Shift veya Sol Analog + A/L3)
-        float inFwd = 0.0f, inRight = 0.0f;
-        if (IsKeyHeld('W')) inFwd += 1.0f;
-        if (IsKeyHeld('S')) inFwd -= 1.0f;
-        if (IsKeyHeld('D')) inRight += 1.0f;
-        if (IsKeyHeld('A')) inRight -= 1.0f;
-        bool sprint = IsKeyHeld(VK_SHIFT);
-
-        VhPad pad{};
-        if (getPadState(&pad))
         {
-            auto axis = [](SHORT v) -> float {
-                float f = static_cast<float>(v) / 32767.0f;
-                return (std::fabs(f) < 0.20f) ? 0.0f : f;
-            };
-            inRight += axis(pad.thumbLX);
-            inFwd   += axis(pad.thumbLY);
-            if ((pad.buttons & 0x1000) != 0 || (pad.buttons & 0x0040) != 0)
-                sprint = true;
+            if (g_MoveRateApplied)
+            {
+                PED::SET_PED_MOVE_RATE_OVERRIDE(me, 1.0f);
+                g_MoveRateApplied = false;
+            }
+            return;
         }
 
-        inFwd   = std::clamp(inFwd, -1.0f, 1.0f);
-        inRight = std::clamp(inRight, -1.0f, 1.0f);
-        if (std::hypot(inFwd, inRight) < 0.15f)
-            return;
-
-        constexpr float kDegToRad = 0.01745329252f;
-        Vector3 camRot = CAM::GET_FINAL_RENDERED_CAM_ROT(2);
-        float yawRad = camRot.z * kDegToRad;
-        float fwdX = -std::sin(yawRad), fwdY = std::cos(yawRad);
-        float rightX = std::cos(yawRad), rightY = std::sin(yawRad);
-
-        float dx = fwdX * inFwd + rightX * inRight;
-        float dy = fwdY * inFwd + rightY * inRight;
-        float dLen = std::hypot(dx, dy);
-        if (dLen < 0.05f)
-            return;
-        float nx = dx / dLen;
-        float ny = dy / dLen;
-
-        // RAGE 9'da yaya lokomosyonu SET_ENTITY_VELOCITY'yi aninda ezdigi icin
-        // gercek jet hizi: kare basina dogrudan konum ilerletme + zemin/yokus takibi + hiz vektoru
-        float extraSpeed = sprint ? kSprintExtra[idx] : kJogExtra[idx];
-        float stepDist = std::clamp(extraSpeed * dt, 0.01f, 1.45f);
-        Vector3 curPos = SafeCoords(me);
-        Vector3 nextPos{ curPos.x + nx * stepDist, curPos.y + ny * stepDist, curPos.z, 0.0f };
-
-        alignas(16) float zBuf[4] = {};
-        alignas(16) float nBuf[4] = {};
-        Vector3 probeFrom{ nextPos.x, nextPos.y, curPos.z + 1.65f, 0.0f };
-        if (MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD(probeFrom, reinterpret_cast<Any>(zBuf), reinterpret_cast<Any>(nBuf)) &&
-            std::isfinite(zBuf[0]))
+        // Karakter hareket halindeyken (WASD / sol analog / kosma hizi > 0.25) dogal bacak animasyonu + kok hareketini hizlandir
+        bool movingInput = IsKeyHeld('W') || IsKeyHeld('A') || IsKeyHeld('S') || IsKeyHeld('D');
+        if (!movingInput)
         {
-            float feetZ = curPos.z - 1.0f;
-            float gz = zBuf[0];
-            // Onunde dik duvar/bina varsa icinden gecme
-            if (gz > feetZ + 1.40f)
-                return;
-            // Yokus, kaldirim, merdiven veya inislerde zemine yapiskan sekilde ak
-            if (gz >= feetZ - 1.60f)
-                nextPos.z = gz + 1.01f;
+            VhPad pad{};
+            if (getPadState(&pad))
+            {
+                float lx = static_cast<float>(pad.thumbLX) / 32767.0f;
+                float ly = static_cast<float>(pad.thumbLY) / 32767.0f;
+                if (std::hypot(lx, ly) > 0.18f)
+                    movingInput = true;
+            }
+        }
+        bool isMoving = movingInput || (ENTITY::GET_ENTITY_SPEED(me) > 0.25f) || (TASK::IS_PED_SPRINTING(me) != FALSE);
+        if (!isMoving)
+        {
+            if (g_MoveRateApplied)
+            {
+                PED::SET_PED_MOVE_RATE_OVERRIDE(me, 1.0f);
+                g_MoveRateApplied = false;
+            }
+            return;
         }
 
-        sado_jump::Vec curV = sado_jump::Speed(me);
-        float vz = std::isfinite(curV.z) ? std::clamp(curV.z, -15.0f, 3.0f) : 0.0f;
-        ENTITY::SET_ENTITY_COORDS_NO_OFFSET(me, nextPos, FALSE, FALSE, FALSE, -1.0f);
-        ENTITY::SET_ENTITY_VELOCITY(me, Vector3{ nx * (extraSpeed + 7.5f), ny * (extraSpeed + 7.5f), vz, 0.0f });
+        // 100% dogal karakter kontrolu + hizli bacak kosusu (kayma/isinlanma yok, gercek RAGE 9 root-motion hizlandirma)
+        static constexpr float kRunRateMults[6] = { 1.0f, 1.5f, 2.0f, 3.0f, 4.0f, 5.0f };
+        ENTITY::SET_ENTITY_MAX_SPEED(me, 100.0f);
+        PED::SET_PED_MOVE_RATE_OVERRIDE(me, kRunRateMults[idx]);
+        PED::_SET_STAMINA_DEPLETION_MULTIPLIER(me, 0.0f);
+        PED::_RESTORE_PED_STAMINA(me, 100.0f);
+        g_MoveRateApplied = true;
     }
 
     static constexpr int kGuardWeaponCount = 5;
@@ -4613,6 +4572,54 @@ namespace
         }
     }
 
+    constexpr uint64_t kNidFirstPersonCameraMode   = 0xF800DCFF50A3EC2Bull;
+    constexpr uint64_t kNidIsFirstPersonCameraMode = 0x6BA55EF6A2A154F5ull;
+    constexpr uint64_t kNidIsGameplayCamRendering  = 0xB7CB1BED799F158Eull;
+    constexpr uint64_t kNidGetVehiclePedIsInFp     = 0xE5D157829F6B52FEull;
+
+    bool SetFirstPersonCamera(const Ped& me, bool wantOn, bool showToast)
+    {
+        if (!SafeNativeExists(kNidFirstPersonCameraMode))
+        {
+            if (showToast)
+                ShowToast("[SadoMOD v2] 1. ŞAHIS KAMERA BU SÜRÜMDE DESTEKLENMİYOR!", 0xFF5A5AFFu);
+            return false;
+        }
+        if (wantOn)
+        {
+            if (!SafeExists(me))
+            {
+                if (showToast)
+                    ShowToast("[SadoMOD v2] KARAKTER HAZIR DEĞİL!", 0xFF5A5AFFu);
+                return false;
+            }
+            if (SafeNativeExists(kNidGetVehiclePedIsInFp))
+            {
+                Entity veh = vh::invoke<Entity>(kNidGetVehiclePedIsInFp, me, false);
+                if (SafeExists(veh))
+                {
+                    if (showToast)
+                        ShowToast("[SadoMOD v2] 1. ŞAHIS KAMERA YAYA İKEN AÇILIR (Araçtan inin)", 0xFBBF24FFu);
+                    return false;
+                }
+            }
+            if (SafeNativeExists(kNidIsFirstPersonCameraMode))
+                (void)vh::invoke<bool>(kNidIsFirstPersonCameraMode);
+            if (SafeNativeExists(kNidIsGameplayCamRendering))
+                (void)vh::invoke<bool>(kNidIsGameplayCamRendering);
+        }
+        vh::invoke<void>(kNidFirstPersonCameraMode, wantOn);
+        g_FirstPersonEnabled = wantOn;
+        if (showToast)
+        {
+            ShowToast(wantOn
+                ? "[SadoMOD v2] 1. ŞAHIS KAMERA: AÇIK (F4: Kapat)"
+                : "[SadoMOD v2] 1. ŞAHIS KAMERA: KAPALI (3. Şahıs)",
+                wantOn ? 0x2EE88AFFu : 0xFBBF24FFu);
+        }
+        return true;
+    }
+
     void ActivatePlayerMenuItem(int index, int dir, int playerIdx, const Ped& me)
     {
         switch (index)
@@ -4656,38 +4663,41 @@ namespace
             }
             break;
         case 3:
+            SetFirstPersonCamera(me, !g_FirstPersonEnabled, true);
+            return;
+        case 4:
             g_RunSpeedIndex = (g_RunSpeedIndex + dir + 6) % 6;
             ApplyMoveSpeedTick(me, 0.016f);
             break;
-        case 4:
+        case 5:
             g_SuperJumpIndex = (g_SuperJumpIndex + dir + 7) % 7;
             if (g_SuperJumpIndex == 0)
                 g_SuperJumpEngine.Shutdown(g_GodModeEnabled);
             break;
-        case 5:
+        case 6:
             g_SuperJumpExplosive = !g_SuperJumpExplosive;
             break;
-        case 6:
+        case 7:
             g_BodyguardWeaponIdx = (g_BodyguardWeaponIdx + dir + kGuardWeaponCount) % kGuardWeaponCount;
             if (!g_Bodyguards.empty())
                 g_PendingReequipBodyguards = true;
             break;
-        case 7:
+        case 8:
             if (dir > 0)
                 g_PendingSpawnBodyguard = true;
             return;
-        case 8:
+        case 9:
             if (dir > 0)
                 g_PendingClearBodyguards = true;
             return;
-        case 9:
+        case 10:
             g_MoneyAmountIdx = (g_MoneyAmountIdx + dir + 8) % 8;
             return;
-        case 10:
+        case 11:
             if (dir > 0)
                 g_PendingMoneyOp = 1;
             return;
-        case 11:
+        case 12:
             if (dir > 0)
                 g_PendingMoneyOp = 2;
             return;
@@ -4743,10 +4753,21 @@ namespace
                 ReleaseFlyEntity(me);
             }
             if (g_SadoNoclip.SetEnabled(wantOn))
+            {
+                if (wantOn)
+                {
+                    // Menuyu kapat ki fare ve WASD ucusu aninda baslasin
+                    g_MenuOpen = false;
+                    g_SubMenu = SUB_NONE;
+                    g_ModernSidebarFocus = false;
+                    g_ModernMouseInit = false;
+                    g_BlockCloseKeysUntil = NowSeconds() + 0.25;
+                }
                 ShowToast(wantOn
-                    ? "[SadoMOD] SERBEST UÇUŞ (NOCLIP): AÇIK • WASD / Space / Ctrl • F6: Kapat"
+                    ? "[SadoMOD] SERBEST UÇUŞ (NOCLIP): AÇIK • Fare + WASD / Space / Ctrl • F6: Kapat"
                     : "[SadoMOD] SERBEST UÇUŞ (NOCLIP): KAPALI",
                     wantOn ? 0x2EE88AFFu : 0xFBBF24FFu, 3.6);
+            }
             else
                 ShowToast("[SadoMOD] SERBEST UÇUŞ AÇILAMADI!", 0xFF5A5AFFu);
             break;
@@ -4873,18 +4894,23 @@ namespace
             *outDesc = "Açıkken bindiğin araç anında tamir edilir ve hiç hasar almaz; kapalıyken normal hasar alır.";
             setBool(g_VehicleGodRepairEnabled);
             break;
-        case 3: {
+        case 3:
+            *outLabel = "1. Şahıs Kamera (F4)";
+            *outDesc = "Yaya iken birinci şahıs (FPS) kamera açısını açar veya kapatır. Oyun içinde F4 ile de geçiş yapabilirsiniz.";
+            setBool(g_FirstPersonEnabled);
+            break;
+        case 4: {
             static const char* const kRuns[6] = {
                 "‹ Normal (1.0x) ›", "‹ 1.5x (Hızlı) ›", "‹ 2.0x (Çok Hızlı) ›",
                 "‹ 3.0x (Süper) ›", "‹ 4.0x (Turbo) ›", "‹ 5.0x (JET!) ›"
             };
             *outLabel = "Hızlı Koşma";
-            *outDesc = "Gerçek jet hızlı koşma! WASD ile hızlanır, Shift basılı tutunca tam jet hızında koşarsınız.";
+            *outDesc = "Gerçek hızlı koşma animasyonu! Karakteri normal kontrol ederken bacakları çok hızlı koşar.";
             std::snprintf(outVal, valCap, "%s", kRuns[std::clamp(g_RunSpeedIndex, 0, 5)]);
             *outCol = (g_RunSpeedIndex > 0) ? 0x2EE88AFFu : 0x94A3B8FFu;
             break;
         }
-        case 4: {
+        case 5: {
             static const char* const kJumps[7] = { "‹ Kapalı ›", "‹ 3m ›", "‹ 5m ›", "‹ 8m ›", "‹ 12m ›", "‹ 20m ›", "‹ 30m ›" };
             *outLabel = "Yüksek Zıplama";
             *outDesc = "Süper zıplama yüksekliğini seçin (3m – 30m). İnişte düşme hasarı ve ragdoll korumalıdır.";
@@ -4892,12 +4918,12 @@ namespace
             *outCol = (g_SuperJumpIndex > 0) ? 0x2EE88AFFu : 0x94A3B8FFu;
             break;
         }
-        case 5:
+        case 6:
             *outLabel = "Patlayıcı İniş (Zıplama)";
             *outDesc = "Yüksek zıplamadan yere indiğinizde etrafta şok patlaması oluşturur (size zarar vermez).";
             setBool(g_SuperJumpExplosive);
             break;
-        case 6: {
+        case 7: {
             static const char* const kWeps[5] = {
                 "‹ Taarruz Tüfeği ›",
                 "‹ Hafif Makineli ›",
@@ -4911,7 +4937,7 @@ namespace
             *outCol = 0xFBBF24FFu;
             break;
         }
-        case 7: {
+        case 8: {
             int alive = CountAliveBodyguards();
             *outLabel = "Silahlı Koruma Çağır";
             *outDesc = "Sizi takip eden ve düşmanlara ateş eden silahlı koruma çağırır (en fazla 3 koruma).";
@@ -4919,13 +4945,13 @@ namespace
             *outCol = (alive < kMaxBodyguards) ? 0x00E599FFu : 0xFBBF24FFu;
             break;
         }
-        case 8:
+        case 9:
             *outLabel = "Korumaları Gönder";
             *outDesc = "Çağrılmış tüm silahlı korumaları gruptan çıkarır ve sahneden kaldırır.";
             std::snprintf(outVal, valCap, "⏎ GÖNDER");
             *outCol = 0xFF7B7BFFu;
             break;
-        case 9: {
+        case 10: {
             static char sMoneyDesc[192] = {};
             char wBuf[32] = {}, bBuf[32] = {}, sBuf[32] = {};
             FormatMoneyTr(g_CachedWalletMoney, wBuf, sizeof(wBuf));
@@ -4944,13 +4970,13 @@ namespace
             *outCol = 0xFBBF24FFu;
             break;
         }
-        case 10:
+        case 11:
             *outLabel = "Cüzdana Para Çek (Nakit)";
             *outDesc = "ATM'ye gitmeden seçili tutarı anında elindeki nakit cüzdana aktarır (gerçek oyun işlemi).";
             std::snprintf(outVal, valCap, "⏎ NAKİT ÇEK");
             *outCol = 0x2EE88AFFu;
             break;
-        case 11:
+        case 12:
             *outLabel = "Bankaya Para Yatır (BuckMe)";
             *outDesc = "Seçili tutarı doğrudan BuckMe banka hesabına yatırır.";
             std::snprintf(outVal, valCap, "⏎ YATIR");
@@ -7755,7 +7781,7 @@ namespace
         switch (catIdx)
         {
         case 0: return g_GodModeEnabled || g_VehicleGodRepairEnabled || g_NeverWantedEnabled ||
-                       g_RunSpeedIndex > 0 || g_SuperJumpIndex > 0 || !g_Bodyguards.empty();
+                       g_FirstPersonEnabled || g_RunSpeedIndex > 0 || g_SuperJumpIndex > 0 || !g_Bodyguards.empty();
         case 1: return g_InfiniteAmmoEnabled;
         case 2: return g_BodyShapeEnabled;
         case 4: return g_ActiveHairColorHash != 0;
@@ -9499,6 +9525,18 @@ namespace
 
         // Hizli kisayollar (Vodka F9/F10 ve MFG F11 tuslarindan tamamen ayri)
         int menuVk = CurrentMenuToggleVk();
+
+        // SadoMOD kisayol tuslarini her karede Vodka'dan koru!
+        // KRITIK: Vodka'da F6 = cursor lock (fare kamerasini kilitler/acar), F5 = on-foot, F7 = gorunum, F8 = auto-center!
+        // blockGameKey her karede cagrilmazsa F6'ya basinca Vodka imlec kilidini acar ve Noclip'te fare kamerasi donmez!
+        blockGameKey(menuVk);
+        blockGameKey(VK_F2);
+        blockGameKey(VK_F3);
+        blockGameKey(VK_F4);
+        blockGameKey(VK_F6);
+        blockGameKey(VK_F7);
+        blockGameKey(VK_F8);
+
         if (ConsumeKeyJustPressed(menuVk))
         {
             g_MenuOpen = !g_MenuOpen;
@@ -9537,6 +9575,14 @@ namespace
             PlayMenuSfx(g_EspEnabled ? sado_sfx::SFX_ON : sado_sfx::SFX_OFF);
             ShowToast(g_EspEnabled ? "[SadoMOD] DÜŞMAN İŞARETÇİ: AÇIK" : "[SadoMOD] DÜŞMAN İŞARETÇİ: KAPALI",
                       g_EspEnabled ? 0x00FF5FFFu : 0xFF5A5AFFu);
+        }
+        if (ConsumeKeyJustPressed(VK_F4))
+        {
+            bool wantOn = !g_FirstPersonEnabled;
+            if (SetFirstPersonCamera(me, wantOn, true))
+                PlayMenuSfx(wantOn ? sado_sfx::SFX_ON : sado_sfx::SFX_OFF);
+            else
+                PlayMenuSfx(sado_sfx::SFX_OFF);
         }
         if (ConsumeKeyJustPressed(VK_F6))
         {
@@ -10207,8 +10253,12 @@ namespace
         }
 
         UpdateFlyLandingSafety(me, now);
-        UpdateFlyMode(me, dt);
-        g_SadoNoclip.Tick(me, dt, g_MenuOpen, g_TeleportBusy, g_GodModeEnabled);
+        {
+            uint64_t nBase = 0;
+            size_t nSize = 0;
+            GetBuild1021GameImageCached(nBase, nSize);
+            g_SadoNoclip.Tick(me, dt, g_MenuOpen, g_TeleportBusy, g_GodModeEnabled, nBase);
+        }
         ApplyMoveSpeedTick(me, dt);
         g_SuperJumpEngine.Tick(me, dt,
             kSuperJumpHeights[std::clamp(g_SuperJumpIndex, 0, 6)],
@@ -10287,6 +10337,11 @@ namespace
         ReleaseFlyEntity(me);
         g_SadoNoclip.Shutdown(g_GodModeEnabled);
         g_SuperJumpEngine.Shutdown(g_GodModeEnabled);
+        if (g_FirstPersonEnabled && SafeNativeExists(kNidFirstPersonCameraMode))
+        {
+            vh::invoke<void>(kNidFirstPersonCameraMode, false);
+            g_FirstPersonEnabled = false;
+        }
         if (g_MoveRateApplied && SafeExists(me))
             PED::SET_PED_MOVE_RATE_OVERRIDE(me, 1.0f);
         DismissAllBodyguards(false);
