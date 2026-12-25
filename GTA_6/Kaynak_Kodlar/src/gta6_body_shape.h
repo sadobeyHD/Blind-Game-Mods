@@ -43,18 +43,29 @@ namespace sado_body
     constexpr int kPctMax = 100;
     constexpr int kRegMin = -100;
     constexpr int kRegMax = 150;
+    constexpr int kChestMax = 350;
+    constexpr int kGlutesMax = 250;
     constexpr int kDefMax = 150;
     constexpr size_t kControlCount = 26;
     constexpr size_t kInputCount = kControlCount * 2;
 
+    inline int MaxForRegion(int reg)
+    {
+        if (reg == REG_CHEST) return kChestMax;
+        if (reg == REG_GLUTES) return kGlutesMax;
+        return kRegMax;
+    }
+
     constexpr float kLowest = -0.5f;
     constexpr float kHighest = 1.65f;
+    constexpr float kChestHighest = 2.50f;
     constexpr float kFatLess = 1.0f;
     constexpr float kFatMore = 1.5f;
     constexpr float kMuscleLess = 0.5f;
     constexpr float kMuscleMore = 1.5f;
     constexpr float kSideRoom = 1.25f;
     constexpr float kFrontRoom = 1.65f;
+    constexpr float kChestRoom = 2.50f;
     constexpr float kFree = kFatMore + kMuscleMore;
     constexpr float kSame = 1e-4f;
     constexpr int kFights = 45;
@@ -78,7 +89,7 @@ namespace sado_body
     constexpr uint64_t kMetaPedExprNs        = 0x833288FB00000000ull;
 
     constexpr Control kControls[kControlCount] = {
-        { Kind::Fat,    REG_CHEST,     0xFBC18785u, 0x47164EB7u, kSideRoom  }, // chest
+        { Kind::Fat,    REG_CHEST,     0xFBC18785u, 0x47164EB7u, kChestRoom }, // chest
         { Kind::Fat,    REG_WAIST,     0xEFC858C0u, 0x74A5940Eu, kFrontRoom }, // belly
         { Kind::Fat,    REG_WAIST,     0xB0C81E7Fu, 0x9FFEC641u, kSideRoom  }, // love handles
         { Kind::Fat,    REG_GLUTES,    0x0978BF99u, 0x596B89F1u, kSideRoom  }, // hips
@@ -90,7 +101,7 @@ namespace sado_body
         { Kind::Fat,    REG_ARMS,      0x7E5F130Bu, 0x49C5AC98u, kFrontRoom }, // forearms
         { Kind::Fat,    REG_SHOULDERS, 0x722B3991u, 0xE79422CFu, kSideRoom  }, // back
         { Kind::Fat,    REG_NECK,      0x334633C1u, 0xEFC4DBFFu, kFree      }, // neck
-        { Kind::Muscle, REG_CHEST,     0xF8CA1901u, 0u,          kSideRoom  }, // chest
+        { Kind::Muscle, REG_CHEST,     0xF8CA1901u, 0u,          kChestRoom }, // chest
         { Kind::Muscle, REG_WAIST,     0x860A629Au, 0u,          kFrontRoom }, // belly
         { Kind::Muscle, REG_WAIST,     0x3F088CD7u, 0u,          kSideRoom  }, // love handles
         { Kind::Muscle, REG_GLUTES,    0xFC1AAED3u, 0u,          kSideRoom  }, // hips
@@ -309,11 +320,16 @@ namespace sado_body
             outFatPct = std::clamp(s.fat + r, -100, 150);
             outMusPct = std::clamp(s.muscle + (r > 0 ? r / 2 : 0), -100, 150);
         }
-        else if (reg == REG_GLUTES || reg == REG_CHEST)
+        else if (reg == REG_CHEST)
         {
-            // Gogus & Kalca: hem hacim hem kas tonunu birlikte sekillendirir
-            outFatPct = std::clamp(s.fat + (r * 3) / 4, -100, 150);
-            outMusPct = std::clamp(s.muscle + r, -100, 150);
+            // Gogus / Ust Govde: daha yuksek ust limit (+250% iskelet + +350% MetaPed Bust/Cleavage)
+            outFatPct = std::clamp(s.fat + r, -100, 250);
+            outMusPct = std::clamp(s.muscle + (r * 3) / 4, -100, 220);
+        }
+        else if (reg == REG_GLUTES)
+        {
+            outFatPct = std::clamp(s.fat + (r * 3) / 4, -100, 220);
+            outMusPct = std::clamp(s.muscle + r, -100, 200);
         }
         else
         {
@@ -326,7 +342,7 @@ namespace sado_body
     inline void ComputeAmounts(int fatPct, int musPct, float room, float& outFat, float& outMuscle)
     {
         auto scaled = [](int pct, float less, float more) {
-            pct = std::clamp(pct, -100, 150);
+            pct = std::clamp(pct, -100, 250);
             return (static_cast<float>(pct) / 100.0f) * ((pct < 0) ? less : more);
         };
         float f = scaled(fatPct, kFatLess, kFatMore);
@@ -389,7 +405,8 @@ namespace sado_body
             if (i % 2) add = std::max(-add, 0.0f);
             else if (c.less && readings[i + 1].present) add = std::max(add, 0.0f);
 
-            float want = pct ? std::clamp(inp.own + add, kLowest, kHighest) : inp.own;
+            float hiLim = (c.region == REG_CHEST) ? kChestHighest : kHighest;
+            float want = pct ? std::clamp(inp.own + add, kLowest, hiLim) : inp.own;
             if (!pct) inp.written = false;
             if (r.known && std::fabs(r.value - want) <= kSame)
             {
@@ -456,7 +473,7 @@ namespace sado_body
     }
 
     // POD-only SEH: MetaPed bolgesel ifadeleri (Bust/Gogus, Kalca, Bel, Kas Belirginligi vb.) uygula veya sifirla
-    inline bool SafeApplyMetaPedMorphs(uint64_t base, Ped ped, int charIdx, const Shape* shape, bool doReset)
+    inline bool SafeApplyMetaPedMorphs(uint64_t base, Ped ped, int charIdx, const Shape* shape, bool doReset, bool doRebind = true)
     {
         __try
         {
@@ -496,15 +513,22 @@ namespace sado_body
                     float val = 0.0f;
                     if (!doReset && shape)
                     {
-                        if (e.kind == 1)
+                        if (e.kind == 2)
+                        {
+                            // Lucia Breasts Size (0x70B0D600) & Cleavage (0x046FC973): genis +350% araligi
+                            val = std::clamp(static_cast<float>(shape->region[REG_CHEST]) / 100.0f, -1.0f, 3.5f);
+                        }
+                        else if (e.kind == 1)
                         {
                             float regBoost = static_cast<float>(shape->region[e.region]) / 100.0f;
                             float defBoost = static_cast<float>(shape->muscleDef) / 100.0f;
-                            val = std::clamp(std::max(regBoost, defBoost), -0.5f, 1.5f);
+                            float hi = (e.region == REG_CHEST || e.region == REG_GLUTES) ? 2.2f : 1.5f;
+                            val = std::clamp(std::max(regBoost, defBoost), -0.5f, hi);
                         }
                         else
                         {
-                            val = std::clamp(static_cast<float>(shape->region[e.region]) / 100.0f, -1.0f, 1.5f);
+                            float hi = (e.region == REG_CHEST || e.region == REG_GLUTES) ? 2.5f : 1.5f;
+                            val = std::clamp(static_cast<float>(shape->region[e.region]) / 100.0f, -1.0f, hi);
                         }
                     }
                     setExpr(obj, kMetaPedExprNs | static_cast<uint64_t>(e.hash), val);
@@ -512,10 +536,13 @@ namespace sado_body
             };
 
             writeAll();
-            uint8_t* f32 = reinterpret_cast<uint8_t*>(obj + 0x32ull);
-            *f32 = static_cast<uint8_t>((*f32) | 1u);
-            applyExprs(obj);
-            writeAll();
+            if (doRebind)
+            {
+                uint8_t* f32 = reinterpret_cast<uint8_t*>(obj + 0x32ull);
+                *f32 = static_cast<uint8_t>((*f32) | 1u);
+                applyExprs(obj);
+                writeAll();
+            }
             return true;
         }
         __except (EXCEPTION_EXECUTE_HANDLER)
@@ -531,6 +558,7 @@ namespace sado_body
         Shape lastMetaShape = {};
         bool metaApplied = false;
         uint64_t nextMetaSyncMs = 0;
+        uint64_t nextFastExprMs = 0;
     };
 
     struct Engine
@@ -689,26 +717,42 @@ namespace sado_body
                     return;
                 }
 
-                // MetaPed bolgesel ifadeleri (Bust, Kalca, Bel, Kas Belirginligi) sadece degisince veya 2 sn'de bir yenile
+                // MetaPed bolgesel ifadeleri: degisimde/2 sn'de bir tam rebind, arada 120ms'de bir hafif kilit
                 bool wantMeta = wanted[i].HasMetaPedExtras();
                 if (wantMeta)
                 {
-                    if (pedChanged || !slot.metaApplied || (wanted[i] != slot.lastMetaShape) || now >= slot.nextMetaSyncMs)
+                    bool needFullRebind = pedChanged || !slot.metaApplied || (wanted[i] != slot.lastMetaShape) || now >= slot.nextMetaSyncMs;
+                    if (needFullRebind)
                     {
-                        if (SafeApplyMetaPedMorphs(base, target, i, &wanted[i], false))
+                        if (SafeApplyMetaPedMorphs(base, target, i, &wanted[i], false, true))
                         {
                             slot.metaApplied = true;
                             slot.lastMetaShape = wanted[i];
                             slot.nextMetaSyncMs = now + 2000;
+                            slot.nextFastExprMs = now + 120;
                         }
+                    }
+                    else if (now >= slot.nextFastExprMs)
+                    {
+                        SafeApplyMetaPedMorphs(base, target, i, &wanted[i], false, false);
+                        slot.nextFastExprMs = now + 120;
                     }
                 }
                 else if (slot.metaApplied)
                 {
-                    SafeApplyMetaPedMorphs(base, target, i, nullptr, true);
+                    SafeApplyMetaPedMorphs(base, target, i, nullptr, true, true);
                     slot.metaApplied = false;
                     slot.lastMetaShape = Shape{};
                 }
+            }
+        }
+
+        void ForceMetaResync()
+        {
+            for (int i = 0; i < kCharCount; ++i)
+            {
+                chars[i].nextMetaSyncMs = 0;
+                chars[i].nextFastExprMs = 0;
             }
         }
 

@@ -57,11 +57,12 @@ NVIDIA DLSS Frame Generation (Streamline / MFGUnlocker) ile tam uyumludur.
     Basen, Bel & Karin, Kollar Biceps/Triceps, Omuzlar & Sirt, Bacaklar
     Uyluk/Baldir, Boyun), Kas Belirginligi (Definisyon %0-%150) ve Terleme
     / Islaklik efekti (kayda yazmaz, kapatinca orijinal vucuda doner).
-  * Kiyafet (Takim & Sik Dekolte) alt menusu: Jason (16) ve Lucia (14)
-    icin toplam 30 hazir 4 parcali takim elbise/blazer kombini + Lucia
-    icin 24 sik dekolte gece/kokteyl elbisesi ve crop/etek kombini + ayri
-    ayri Ceketler/Blazerlar, Gomlek & Crop Ustler, Kumas Pantolon &
-    Kalem/Tup Etekler, Klasik Ayakkabilar + tek tusla Orijinal Kiyafete Don.
+  * Kiyafet (Takim, Dekolte, Bikini, Crop & Ciplak) alt menusu: Jason (16)
+    ve Lucia (14) icin 30 takim elbise + Lucia icin 24 sik dekolte gece
+    elbisesi + 18 Bikini & Plaj kombini + 18 Crop & Sort kombini + tek
+    tusla Ciplak (tamamen kiyafetsiz, ic camasiri/bikini dahil kaldirir) +
+    tekil parcalar (Ceket, Gomlek/Crop, Pantolon/Etek/Sort, Ayakkabi/Sneaker)
+    ve tek tusla Orijinal Kiyafete Don.
   * 206 mekanlik Hizli Isinlanma alt menusu (Isarete Git [F7], Isaret
     Degisince Otomatik Isinlan [150m varis korumali + 3 tekrar], SadoVI
     birebir Serbest Ucus [Noclip] — yaya/arac duvarlardan gecme, 0.1x-10x

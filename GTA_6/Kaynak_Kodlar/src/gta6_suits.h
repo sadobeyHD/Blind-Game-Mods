@@ -330,6 +330,55 @@ namespace sado_suits
 
     constexpr int kChicComboCount = (int)(sizeof(kChicCombos) / sizeof(kChicCombos[0]));
 
+    // ---- Dogrulanmis Build 1.0.2.1 Bikini & Plaj Kombinleri (Lucia) ----
+    // Giyilmeden once tum dis kiyafetler (ceket, gomlek, tisort, pantolon, etek, elbise, ayakkabi) otomatik cikarilir.
+    constexpr SuitComboDef kBikiniCombos[] = {
+        { "Siyah Plaj Bikinisi #01",      "Klasik siyah bikini üstü + siyah bikini altı (yalınayak).",  GENDER_FEMALE, 0u, 0x2DB3D228u, 0x22ABFAF8u, 0u },
+        { "Siyah Plaj Bikinisi #02",      "Şık siyah bikini üstü #02 + siyah bikini altı #02.",        GENDER_FEMALE, 0u, 0x7C21D194u, 0x270B4A67u, 0u },
+        { "Siyah VIP Bikini #03",         "Modern siyah bikini üstü #03 + siyah bikini altı #03.",     GENDER_FEMALE, 0u, 0xC2515ADAu, 0x41FD46FCu, 0u },
+        { "Kırmızı Ateş Bikinisi #01",    "Canlı kırmızı bikini üstü + kırmızı bikini altı.",          GENDER_FEMALE, 0u, 0x01338471u, 0x1D866061u, 0u },
+        { "Kırmızı Plaj Bikinisi #02",    "Şık kırmızı bikini üstü #02 + kırmızı bikini altı #02.",    GENDER_FEMALE, 0u, 0xD9B707C3u, 0x88F9A13Au, 0u },
+        { "Kırmızı VIP Bikini #03",       "Kırmızı bikini üstü #03 + kırmızı bikini altı #03.",        GENDER_FEMALE, 0u, 0xE461DF72u, 0x92F2247Eu, 0u },
+        { "Beyaz Vice City Bikinisi #01", "Parlak beyaz bikini üstü + beyaz bikini altı.",             GENDER_FEMALE, 0u, 0x154503DCu, 0x0F85C468u, 0u },
+        { "Beyaz Yazlık Bikini #02",      "Zarif beyaz bikini üstü #02 + beyaz bikini altı #02.",      GENDER_FEMALE, 0u, 0xA9ABEA0Bu, 0x15B57712u, 0u },
+        { "Pembe Vice Beach Bikinisi #01","Vice City pembe bikini üstü + pembe bikini altı.",          GENDER_FEMALE, 0u, 0x039D5B8Fu, 0x14B725B7u, 0u },
+        { "Pembe Şeker Bikini #02",       "Canlı pembe bikini üstü #02 + pembe bikini altı #02.",      GENDER_FEMALE, 0u, 0x4DCEEFF5u, 0x204CCCFEu, 0u },
+        { "Mavi Okyanus Bikinisi #01",    "Okyanus mavisi bikini üstü + mavi bikini altı.",            GENDER_FEMALE, 0u, 0x28CD25E2u, 0x1DB460C5u, 0u },
+        { "Mavi Tanga Bikini Kombini",    "Mavi bikini üstü #02 + mavi tanga bikini altı.",            GENDER_FEMALE, 0u, 0x508537BBu, 0x28377222u, 0u },
+        { "Altın Lüks Yat Bikinisi",      "Gösterişli altın bikini üstü + altın bikini altı.",         GENDER_FEMALE, 0u, 0x32FDCE4Du, 0x8A031FEAu, 0u },
+        { "Sarı Tropikal Bikini #01",     "Güneş sarısı bikini üstü + sarı bikini altı.",              GENDER_FEMALE, 0u, 0x070CE5D7u, 0x07110953u, 0u },
+        { "Sarı Plaj Bikinisi #02",       "Canlı sarı bikini üstü #02 + sarı bikini altı #02.",        GENDER_FEMALE, 0u, 0x25B04D6Au, 0x4B79235Au, 0u },
+        { "Turuncu Gün Batımı Bikinisi",  "Neon turuncu bikini üstü + turuncu bikini altı.",           GENDER_FEMALE, 0u, 0x032EE7FDu, 0x2F146A8Du, 0u },
+        { "Zümrüt Yeşili Bikini",         "Zümrüt yeşili bikini üstü + yeşil bikini altı.",            GENDER_FEMALE, 0u, 0x209E9595u, 0x82870046u, 0u },
+        { "Mor VIP Plaj Bikinisi",        "Şık mor bikini üstü + mor bikini altı.",                    GENDER_FEMALE, 0u, 0x2ED78308u, 0x3CC685F5u, 0u },
+    };
+
+    constexpr int kBikiniComboCount = (int)(sizeof(kBikiniCombos) / sizeof(kBikiniCombos[0]));
+
+    // ---- Dogrulanmis Build 1.0.2.1 Crop & Sort Kombinleri (Lucia) ----
+    constexpr SuitComboDef kCropShortCombos[] = {
+        { "Beyaz Crop Atlet & Mavi Kot Şort",  "Beyaz crop üst + mavi kot şort + beyaz sneaker.",      GENDER_FEMALE, 0u, 0x1546D86Bu, 0x38BFC3ADu, 0x00A7EFCFu },
+        { "Siyah Crop Atlet & Mavi Kot Şort",  "Siyah crop üst + mavi kot şort + siyah sneaker.",      GENDER_FEMALE, 0u, 0x84807AF7u, 0x38BFC3ADu, 0x1A4C2978u },
+        { "Kırmızı Crop Atlet & Kot Şort",     "Kırmızı crop üst + kot şort + beyaz sneaker.",         GENDER_FEMALE, 0u, 0x3AFB1023u, 0x91677D2Cu, 0x00A7EFCFu },
+        { "Pembe Crop Gömlek & Mavi Kot Şort", "Pembe crop gömlek + mavi kot şort + beyaz sneaker.",   GENDER_FEMALE, 0u, 0x967D4685u, 0x38BFC3ADu, 0x00A7EFCFu },
+        { "Beyaz Crop Gömlek & Kot Şort",      "Beyaz crop gömlek + kot şort + beyaz sneaker.",        GENDER_FEMALE, 0u, 0x8E967C99u, 0x91677D2Cu, 0x00A7EFCFu },
+        { "Siyah Crop Tişört & Siyah Şort",    "Siyah crop tişört + siyah günlük şort + siyah sneaker.",GENDER_FEMALE, 0u, 0x5DF2CDCAu, 0xDAE69AF9u, 0x1A4C2978u },
+        { "Beyaz Crop Atlet & Siyah Şort",     "Beyaz crop atlet #02 + siyah şort + beyaz sneaker.",   GENDER_FEMALE, 0u, 0x49B92D9Fu, 0x49B004D4u, 0x00A7EFCFu },
+        { "Kırmızı Crop Atlet & Siyah Şort",   "Kırmızı crop atlet #02 + siyah şort + siyah sneaker.", GENDER_FEMALE, 0u, 0x07A60364u, 0x4EF8A86Cu, 0x1A4C2978u },
+        { "Sarı Crop Atlet & Siyah Şort",      "Sarı crop üst + siyah şort + siyah sneaker.",          GENDER_FEMALE, 0u, 0x369E5710u, 0x49B004D4u, 0x1A4C2978u },
+        { "Mor Crop Atlet & Siyah Şort",       "Mor crop üst + siyah günlük şort + siyah sneaker.",    GENDER_FEMALE, 0u, 0xF1B9B653u, 0xDAE69AF9u, 0x1A4C2978u },
+        { "Pembe Crop Tişört & Beyaz Şort",    "Pembe crop tişört + beyaz şort + beyaz sneaker.",      GENDER_FEMALE, 0u, 0x14B2719Fu, 0x1B72FD10u, 0x00A7EFCFu },
+        { "Mavi Crop Atlet & Beyaz Şort",      "Mavi crop atlet + beyaz günlük şort + beyaz sneaker.", GENDER_FEMALE, 0u, 0x8E90803Fu, 0x7A7F5A24u, 0x00A7EFCFu },
+        { "Turuncu Crop Atlet & Beyaz Şort",   "Turuncu crop atlet + beyaz şort + beyaz sneaker.",     GENDER_FEMALE, 0u, 0x2532F80Bu, 0x1B72FD10u, 0x00A7EFCFu },
+        { "Siyah Crop Atlet & Beyaz Şort",     "Siyah crop atlet #02 + beyaz şort + beyaz sneaker.",   GENDER_FEMALE, 0u, 0x8BCE0286u, 0x4837AD5Bu, 0x00A7EFCFu },
+        { "Beyaz Crop Tişört & Kırmızı Şort",  "Beyaz crop tişört + kırmızı şort + beyaz sneaker.",    GENDER_FEMALE, 0u, 0x8EAD5759u, 0x78AB5E5Cu, 0x00A7EFCFu },
+        { "Siyah Crop Tişört & Kırmızı Şort",  "Siyah crop tişört #02 + kırmızı şort + siyah sneaker.",GENDER_FEMALE, 0u, 0x8B3649F4u, 0x4451FFB4u, 0x1A4C2978u },
+        { "Beyaz Crop Atlet & Pembe Şort",     "Beyaz crop atlet #03 + pembe şort + beyaz sneaker.",   GENDER_FEMALE, 0u, 0x52B09050u, 0x5A6ACBE2u, 0x00A7EFCFu },
+        { "Siyah Spor Crop & Siyah Spor Şort", "Siyah spor crop atlet + siyah spor şort + sneaker.",   GENDER_FEMALE, 0u, 0xB336B86Au, 0x5FBE6413u, 0x1A4C2978u },
+    };
+
+    constexpr int kCropShortComboCount = (int)(sizeof(kCropShortCombos) / sizeof(kCropShortCombos[0]));
+
     // ---- Tekil Takim Elbise Parcalari (Kendi Kombinini Olustur) ----
     constexpr SuitPieceDef kSuitPieces[] = {
         // ---- JASON CEKETLER & BLAZERLAR ----
@@ -425,6 +474,14 @@ namespace sado_suits
         { "Kahverengi Kumaş Pantolon",  "Kahverengi kadın kumaş pantolonu.",            GENDER_FEMALE, SLOT_PANTS, 0x227BF921u },
         { "Haki Kumaş Pantolon",        "Haki kadın kumaş pantolonu.",                  GENDER_FEMALE, SLOT_PANTS, 0x03E1DF4Bu },
         { "Zeytin Kumaş Pantolon",      "Zeytin yeşili kadın kumaş pantolonu.",         GENDER_FEMALE, SLOT_PANTS, 0x10B0D58Bu },
+        { "Mavi Kot Şort",              "Klasik Vice City mavi kot şort.",              GENDER_FEMALE, SLOT_PANTS, 0x38BFC3ADu },
+        { "Kot Şort #01",               "Yazlık kısa kot şort.",                        GENDER_FEMALE, SLOT_PANTS, 0x91677D2Cu },
+        { "Siyah Günlük Şort",          "Şık siyah yazlık şort.",                       GENDER_FEMALE, SLOT_PANTS, 0xDAE69AF9u },
+        { "Siyah Kısa Şort #05",        "Siyah kısa kesim şort.",                       GENDER_FEMALE, SLOT_PANTS, 0x49B004D4u },
+        { "Beyaz Kısa Şort #01",        "Beyaz yazlık şort.",                           GENDER_FEMALE, SLOT_PANTS, 0x1B72FD10u },
+        { "Kırmızı Yazlık Şort",        "Canlı kırmızı şort.",                          GENDER_FEMALE, SLOT_PANTS, 0x78AB5E5Cu },
+        { "Pembe Yazlık Şort",          "Vice City pembe şort.",                        GENDER_FEMALE, SLOT_PANTS, 0x5A6ACBE2u },
+        { "Siyah Spor Şort",            "Sportif siyah koşu/fitness şortu.",            GENDER_FEMALE, SLOT_PANTS, 0x5FBE6413u },
 
         // ---- JASON KLASIK AYAKKABILAR ----
         { "Siyah Oxford Ayakkabı",      "Parlak siyah klasik takım elbise Oxford'u.",   GENDER_MALE, SLOT_SHOES, 0xAA3D323Fu },
@@ -439,6 +496,8 @@ namespace sado_suits
         { "Beyaz Klasik Ayakkabı",      "Beyaz klasik kadın ayakkabısı.",               GENDER_FEMALE, SLOT_SHOES, 0x095094FEu },
         { "Kırmızı Klasik Ayakkabı",    "Kırmızı klasik kadın ayakkabısı.",             GENDER_FEMALE, SLOT_SHOES, 0x4D28A924u },
         { "Pembe Klasik Ayakkabı",      "Pembe klasik kadın ayakkabısı.",               GENDER_FEMALE, SLOT_SHOES, 0x03A51574u },
+        { "Beyaz Sneaker Ayakkabı",     "Crop ve şort kombinleri için beyaz sneaker.",  GENDER_FEMALE, SLOT_SHOES, 0x00A7EFCFu },
+        { "Siyah Sneaker Ayakkabı",     "Spor ve günlük kombinler için siyah sneaker.", GENDER_FEMALE, SLOT_SHOES, 0x1A4C2978u },
     };
 
     constexpr int kSuitPieceCount = (int)(sizeof(kSuitPieces) / sizeof(kSuitPieces[0]));
@@ -461,7 +520,45 @@ namespace sado_suits
     constexpr uint64_t kRvaLookupMetapedOutfit    = 0x0075E940ull;
     constexpr uint64_t kRvaStreamApplyOutfit      = 0x02797AE0ull;
     constexpr uint64_t kRvaRemoveCategories       = 0x027AB720ull;
+    constexpr uint64_t kRvaIsBaseBodyCat          = 0x011D6060ull;
+    constexpr uint64_t kRvaGetBaseSkinTone        = 0x03998B20ull;
+    constexpr uint64_t kRvaComposerLock           = 0x07895AB8ull;
+    constexpr uint64_t kRvaLockAcquire            = 0x00004B40ull;
+    constexpr uint64_t kRvaLockRelease            = 0x04D9DAB0ull;
+    constexpr uint64_t kRvaComposerAlloc          = 0x01AD8D40ull;
+    constexpr uint64_t kRvaComposerRelease        = 0x01AD8A70ull;
+    constexpr uint64_t kRvaComposerClear          = 0x027750B0ull;
+    constexpr uint64_t kRvaComposerLookup         = 0x02772490ull;
+    constexpr uint64_t kRvaComposerAddItem        = 0x01D8E120ull;
+    constexpr uint64_t kRvaComposerFinalize       = 0x027743B0ull;
+    constexpr uint64_t kRvaLookupItemTag92F4      = 0x03E49960ull;
+    constexpr uint64_t kRvaWhitelistAdd           = 0x02776A40ull;
+    constexpr uint64_t kRvaWhitelistRemove        = 0x027745D0ull;
+    constexpr uint64_t kRvaLookupOutfitMeta       = 0x006D2A80ull;
+    constexpr uint64_t kRvaComposerAddHashTag     = 0x02775240ull;
+    constexpr uint64_t kRvaComposerAddIntTag      = 0x027753D0ull;
+
     constexpr uint32_t kCatJackets                = 0xB82D0DBAu;
+    constexpr uint32_t kCatBodyUppers             = 0x3817131Du;
+    constexpr uint32_t kCatBodyLowers             = 0x44925BFDu;
+    constexpr uint32_t kCatBodyNipples            = 0x560BFB65u;
+    constexpr uint32_t kCatBodyGenitals           = 0x2A7A13A4u;
+    constexpr uint32_t kCatBodyLowerFDetail       = 0xC8BC4E01u;
+    constexpr uint32_t kCatBodyDetailExtra        = 0xB2E7C4A5u;
+
+    constexpr uint32_t kBodyUpperProtagF          = 0x6675A3A8u;
+    constexpr uint32_t kBodyUpperRootF            = 0xFA713808u;
+    constexpr uint32_t kBodyLowerProtagF          = 0x07D27AF3u;
+    constexpr uint32_t kBodyLowerBareF            = 0xDC180DCEu;
+    constexpr uint32_t kBodyLowerRootF            = 0xD53A1198u;
+    constexpr uint32_t kBodyNipplesF              = 0xC4A50FF5u;
+    constexpr uint32_t kBodyDetailF0              = 0x5BA5864Bu;
+    constexpr uint32_t kBodyUpperProtagM          = 0xB9BAB173u;
+    constexpr uint32_t kBodyUpperRootM            = 0x2DFAD671u;
+    constexpr uint32_t kBodyLowerProtagM          = 0x25789079u;
+    constexpr uint32_t kBodyLowerBareM            = 0x6D069BF3u;
+    constexpr uint32_t kBodyLowerRootM            = 0xE13A2B84u;
+    constexpr uint32_t kBodyDetailM0              = 0x7D49E472u;
 
     constexpr uint64_t kOffPedModelInfo           = 0x20ull;
     constexpr uint64_t kOffPedEntityId            = 0x9Cull;
@@ -806,10 +903,10 @@ namespace sado_suits
         }
     }
 
-    // POD-only SEH: Ceket/Blazer kategorisini cikarir (ceket gerektirmeyen gece/dekolte elbisesi giyerken)
-    inline void RemoveJacketCategorySeh(uint64_t base, size_t imgSize, Ped me)
+    // POD-only SEH: Secili kiyafet kategorilerini cikarir (ceket, dis kiyafet, elbise vb.)
+    inline void RemoveCategoriesListSeh(uint64_t base, size_t imgSize, Ped me, const uint32_t* cats, uint32_t count)
     {
-        if (!base || imgSize < 0x0B000000ull) return;
+        if (!base || imgSize < 0x0B000000ull || !cats || count == 0) return;
         __try
         {
             uint64_t ped = ResolvePlayerPedSeh(base, imgSize, me);
@@ -826,13 +923,590 @@ namespace sado_suits
                 uint32_t count;
                 uint32_t pad;
             };
-            uint32_t cat = kCatJackets;
-            CatSlice16 slice = { &cat, 1u, 0u };
+            CatSlice16 slice = { cats, count, 0u };
             using RemoveCatsFn = void(__fastcall*)(uint64_t, const CatSlice16*, uint8_t*, uint8_t);
             reinterpret_cast<RemoveCatsFn>(base + kRvaRemoveCategories)(ped, &slice, nullptr, 0x1Du);
         }
         __except (EXCEPTION_EXECUTE_HANDLER)
         {
+        }
+    }
+
+    inline void RemoveJacketCategorySeh(uint64_t base, size_t imgSize, Ped me)
+    {
+        static constexpr uint32_t kCats[3] = { 0xB82D0DBAu, 0x485EE834u, 0x70D4BE6Au };
+        RemoveCategoriesListSeh(base, imgSize, me, kCats, 3u);
+    }
+
+    inline void RemoveOuterwearForBikiniSeh(uint64_t base, size_t imgSize, Ped me)
+    {
+        static constexpr uint32_t kCats[] = {
+            0xB82D0DBAu, 0x485EE834u, 0x70D4BE6Au, // jackets
+            0x1B3E549Cu, 0xB7174333u, 0x3F50F104u, 0x690FFEE0u, // shirts, tshirts, tanktops, sweatshirts
+            0x596DBAB8u, 0xE067789Fu, // dresses
+            0x1D4C528Au, 0x917311A8u, 0xA0E3AB7Fu, // pants, shorts, skirts
+            0xD7C6BADDu, 0x777EC6EFu, // shoes (plajda yalinayak)
+            0xEABE0032u, // gloves
+            0x9EE0C21Au, 0xA0D27180u, 0xCB9390D3u, // bags
+        };
+        RemoveCategoriesListSeh(base, imgSize, me, kCats, static_cast<uint32_t>(sizeof(kCats) / sizeof(kCats[0])));
+    }
+
+    inline void RemoveOuterwearForCropShortSeh(uint64_t base, size_t imgSize, Ped me)
+    {
+        static constexpr uint32_t kCats[] = {
+            0xB82D0DBAu, 0x485EE834u, 0x70D4BE6Au, // jackets
+            0x596DBAB8u, 0xE067789Fu, // dresses
+            0x1D4C528Au, 0xA0E3AB7Fu, // pants, skirts
+            0x1B3E549Cu, 0xB7174333u, 0x3F50F104u, 0x690FFEE0u, // old upper tops
+        };
+        RemoveCategoriesListSeh(base, imgSize, me, kCats, static_cast<uint32_t>(sizeof(kCats) / sizeof(kCats[0])));
+    }
+
+    inline bool IsProtectedBaseBodyCat(uint32_t c)
+    {
+        return c == 0u || c == kCatBodyUppers || c == kCatBodyLowers ||
+               c == kCatBodyNipples || c == kCatBodyGenitals ||
+               c == kCatBodyLowerFDetail || c == kCatBodyDetailExtra;
+    }
+
+    inline bool IsProtectedGroomingCat(uint32_t c)
+    {
+        return c == 0x864B03AEu || c == 0x44D2709Fu || c == 0x83BC550Au ||
+               c == 0x1A19EE85u || c == 0x129C4311u || c == 0xA228CC57u ||
+               c == 0x7C50AD43u || c == 0x83A664E7u;
+    }
+
+    inline bool IsKnownRemovableClothingCat(uint32_t c)
+    {
+        static constexpr uint32_t kRemovable[] = {
+            0xB82D0DBAu, 0x485EE834u, 0x70D4BE6Au, // jackets
+            0x1B3E549Cu, 0xB7174333u, 0x3F50F104u, 0x690FFEE0u, // shirts, tshirts, tanktops, sweatshirts
+            0x596DBAB8u, 0xE067789Fu, // dresses
+            0x1D4C528Au, 0x917311A8u, 0xA0E3AB7Fu, // pants, shorts, skirts
+            0xD7C6BADDu, 0x777EC6EFu, // shoes
+            0xA997270Cu, 0x768BC00Au, // underwear / bikini bra & bottom
+            0xEABE0032u, 0x9925C067u, 0xD49A5421u, 0x7505EF42u, 0x7FE84E9Eu, // gloves, hats, shades, masks, watches
+            0x9EE0C21Au, 0xA0D27180u, 0xCB9390D3u, // bags
+        };
+        for (uint32_t r : kRemovable)
+            if (r == c) return true;
+        return false;
+    }
+
+    struct ActiveComposedStrip
+    {
+        bool active = false;
+        uint64_t ped = 0;
+        uint32_t state = 0xFFFFu;
+        uint32_t prevStateToRelease = 0xFFFFu;
+        uint8_t handle12b[12] = {};
+        int ticksLeft = 0;
+    };
+
+    inline void ReleaseComposerStateSeh(uint64_t base, size_t imgSize, uint32_t state)
+    {
+        if (!base || imgSize < 0x0B000000ull || (state & 0xFFFFu) == 0xFFFFu) return;
+        __try
+        {
+            using RelFn = void(__fastcall*)(uint32_t);
+            reinterpret_cast<RelFn>(base + kRvaComposerRelease)(state);
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER) {}
+    }
+
+    inline uint32_t ResolveValidVarSeh(uint64_t base, uint8_t mpType, uint32_t itemHash)
+    {
+        if (!base || itemHash == 0u) return 0u;
+        __try
+        {
+            uint32_t tmpStorage[64] = {};
+            MetaPedVarBuf vbuf = { 64u, 0u, tmpStorage };
+            using GetVarsFn = uint8_t(__fastcall*)(uint32_t, uint32_t, MetaPedVarBuf*);
+            using ValFn = uint32_t(__fastcall*)(uint8_t, uint32_t, uint32_t);
+            auto getVars = reinterpret_cast<GetVarsFn>(base + kRvaMetapedGetVariations);
+            auto valFn   = reinterpret_cast<ValFn>(base + kRvaMetapedValidateItemVar);
+
+            if (getVars(static_cast<uint32_t>(mpType), itemHash, &vbuf) != 0 && vbuf.count > 0)
+            {
+                uint32_t n = vbuf.count < 64u ? vbuf.count : 64u;
+                for (uint32_t i = 0; i < n; ++i)
+                {
+                    uint32_t vh = tmpStorage[i];
+                    if (vh != 0u && vh != kDefaultVarHash && vh != kHiddenWearVarHash)
+                    {
+                        uint32_t ok = valFn(mpType, itemHash, vh);
+                        if (ok != 0u && ok != kHiddenWearVarHash) return ok;
+                    }
+                }
+                for (uint32_t i = 0; i < n; ++i)
+                {
+                    uint32_t vh = tmpStorage[i];
+                    if (vh != 0u && vh != kHiddenWearVarHash)
+                    {
+                        uint32_t ok = valFn(mpType, itemHash, vh);
+                        if (ok != 0u && ok != kHiddenWearVarHash) return ok;
+                    }
+                }
+            }
+            uint32_t defOk = valFn(mpType, itemHash, kDefaultVarHash);
+            if (defOk != 0u && defOk != kHiddenWearVarHash) return defOk;
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER) {}
+        return 0u;
+    }
+
+    // POD-only SEH: Tum kiyafet + ic camasiri/bikiniyi cikarir, sac/sakal/dovme ve ana vucudu koruyarak
+    // Build 1.0.2.1 OutfitComposer (kind=3) ile ciplak gorunum olusturur (yedek: RemoveCategories).
+    // Donus: 1 = composed stream basladi (PollComposedStripSeh ile tamamlanacak), 2 = fallback direkt uygulandi, 0 = hata
+    inline int BeginStripNudeSeh(uint64_t base, size_t imgSize, Ped me, ActiveComposedStrip* outComp, uint32_t* activeStateHolder)
+    {
+        if (!base || imgSize < 0x0B000000ull || !outComp || !activeStateHolder) return 0;
+        __try
+        {
+            uint64_t ped = ResolvePlayerPedSeh(base, imgSize, me);
+            if (!IsPtrOk(ped)) return 0;
+            uint32_t entId = *reinterpret_cast<const uint32_t*>(ped + kOffPedEntityId);
+            if (entId == 0) return 0;
+
+            uint64_t mi = *reinterpret_cast<const uint64_t*>(ped + kOffPedModelInfo);
+            if (!IsPtrOk(mi)) return 0;
+            uint64_t h64 = *reinterpret_cast<const uint64_t*>(mi + kOffModelInfoHash64);
+            if (h64 == 0) return 0;
+
+            using GetMpTypeFn = uint8_t(__fastcall*)(uint64_t);
+            uint8_t mpType = reinterpret_cast<GetMpTypeFn>(base + kRvaGetMetapedType)(h64);
+            bool isFemale = (DetectPlayerGenderSeh(base, imgSize, me) == GENDER_FEMALE);
+
+            using GetMpDataFn = uint64_t(__fastcall*)(uint32_t);
+            uint64_t mpData = reinterpret_cast<GetMpDataFn>(base + kRvaGetPedMetapedData)(entId);
+            if (!IsPtrOk(mpData)) return 0;
+
+            uint32_t count = *reinterpret_cast<const uint32_t*>(mpData + 0x160ull);
+            if (count > 256u) count = 256u;
+            if (count == 0u) return 0;
+
+            using IsBaseFn = uint8_t(__fastcall*)(uint32_t);
+            auto isBaseBody = reinterpret_cast<IsBaseFn>(base + kRvaIsBaseBodyCat);
+
+            uint32_t skinVar = 0u;
+            using GetSkinFn = void(__fastcall*)(uint64_t, uint32_t*);
+            reinterpret_cast<GetSkinFn>(base + kRvaGetBaseSkinTone)(mpData, &skinVar);
+
+            uint32_t keptItem[96] = {};
+            uint32_t keptVar[96] = {};
+            uint32_t keptCat[96] = {};
+            uint32_t keptCount = 0u;
+            uint32_t remCats[48] = {};
+            uint32_t remCount = 0u;
+            uint32_t bodyUpperHash = 0u, bodyLowerHash = 0u;
+            uint32_t bodyUpperVar = 0u, bodyLowerVar = 0u;
+
+            for (uint32_t i = 0; i < count; ++i)
+            {
+                uint64_t chunk = *reinterpret_cast<const uint64_t*>(mpData + 0x168ull + static_cast<uint64_t>(i / 3u) * 8ull);
+                if (!IsPtrOk(chunk)) continue;
+                uint64_t entry = chunk + static_cast<uint64_t>(i % 3u) * 0x28ull;
+                uint64_t assetPtr = *reinterpret_cast<const uint64_t*>(entry);
+                if (!IsPtrOk(assetPtr)) continue;
+
+                uint32_t ih = *reinterpret_cast<const uint32_t*>(assetPtr + 0x50ull);
+                uint32_t av = *reinterpret_cast<const uint32_t*>(assetPtr + 0x3Cull);
+                uint32_t ch = *reinterpret_cast<const uint32_t*>(assetPtr + 0x54ull);
+                if (ch == 0u) continue;
+
+                if (ch == kCatBodyUppers) { bodyUpperHash = ih; bodyUpperVar = av; }
+                if (ch == kCatBodyLowers) { bodyLowerHash = ih; bodyLowerVar = av; }
+
+                bool keep = (isBaseBody(ch) != 0) || IsProtectedBaseBodyCat(ch) || IsProtectedGroomingCat(ch);
+                // Dovmeler gibi bilinmeyen cilt kaplamalarini da koru (sadece kiyafet/ic camasirini kaldir)
+                if (!keep && !IsKnownRemovableClothingCat(ch))
+                {
+                    // Eger bilinen bir giysi kategorisi degilse ama isBaseBody == 0 ise yine de kiyafet olabilir;
+                    // tum giysi/ic camasirini remCats'a ekle
+                    bool dup = false;
+                    for (uint32_t k = 0; k < remCount; ++k) if (remCats[k] == ch) { dup = true; break; }
+                    if (!dup && remCount < 48u) remCats[remCount++] = ch;
+                }
+                else if (!keep)
+                {
+                    bool dup = false;
+                    for (uint32_t k = 0; k < remCount; ++k) if (remCats[k] == ch) { dup = true; break; }
+                    if (!dup && remCount < 48u) remCats[remCount++] = ch;
+                }
+                else if (ih != 0u && keptCount < 90u)
+                {
+                    uint64_t slotMeta = *reinterpret_cast<const uint64_t*>(entry + 0x08ull);
+                    uint32_t dv = IsPtrOk(slotMeta) ? *reinterpret_cast<const uint32_t*>(slotMeta + 0x04ull) : 0u;
+                    if (dv == kHiddenWearVarHash) dv = 0u;
+                    uint32_t cleanAv = (av == kHiddenWearVarHash) ? 0u : av;
+
+                    uint32_t pickVar = (dv != 0u) ? dv : ((cleanAv != 0u) ? cleanAv : ((skinVar != 0u) ? skinVar : kDefaultVarHash));
+                    uint32_t validV = 0u;
+                    using ValFn = uint32_t(__fastcall*)(uint8_t, uint32_t, uint32_t);
+                    auto valFn = reinterpret_cast<ValFn>(base + kRvaMetapedValidateItemVar);
+                    validV = valFn(mpType, ih, pickVar);
+                    if (validV == 0u || validV == kHiddenWearVarHash) validV = valFn(mpType, ih, skinVar != 0u ? skinVar : kDefaultVarHash);
+                    if (validV == 0u || validV == kHiddenWearVarHash) validV = valFn(mpType, ih, kDefaultVarHash);
+                    if (validV == 0u || validV == kHiddenWearVarHash) validV = ResolveValidVarSeh(base, mpType, ih);
+                    if (validV == 0u || validV == kHiddenWearVarHash) validV = kDefaultVarHash;
+
+                    bool exists = false;
+                    for (uint32_t k = 0; k < keptCount; ++k) if (keptItem[k] == ih) { exists = true; break; }
+                    if (!exists)
+                    {
+                        keptItem[keptCount] = ih;
+                        keptVar[keptCount]  = validV;
+                        keptCat[keptCount]  = ch;
+                        ++keptCount;
+                    }
+                }
+            }
+
+            if (skinVar == 0u)
+                skinVar = (bodyUpperVar != 0u && bodyUpperVar != kHiddenWearVarHash) ? bodyUpperVar :
+                          ((bodyLowerVar != 0u && bodyLowerVar != kHiddenWearVarHash) ? bodyLowerVar : kDefaultVarHash);
+
+            // Ana vucut (bodyuppers & bodylowers) kesinlikle korunsun
+            bool hasUpper = false, hasLower = false;
+            for (uint32_t k = 0; k < keptCount; ++k)
+            {
+                if (keptCat[k] == kCatBodyUppers) hasUpper = true;
+                if (keptCat[k] == kCatBodyLowers) hasLower = true;
+            }
+            if (!hasUpper && keptCount < 92u)
+            {
+                uint32_t uh = (bodyUpperHash != 0u) ? bodyUpperHash : (isFemale ? kBodyUpperProtagF : kBodyUpperProtagM);
+                uint32_t uv = ResolveValidVarSeh(base, mpType, uh);
+                keptItem[keptCount] = uh;
+                keptVar[keptCount]  = (uv != 0u && uv != kHiddenWearVarHash) ? uv : (skinVar != 0u ? skinVar : kDefaultVarHash);
+                keptCat[keptCount]  = kCatBodyUppers;
+                ++keptCount;
+                hasUpper = true;
+            }
+            if (!hasLower && keptCount < 92u)
+            {
+                uint32_t lh = (bodyLowerHash != 0u) ? bodyLowerHash : (isFemale ? kBodyLowerProtagF : kBodyLowerProtagM);
+                uint32_t lv = ResolveValidVarSeh(base, mpType, lh);
+                keptItem[keptCount] = lh;
+                keptVar[keptCount]  = (lv != 0u && lv != kHiddenWearVarHash) ? lv : (skinVar != 0u ? skinVar : kDefaultVarHash);
+                keptCat[keptCount]  = kCatBodyLowers;
+                ++keptCount;
+                hasLower = true;
+            }
+
+            // Somut ciplak detay ogelerini ekle (Lucia: 0xC4A50FF5 + 0x5BA5864B; Jason: 0x7D49E472)
+            uint32_t reqDetails[2] = { isFemale ? kBodyNipplesF : kBodyDetailM0, isFemale ? kBodyDetailF0 : 0u };
+            using LookupItemFn = uint64_t(__fastcall*)(uint8_t, uint32_t);
+            auto lookupItem = reinterpret_cast<LookupItemFn>(base + kRvaMetapedLookupItem);
+            for (int di = 0; di < 2; ++di)
+            {
+                uint32_t dh = reqDetails[di];
+                if (dh == 0u || keptCount >= 95u) continue;
+                bool already = false;
+                for (uint32_t k = 0; k < keptCount; ++k) if (keptItem[k] == dh) { already = true; break; }
+                if (already) continue;
+
+                uint64_t info = lookupItem(0u, dh);
+                uint32_t dCat = IsPtrOk(info) ? *reinterpret_cast<const uint32_t*>(info + 0x18ull) : 0u;
+                uint32_t dv = ResolveValidVarSeh(base, mpType, dh);
+                if (dv == 0u || dv == kHiddenWearVarHash) dv = ResolveValidVarSeh(base, 0u, dh);
+                if (dv == 0u || dv == kHiddenWearVarHash) dv = (skinVar != 0u ? skinVar : kDefaultVarHash);
+
+                // Ayni detay kategorisindeki eski gizli ogeyi degistir (bodyuppers/bodylowers haric!)
+                if (dCat != 0u && dCat != kCatBodyUppers && dCat != kCatBodyLowers)
+                {
+                    for (uint32_t k = 0; k < keptCount; )
+                    {
+                        if (keptCat[k] == dCat)
+                        {
+                            keptItem[k] = keptItem[keptCount - 1];
+                            keptVar[k]  = keptVar[keptCount - 1];
+                            keptCat[k]  = keptCat[keptCount - 1];
+                            --keptCount;
+                        }
+                        else ++k;
+                    }
+                }
+                keptItem[keptCount] = dh;
+                keptVar[keptCount]  = dv;
+                keptCat[keptCount]  = dCat;
+                ++keptCount;
+            }
+
+            // Aktif outfit hashlerini oku (cilt tonu & yuz/vucut taglerini korumak icin)
+            uint32_t activeOutfitHashes[16] = {};
+            uint32_t activeOutfitCount = 0u;
+            uint32_t ohCnt = *reinterpret_cast<const uint32_t*>(mpData + 0x2C4ull);
+            uint64_t ohArr = *reinterpret_cast<const uint64_t*>(mpData + 0x2C8ull);
+            if (ohCnt > 16u) ohCnt = 16u;
+            if (IsPtrOk(ohArr))
+            {
+                for (uint32_t i = 0; i < ohCnt; ++i)
+                {
+                    uint64_t p = *reinterpret_cast<const uint64_t*>(ohArr + static_cast<uint64_t>(i) * 8ull);
+                    if (!IsPtrOk(p)) continue;
+                    uint32_t oh = *reinterpret_cast<const uint32_t*>(p);
+                    if (oh != 0u && activeOutfitCount < 16u)
+                        activeOutfitHashes[activeOutfitCount++] = oh;
+                }
+            }
+
+            // OutfitComposer (kind=3) ile yeni ciplak gorunumu olustur
+            if (hasUpper && hasLower && keptCount > 0u)
+            {
+                void* lockPtr = reinterpret_cast<void*>(base + kRvaComposerLock);
+                using LockFn = void(__fastcall*)(void*);
+                auto lockAcq = reinterpret_cast<LockFn>(base + kRvaLockAcquire);
+                auto lockRel = reinterpret_cast<LockFn>(base + kRvaLockRelease);
+
+                lockAcq(lockPtr);
+
+                uint32_t state = 0xFFFFu;
+                uint8_t reused = 0u;
+                using AllocFn = void(__fastcall*)(uint32_t*, uint8_t*, uint8_t);
+                reinterpret_cast<AllocFn>(base + kRvaComposerAlloc)(&state, &reused, 0u);
+                if ((state & 0xFFFFu) != 0xFFFFu)
+                {
+                    using ClearFn = void(__fastcall*)(uint32_t);
+                    reinterpret_cast<ClearFn>(base + kRvaComposerClear)(state);
+
+                    // Cilt tonu ve dovme opaklik taglerini kopyala
+                    using LookupMetaFn = uint64_t(__fastcall*)(uint8_t, uint32_t);
+                    using AddTagFn = void(__fastcall*)(uint32_t, uint64_t, uint32_t);
+                    auto lookupMeta = reinterpret_cast<LookupMetaFn>(base + kRvaLookupOutfitMeta);
+                    auto addHashTag = reinterpret_cast<AddTagFn>(base + kRvaComposerAddHashTag);
+                    auto addIntTag  = reinterpret_cast<AddTagFn>(base + kRvaComposerAddIntTag);
+                    uint32_t seenHash[64] = {}; uint32_t seenHashCnt = 0u;
+                    uint32_t seenInt[64] = {};  uint32_t seenIntCnt = 0u;
+
+                    for (uint32_t oi = 0; oi < activeOutfitCount; ++oi)
+                    {
+                        uint32_t curOh = activeOutfitHashes[oi];
+                        for (int hop = 0; hop < 6 && curOh != 0u; ++hop)
+                        {
+                            uint64_t meta = lookupMeta(mpType, curOh);
+                            if (!IsPtrOk(meta) && mpType != 0u) meta = lookupMeta(0u, curOh);
+                            if (!IsPtrOk(meta)) break;
+
+                            uint64_t hData = *reinterpret_cast<const uint64_t*>(meta + 0x10ull);
+                            uint16_t hCnt  = *reinterpret_cast<const uint16_t*>(meta + 0x18ull);
+                            if (hCnt > 128u) hCnt = 128u;
+                            if (IsPtrOk(hData))
+                            {
+                                for (uint16_t k = 0; k < hCnt; ++k)
+                                {
+                                    uint64_t e = hData + static_cast<uint64_t>(k) * 0x18ull;
+                                    uint32_t key = *reinterpret_cast<const uint32_t*>(e);
+                                    uint32_t cap = *reinterpret_cast<const uint32_t*>(e + 0x08ull);
+                                    uint32_t len = *reinterpret_cast<const uint32_t*>(e + 0x0Cull);
+                                    uint64_t ptr = *reinterpret_cast<const uint64_t*>(e + 0x10ull);
+                                    if (key == 0u || len == 0u || len > cap || cap > 256u || !IsPtrOk(ptr)) continue;
+                                    bool dup = false;
+                                    for (uint32_t s = 0; s < seenHashCnt; ++s) if (seenHash[s] == key) { dup = true; break; }
+                                    if (!dup && seenHashCnt < 64u)
+                                    {
+                                        addHashTag(key, e + 0x08ull, state);
+                                        seenHash[seenHashCnt++] = key;
+                                    }
+                                }
+                            }
+
+                            uint64_t iData = *reinterpret_cast<const uint64_t*>(meta + 0x28ull);
+                            uint16_t iCnt  = *reinterpret_cast<const uint16_t*>(meta + 0x30ull);
+                            if (iCnt > 128u) iCnt = 128u;
+                            if (IsPtrOk(iData))
+                            {
+                                for (uint16_t k = 0; k < iCnt; ++k)
+                                {
+                                    uint64_t e = iData + static_cast<uint64_t>(k) * 0x18ull;
+                                    uint32_t key = *reinterpret_cast<const uint32_t*>(e);
+                                    uint32_t cap = *reinterpret_cast<const uint32_t*>(e + 0x08ull);
+                                    uint32_t len = *reinterpret_cast<const uint32_t*>(e + 0x0Cull);
+                                    uint64_t ptr = *reinterpret_cast<const uint64_t*>(e + 0x10ull);
+                                    if (key == 0u || len == 0u || len > cap || cap > 256u || !IsPtrOk(ptr)) continue;
+                                    bool dup = false;
+                                    for (uint32_t s = 0; s < seenIntCnt; ++s) if (seenInt[s] == key) { dup = true; break; }
+                                    if (!dup && seenIntCnt < 64u)
+                                    {
+                                        addIntTag(key, e + 0x08ull, state);
+                                        seenInt[seenIntCnt++] = key;
+                                    }
+                                }
+                            }
+
+                            uint32_t parentOh = *reinterpret_cast<const uint32_t*>(meta + 0x04ull);
+                            if (parentOh == curOh) break;
+                            curOh = parentOh;
+                        }
+                    }
+
+                    // 0x92F4B557 anatomi etiketlerini gecici beyaz listeye ekle
+                    uint64_t addedTokens[32] = {};
+                    uint32_t addedTokCount = 0u;
+                    using LookupTagFn = uint64_t(__fastcall*)(uint32_t, uint32_t, uint8_t);
+                    using WlFn = void(__fastcall*)(uint64_t);
+                    auto lookupTag = reinterpret_cast<LookupTagFn>(base + kRvaLookupItemTag92F4);
+                    auto wlAdd = reinterpret_cast<WlFn>(base + kRvaWhitelistAdd);
+                    auto wlRem = reinterpret_cast<WlFn>(base + kRvaWhitelistRemove);
+
+                    for (uint32_t k = 0; k < keptCount; ++k)
+                    {
+                        uint64_t tp = lookupTag(keptItem[k], keptVar[k], 0u);
+                        if (IsPtrOk(tp))
+                        {
+                            uint64_t tok = *reinterpret_cast<const uint64_t*>(tp + 8ull);
+                            if (tok != 0ull && addedTokCount < 32u)
+                            {
+                                bool dup = false;
+                                for (uint32_t t = 0; t < addedTokCount; ++t) if (addedTokens[t] == tok) { dup = true; break; }
+                                if (!dup) { wlAdd(tok); addedTokens[addedTokCount++] = tok; }
+                            }
+                        }
+                    }
+
+                    using AddItemFn = uint8_t(__fastcall*)(const uint32_t*, uint32_t, uint8_t, uint8_t);
+                    auto addItem = reinterpret_cast<AddItemFn>(base + kRvaComposerAddItem);
+                    uint32_t okCnt = 0u;
+                    for (uint32_t k = 0; k < keptCount; ++k)
+                    {
+                        if (keptItem[k] == 0x91A0AA3Bu && keptVar[k] == 0u) continue;
+                        uint32_t pair[2] = { keptItem[k], keptVar[k] };
+                        if (addItem(pair, state, 0u, 0u) != 0)
+                            ++okCnt;
+                        else if (keptVar[k] != kDefaultVarHash)
+                        {
+                            uint32_t fbPair[2] = { keptItem[k], kDefaultVarHash };
+                            if (addItem(fbPair, state, 0u, 0u) != 0) ++okCnt;
+                        }
+                    }
+
+                    using LookupStateFn = uint64_t(__fastcall*)(uint32_t);
+                    using FinalizeFn = uint8_t(__fastcall*)(uint64_t);
+                    uint64_t stEntry = reinterpret_cast<LookupStateFn>(base + kRvaComposerLookup)(state);
+                    bool finOk = false;
+                    uint8_t h12[12] = {};
+                    if (IsPtrOk(stEntry) && okCnt > 0u)
+                    {
+                        finOk = (reinterpret_cast<FinalizeFn>(base + kRvaComposerFinalize)(stEntry) != 0);
+                        if (finOk)
+                        {
+                            std::memcpy(h12, reinterpret_cast<const void*>(stEntry), 12);
+                            h12[0x0A] = 0x0Fu;
+                            uint8_t reqOut[32] = {};
+                            uint8_t zero16[16] = {};
+                            Zero32 z32 = {};
+                            using ReqStreamFn = void(__fastcall*)(uint8_t*, const uint8_t*, uint8_t, const uint8_t*, const Zero32*, const Zero32*);
+                            reinterpret_cast<ReqStreamFn>(base + kRvaRequestHandleStream)(reqOut, h12, 1u, zero16, &z32, &z32);
+                            *reinterpret_cast<uint8_t*>(stEntry + 0x7Dull) = 1u;
+                        }
+                    }
+
+                    for (uint32_t t = 0; t < addedTokCount; ++t)
+                        wlRem(addedTokens[t]);
+
+                    if (!finOk)
+                    {
+                        using RelFn = void(__fastcall*)(uint32_t);
+                        reinterpret_cast<RelFn>(base + kRvaComposerRelease)(state);
+                    }
+                    lockRel(lockPtr);
+
+                    uint32_t h0 = 0u;
+                    std::memcpy(&h0, h12, 4);
+                    if (finOk && h0 != 0u)
+                    {
+                        outComp->active = true;
+                        outComp->ped = ped;
+                        outComp->state = state;
+                        outComp->prevStateToRelease = *activeStateHolder;
+                        *activeStateHolder = 0xFFFFu;
+                        std::memcpy(outComp->handle12b, h12, 12);
+                        outComp->ticksLeft = 96;
+                        return 1;
+                    }
+                }
+                else
+                {
+                    lockRel(lockPtr);
+                }
+            }
+
+            // Yedek yol: dogrudan tum kiyafet/ic camasiri kategorilerini kaldir
+            if (remCount > 0u)
+            {
+                RemoveCategoriesListSeh(base, imgSize, me, remCats, remCount);
+                return 2;
+            }
+            return 0;
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+            return 0;
+        }
+    }
+
+    // Donus: 1 = uygulandi, 2 = yukleniyor, 0 = hata/iptal
+    inline int PollComposedStripSeh(uint64_t base, size_t imgSize, Ped me, ActiveComposedStrip* comp, uint32_t* activeStateHolder)
+    {
+        if (!base || imgSize < 0x0B000000ull || !comp || !comp->active || !activeStateHolder) return 0;
+        __try
+        {
+            uint64_t curPed = ResolvePlayerPedSeh(base, imgSize, me);
+            if (!IsPtrOk(curPed) || curPed != comp->ped)
+            {
+                ReleaseComposerStateSeh(base, imgSize, comp->state);
+                if (comp->prevStateToRelease != 0xFFFFu)
+                    *activeStateHolder = comp->prevStateToRelease;
+                comp->active = false;
+                return 0;
+            }
+
+            using IsLoadedFn = uint8_t(__fastcall*)(const uint8_t*);
+            if (reinterpret_cast<IsLoadedFn>(base + kRvaIsHandleLoaded)(comp->handle12b) != 0)
+            {
+                Zero32 z32 = {};
+                using ApplyFn = uint8_t(__fastcall*)(uint64_t, const uint8_t*, uint8_t, const uint8_t*, const Zero32*, const Zero32*);
+                uint8_t ok = reinterpret_cast<ApplyFn>(base + kRvaApplyItemDirect)(comp->ped, comp->handle12b, 2u, nullptr, &z32, &z32);
+                if (ok != 0)
+                {
+                    if (comp->prevStateToRelease != 0xFFFFu)
+                        ReleaseComposerStateSeh(base, imgSize, comp->prevStateToRelease);
+                    *activeStateHolder = comp->state;
+                    comp->active = false;
+                    return 1;
+                }
+            }
+
+            if (comp->ticksLeft > 1)
+            {
+                comp->ticksLeft--;
+                if (comp->ticksLeft == 66 || comp->ticksLeft == 42 || comp->ticksLeft == 18)
+                {
+                    uint8_t lowerLod = NextLodFallback(comp->handle12b[0x0A]);
+                    if (lowerLod != 0u)
+                    {
+                        comp->handle12b[0x0A] = lowerLod;
+                        uint8_t reqOut[32] = {};
+                        uint8_t zero16[16] = {};
+                        Zero32 z32 = {};
+                        using ReqStreamFn = void(__fastcall*)(uint8_t*, const uint8_t*, uint8_t, const uint8_t*, const Zero32*, const Zero32*);
+                        reinterpret_cast<ReqStreamFn>(base + kRvaRequestHandleStream)(reqOut, comp->handle12b, 1u, zero16, &z32, &z32);
+                    }
+                }
+                return 2;
+            }
+
+            ReleaseComposerStateSeh(base, imgSize, comp->state);
+            if (comp->prevStateToRelease != 0xFFFFu)
+                *activeStateHolder = comp->prevStateToRelease;
+            comp->active = false;
+            return 0;
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+            if (comp) comp->active = false;
+            return 0;
         }
     }
 
@@ -881,17 +1555,32 @@ namespace sado_suits
             m_queue.push_back(itemHash);
         }
 
-        void QueueCombo(const SuitComboDef& combo)
+        // stripMode: 0=Yok, 1=Sadece Ceket Cikar, 2=Bikini Icin Tum Dis Kiyafetleri Cikar, 3=Crop+Sort Icin Ceket/Elbise/Eski Ust Cikar
+        void QueueCombo(const SuitComboDef& combo, int stripMode = -1)
         {
-            // Temiz giyinme sirasi: (ceket yoksa eski ceketi cikar) -> Pantolon -> Ayakkabi -> Gomlek/Elbise -> Ceket
             m_queue.clear();
             m_active.active = false;
+            m_pendingStripNude = false;
             m_cooldownTicks = 0;
-            m_pendingStripJacket = (combo.jacketHash == 0);
+            if (stripMode >= 0)
+                m_pendingStripMode = stripMode;
+            else
+                m_pendingStripMode = (combo.jacketHash == 0) ? 1 : 0;
+
             if (combo.pantsHash  != 0) m_queue.push_back(combo.pantsHash);
             if (combo.shoesHash  != 0) m_queue.push_back(combo.shoesHash);
             if (combo.shirtHash  != 0) m_queue.push_back(combo.shirtHash);
             if (combo.jacketHash != 0) m_queue.push_back(combo.jacketHash);
+        }
+
+        void RequestStripNude()
+        {
+            m_queue.clear();
+            m_active.active = false;
+            m_cooldownTicks = 0;
+            m_pendingStripMode = 0;
+            m_pendingReset = false;
+            m_pendingStripNude = true;
         }
 
         void RequestReset()
@@ -899,17 +1588,19 @@ namespace sado_suits
             m_queue.clear();
             m_active.active = false;
             m_cooldownTicks = 0;
-            m_pendingStripJacket = false;
+            m_pendingStripMode = 0;
+            m_pendingStripNude = false;
             m_pendingReset = true;
         }
 
         bool HasWork() const
         {
-            return m_pendingReset || m_pendingStripJacket || m_active.active || !m_queue.empty();
+            return m_pendingReset || m_pendingStripNude || m_composedStrip.active ||
+                   m_pendingStripMode > 0 || m_active.active || !m_queue.empty();
         }
 
         // Her karede cagirilir; is yoksa 0 maliyetle doner.
-        // Donus: >0 yeni parca giydirildi, 0 beklemede/bosta, -1 reset uygulandi
+        // Donus: 1 = yeni parca/ciplak uygulandi, 0 = beklemede/bosta, -1 = reset uygulandi, 2 = ciplak tamamlandi
         int Tick(uint64_t base, size_t imgSize, Ped me)
         {
             if (!HasWork()) return 0;
@@ -917,13 +1608,46 @@ namespace sado_suits
             if (m_pendingReset)
             {
                 m_pendingReset = false;
+                if (m_composedStrip.active)
+                {
+                    ReleaseComposerStateSeh(base, imgSize, m_composedStrip.state);
+                    m_composedStrip.active = false;
+                }
+                if (m_activeStripState != 0xFFFFu)
+                {
+                    ReleaseComposerStateSeh(base, imgSize, m_activeStripState);
+                    m_activeStripState = 0xFFFFu;
+                }
                 return ResetDefaultOutfitSeh(base, imgSize, me) ? -1 : 0;
             }
 
-            if (m_pendingStripJacket)
+            if (m_pendingStripNude)
             {
-                m_pendingStripJacket = false;
-                RemoveJacketCategorySeh(base, imgSize, me);
+                m_pendingStripNude = false;
+                if (m_composedStrip.active)
+                {
+                    ReleaseComposerStateSeh(base, imgSize, m_composedStrip.state);
+                    m_composedStrip.active = false;
+                }
+                int sr = BeginStripNudeSeh(base, imgSize, me, &m_composedStrip, &m_activeStripState);
+                if (sr == 2) return 2;
+                return 0;
+            }
+
+            if (m_composedStrip.active)
+            {
+                int pr = PollComposedStripSeh(base, imgSize, me, &m_composedStrip, &m_activeStripState);
+                if (pr == 1) return 2;
+                return 0;
+            }
+
+            if (m_pendingStripMode > 0)
+            {
+                int mode = m_pendingStripMode;
+                m_pendingStripMode = 0;
+                if (mode == 1)      RemoveJacketCategorySeh(base, imgSize, me);
+                else if (mode == 2) RemoveOuterwearForBikiniSeh(base, imgSize, me);
+                else if (mode == 3) RemoveOuterwearForCropShortSeh(base, imgSize, me);
                 m_cooldownTicks = 3;
                 return 0;
             }
@@ -962,8 +1686,11 @@ namespace sado_suits
     private:
         std::deque<uint32_t> m_queue;
         ActiveStream m_active = {};
+        ActiveComposedStrip m_composedStrip = {};
+        uint32_t m_activeStripState = 0xFFFFu;
         int m_cooldownTicks = 0;
         bool m_pendingReset = false;
-        bool m_pendingStripJacket = false;
+        bool m_pendingStripNude = false;
+        int m_pendingStripMode = 0;
     };
 }

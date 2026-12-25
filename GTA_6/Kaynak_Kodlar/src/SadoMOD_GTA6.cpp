@@ -81,7 +81,7 @@ namespace
     constexpr int kBodyShapeMenuItemCount = 16;
     constexpr int kSettingsMenuItemCount = 4;
     constexpr int kWeaponHeaderRows = 6;
-    constexpr int kSuitHeaderRows = 3;
+    constexpr int kSuitHeaderRows = 4;
     constexpr int kStyleHeaderRows = 3;
     constexpr int kLocHeaderRows = 9;
     constexpr int kVisibleRows = 10;
@@ -731,11 +731,11 @@ namespace
                 else if (std::strcmp(key, "lucia_muscle") == 0) g_BodyWanted[0].muscle = std::clamp(val, -100, 100);
                 else if (std::strcmp(key, "lucia_fat") == 0) g_BodyWanted[0].fat = std::clamp(val, -100, 100);
                 else if (std::strcmp(key, "lucia_def") == 0) g_BodyWanted[0].muscleDef = std::clamp(val, 0, 150);
-                else if (std::strncmp(key, "lucia_reg_", 10) == 0) { int r = std::atoi(key + 10); if (r >= 0 && r < sado_body::REG_COUNT) g_BodyWanted[0].region[r] = std::clamp(val, -100, 150); }
+                else if (std::strncmp(key, "lucia_reg_", 10) == 0) { int r = std::atoi(key + 10); if (r >= 0 && r < sado_body::REG_COUNT) g_BodyWanted[0].region[r] = std::clamp(val, sado_body::kRegMin, sado_body::MaxForRegion(r)); }
                 else if (std::strcmp(key, "jason_muscle") == 0) g_BodyWanted[1].muscle = std::clamp(val, -100, 100);
                 else if (std::strcmp(key, "jason_fat") == 0) g_BodyWanted[1].fat = std::clamp(val, -100, 100);
                 else if (std::strcmp(key, "jason_def") == 0) g_BodyWanted[1].muscleDef = std::clamp(val, 0, 150);
-                else if (std::strncmp(key, "jason_reg_", 10) == 0) { int r = std::atoi(key + 10); if (r >= 0 && r < sado_body::REG_COUNT) g_BodyWanted[1].region[r] = std::clamp(val, -100, 150); }
+                else if (std::strncmp(key, "jason_reg_", 10) == 0) { int r = std::atoi(key + 10); if (r >= 0 && r < sado_body::REG_COUNT) g_BodyWanted[1].region[r] = std::clamp(val, sado_body::kRegMin, sado_body::MaxForRegion(r)); }
                 else if (std::strcmp(key, "body_sweat") == 0) g_BodySweatLevel = std::clamp(val, 0, 3);
                 else if (std::strcmp(key, "auto_waypoint") == 0) g_AutoWaypointEnabled = (val != 0);
                 else if (std::strcmp(key, "noclip_speed_tenths") == 0) g_SadoNoclip.SetSpeedTenths(val);
@@ -2737,7 +2737,7 @@ namespace
     }
 
     // ---- Hizli Kosma / Yuzme, Para Cekme & Silahli Koruma Yardimcilari ----
-    static constexpr float kMoveSpeedMults[6] = { 1.0f, 1.2f, 1.4f, 1.6f, 2.0f, 2.5f };
+    static constexpr float kMoveSpeedMults[6] = { 1.0f, 1.5f, 2.0f, 2.5f, 3.5f, 5.0f };
     static constexpr float kSuperJumpHeights[7] = { 0.0f, 3.0f, 5.0f, 8.0f, 12.0f, 20.0f, 30.0f };
     static constexpr int64_t kMoneyPresets[8] = { 1000, 5000, 10000, 50000, 100000, 250000, 1000000, 5000000 };
     static const char* const kMoneyPresetLabels[8] = {
@@ -2874,17 +2874,94 @@ namespace
             }
             return;
         }
-        bool swimming = nativeExists(sado_jump::kIsPedSwimming) && vh::invoke<bool>(sado_jump::kIsPedSwimming, me);
+
+        bool onFoot = (PED::IS_PED_ON_FOOT(me) != FALSE);
+        bool swimming = (PED::IS_PED_SWIMMING(me) != FALSE);
         int idx = swimming ? std::clamp(g_SwimSpeedIndex, 0, 5) : std::clamp(g_RunSpeedIndex, 0, 5);
-        if (idx > 0)
+        if (idx <= 0 || !onFoot)
         {
-            PED::SET_PED_MOVE_RATE_OVERRIDE(me, kMoveSpeedMults[idx]);
-            g_MoveRateApplied = true;
+            if (g_MoveRateApplied)
+            {
+                PED::SET_PED_MOVE_RATE_OVERRIDE(me, 1.0f);
+                g_MoveRateApplied = false;
+            }
+            return;
         }
-        else if (g_MoveRateApplied)
+
+        float mult = kMoveSpeedMults[idx];
+        float animRate = swimming
+            ? std::clamp(1.0f + (mult - 1.0f) * 0.55f, 1.0f, 2.6f)
+            : std::clamp(1.0f + (mult - 1.0f) * 0.38f, 1.0f, 2.4f);
+        PED::SET_PED_MOVE_RATE_OVERRIDE(me, animRate);
+        g_MoveRateApplied = true;
+
+        if (g_MenuOpen)
+            return;
+        if (PED::IS_PED_RAGDOLL(me) != FALSE || PED::IS_PED_CLIMBING(me) != FALSE || PED::_IS_PED_CLIMBING_LADDER(me) != FALSE)
+            return;
+        if (!swimming && (ENTITY::IS_ENTITY_IN_AIR(me) != FALSE || PED::IS_PED_FALLING(me) != FALSE))
+            return;
+
+        // Klavye + Gamepad hareket yonunu oku (WASD + Shift veya Sol Analog)
+        float inFwd = 0.0f, inRight = 0.0f;
+        if (IsKeyHeld('W')) inFwd += 1.0f;
+        if (IsKeyHeld('S')) inFwd -= 1.0f;
+        if (IsKeyHeld('D')) inRight += 1.0f;
+        if (IsKeyHeld('A')) inRight -= 1.0f;
+        bool sprint = IsKeyHeld(VK_SHIFT);
+
+        VhPad pad{};
+        if (getPadState(&pad))
         {
-            PED::SET_PED_MOVE_RATE_OVERRIDE(me, 1.0f);
-            g_MoveRateApplied = false;
+            auto axis = [](SHORT v) -> float {
+                float f = static_cast<float>(v) / 32767.0f;
+                return (std::fabs(f) < 0.20f) ? 0.0f : f;
+            };
+            inRight += axis(pad.thumbLX);
+            inFwd   += axis(pad.thumbLY);
+            if ((pad.buttons & 0x1000) != 0 || (pad.buttons & 0x0040) != 0)
+                sprint = true;
+        }
+
+        inFwd   = std::clamp(inFwd, -1.0f, 1.0f);
+        inRight = std::clamp(inRight, -1.0f, 1.0f);
+        float mag = std::hypot(inFwd, inRight);
+        if (mag < 0.15f)
+            return;
+
+        // Kamera hizali yon vektoru (gercek hiz ivmesi)
+        constexpr float kDegToRad = 0.01745329252f;
+        Vector3 camRot = CAM::GET_FINAL_RENDERED_CAM_ROT(2);
+        float yawRad   = camRot.z * kDegToRad;
+        float pitchRad = camRot.x * kDegToRad;
+        float fwdX = -std::sin(yawRad), fwdY = std::cos(yawRad);
+        float rightX = std::cos(yawRad), rightY = std::sin(yawRad);
+
+        float dx = fwdX * inFwd + rightX * inRight;
+        float dy = fwdY * inFwd + rightY * inRight;
+        float dLen = std::hypot(dx, dy);
+        if (dLen < 0.05f)
+            return;
+        float nx = dx / dLen;
+        float ny = dy / dLen;
+
+        sado_jump::Vec curV = sado_jump::Speed(me);
+        if (swimming)
+        {
+            bool underwater = (PED::IS_PED_SWIMMING_UNDER_WATER(me) != FALSE);
+            float swimSpeed = (sprint ? 5.2f : 3.6f) * mult;
+            float vz = underwater
+                ? (std::sin(pitchRad) * inFwd * swimSpeed)
+                : std::clamp(curV.z, -2.0f, 2.0f);
+            float horizScale = underwater ? std::cos(pitchRad) : 1.0f;
+            ENTITY::SET_ENTITY_VELOCITY(me, Vector3{ nx * swimSpeed * horizScale, ny * swimSpeed * horizScale, vz, 0.0f });
+        }
+        else
+        {
+            float baseRun = sprint ? 7.8f : 4.4f;
+            float runSpeed = baseRun * mult;
+            float vz = std::isfinite(curV.z) ? std::clamp(curV.z, -20.0f, 3.5f) : 0.0f;
+            ENTITY::SET_ENTITY_VELOCITY(me, Vector3{ nx * runSpeed, ny * runSpeed, vz, 0.0f });
         }
     }
 
@@ -4354,8 +4431,8 @@ namespace
             *outCol = g_BodyShapeEnabled ? 0x2EE88AFFu : 0xF472B6FFu;
             break;
         case 3:
-            *outLabel = "Kıyafet (Takım & Dekolte)";
-            *outDesc = "Jason & Lucia için 30 takım elbise + Lucia için 24 şık dekolte gece/kokteyl kombini ve parçalar.";
+            *outLabel = "Kıyafet (Takım, Bikini & Crop)";
+            *outDesc = "Takımlar, şık dekolte elbiseler, 18 bikini, 18 crop+şort kombini ve Çıplak (kıyafetsiz) seçeneği.";
             std::snprintf(outVal, valCap, "AÇ ▸");
             *outCol = 0xE2E8F0FFu;
             break;
@@ -4442,17 +4519,17 @@ namespace
             setBool(g_VehicleGodRepairEnabled);
             break;
         case 3: {
-            static const char* const kRuns[6] = { "‹ Normal (1.0x) ›", "‹ 1.2x ›", "‹ 1.4x ›", "‹ 1.6x ›", "‹ 2.0x ›", "‹ 2.5x ›" };
+            static const char* const kRuns[6] = { "‹ Normal (1.0x) ›", "‹ 1.5x ›", "‹ 2.0x ›", "‹ 2.5x ›", "‹ 3.5x ›", "‹ 5.0x ›" };
             *outLabel = "Hızlı Koşma";
-            *outDesc = "Yaya koşma ve hareket hızı çarpanını Sol / Sağ ok ile seçin (1.0x – 2.5x).";
+            *outDesc = "Gerçek fiziksel koşma hızı çarpanı (1.0x – 5.0x; WASD ile anında hızlanır, Shift ile süper depar!).";
             std::snprintf(outVal, valCap, "%s", kRuns[std::clamp(g_RunSpeedIndex, 0, 5)]);
             *outCol = (g_RunSpeedIndex > 0) ? 0x2EE88AFFu : 0x94A3B8FFu;
             break;
         }
         case 4: {
-            static const char* const kSwims[6] = { "‹ Normal (1.0x) ›", "‹ 1.2x ›", "‹ 1.4x ›", "‹ 1.6x ›", "‹ 2.0x ›", "‹ 2.5x ›" };
+            static const char* const kSwims[6] = { "‹ Normal (1.0x) ›", "‹ 1.5x ›", "‹ 2.0x ›", "‹ 2.5x ›", "‹ 3.5x ›", "‹ 5.0x ›" };
             *outLabel = "Hızlı Yüzme";
-            *outDesc = "Suda yüzme hızı çarpanını Sol / Sağ ok ile seçin (1.0x – 2.5x).";
+            *outDesc = "Suda yüzeyde ve su altında gerçek yüzme hızı çarpanı (1.0x – 5.0x; Shift ile ekstra hızlı!).";
             std::snprintf(outVal, valCap, "%s", kSwims[std::clamp(g_SwimSpeedIndex, 0, 5)]);
             *outCol = (g_SwimSpeedIndex > 0) ? 0x38BDF8FFu : 0x94A3B8FFu;
             break;
@@ -6223,7 +6300,9 @@ namespace
         case 11:
         {
             int reg = index - 5; // 0..6 = REG_CHEST..REG_NECK
-            s.region[reg] = std::clamp(s.region[reg] + dir * 10, sado_body::kRegMin, sado_body::kRegMax);
+            int step = (reg == sado_body::REG_CHEST && (s.region[reg] >= 100 || (s.region[reg] == 100 && dir > 0))) ? 25 : 10;
+            if (reg == sado_body::REG_CHEST && s.region[reg] == 100 && dir < 0) step = 10;
+            s.region[reg] = std::clamp(s.region[reg] + dir * step, sado_body::kRegMin, sado_body::MaxForRegion(reg));
             g_BodyPreset[c] = 0;
             if (s.region[reg] != 0) g_BodyShapeEnabled = true;
             break;
@@ -6314,13 +6393,13 @@ namespace
             break;
         case 5:
             *outLabel = (c == 0) ? "Göğüs / Üst Gövde" : "Göğüs Kası (Pecs)";
-            *outDesc = (c == 0) ? "Lucia göğüs boyutu, üst gövde hacmi ve göğüs kası (-100% .. +150%)."
-                                : "Jason göğüs kası ve üst gövde hacmi (-100% .. +150%).";
+            *outDesc = (c == 0) ? "Lucia göğüs boyutu, dekolte dolgunluğu ve üst gövde hacmi (-100% .. +350% geniş aralık!)."
+                                : "Jason göğüs kası ve üst gövde hacmi (-100% .. +350%).";
             fmtPct(s.region[sado_body::REG_CHEST], 0xF472B6FFu);
             break;
         case 6:
             *outLabel = "Kalça & Basen";
-            *outDesc = "Kalça, basen ve glute kas/hacim şekillendirmesi (-100% .. +150%).";
+            *outDesc = "Kalça, basen ve glute kas/hacim şekillendirmesi (-100% .. +250%).";
             fmtPct(s.region[sado_body::REG_GLUTES], 0xF472B6FFu);
             break;
         case 7:
@@ -6419,9 +6498,19 @@ namespace
             for (int i = 0; i < sado_suits::kChicComboCount; ++i)
                 g_SuitVisibleIndices.push_back(i);
         }
+        else if (g_SuitCatIndex == 2)
+        {
+            for (int i = 0; i < sado_suits::kBikiniComboCount; ++i)
+                g_SuitVisibleIndices.push_back(i);
+        }
+        else if (g_SuitCatIndex == 3)
+        {
+            for (int i = 0; i < sado_suits::kCropShortComboCount; ++i)
+                g_SuitVisibleIndices.push_back(i);
+        }
         else
         {
-            uint8_t wantSlot = static_cast<uint8_t>(g_SuitCatIndex - 2);
+            uint8_t wantSlot = static_cast<uint8_t>(g_SuitCatIndex - 4);
             for (int i = 0; i < sado_suits::kSuitPieceCount; ++i)
             {
                 if (sado_suits::kSuitPieces[i].gender == gender && sado_suits::kSuitPieces[i].slot == wantSlot)
@@ -6442,24 +6531,26 @@ namespace
     {
         if (index == 0)
         {
-            static const char* const kCats[] = {
+            static const char* const kCats[8] = {
                 "‹ Hazır Takım Kombinleri ›",
                 "‹ Şık Dekolte & Gece Elbiseleri ›",
+                "‹ Bikini & Plaj Kombinleri (Lucia) ›",
+                "‹ Crop & Şort Kombinleri (Lucia) ›",
                 "‹ Takım Ceketleri / Blazer ›",
                 "‹ Gömlek & Şık Crop Üstler ›",
-                "‹ Kumaş Pantolon & Etekler ›",
-                "‹ Klasik Ayakkabılar ›"
+                "‹ Pantolon, Etek & Şortlar ›",
+                "‹ Klasik Ayakkabı & Sneaker ›"
             };
             *outLabel = "Kategori";
-            *outDesc = "Hazır takım kombinleri, şık dekolte gece elbiseleri veya tekil parçalar arasında geç (Sol / Sağ).";
-            std::snprintf(outVal, valCap, "%s", kCats[std::clamp(g_SuitCatIndex, 0, 5)]);
-            *outCol = (g_SuitCatIndex == 1) ? 0xF472B6FFu : 0x38BDF8FFu;
+            *outDesc = "Takım elbise, dekolte gece elbisesi, bikini, crop+şort veya tekil parçalar arasında geç (Sol / Sağ).";
+            std::snprintf(outVal, valCap, "%s", kCats[std::clamp(g_SuitCatIndex, 0, 7)]);
+            *outCol = (g_SuitCatIndex >= 1 && g_SuitCatIndex <= 3) ? 0xF472B6FFu : 0x38BDF8FFu;
             return;
         }
         if (index == 1)
         {
             *outLabel = "Karakter Filtresi";
-            *outDesc = "Mevcut karakteri otomatik algılar veya Jason / Lucia takımlarını manuel seçtirir.";
+            *outDesc = "Mevcut karakteri otomatik algılar veya Jason / Lucia kıyafetlerini manuel seçtirir.";
             if (g_SuitGenderMode == 0)
                 std::snprintf(outVal, valCap, "‹ Otomatik (%s) ›", (g_SuitDetectedGender == sado_suits::GENDER_FEMALE) ? "Lucia" : "Jason");
             else if (g_SuitGenderMode == 1)
@@ -6470,6 +6561,14 @@ namespace
             return;
         }
         if (index == 2)
+        {
+            *outLabel = "Çıplak (Tamamen Kıyafetsiz)";
+            *outDesc = "Tüm dış kıyafetleri ve bikini/iç çamaşırını tamamen çıkarır (saç, sakal ve dövmeler korunur).";
+            std::snprintf(outVal, valCap, "⏎ UYGULA");
+            *outCol = 0xF472B6FFu;
+            return;
+        }
+        if (index == 3)
         {
             *outLabel = "Orijinal Kıyafete Dön";
             *outDesc = "Karakteri varsayılan hikaye kıyafetine geri döndürür.";
@@ -6500,7 +6599,25 @@ namespace
                 *outCol = 0xF472B6FFu;
                 return;
             }
-            if (g_SuitCatIndex >= 2 && itemIdx >= 0 && itemIdx < sado_suits::kSuitPieceCount)
+            if (g_SuitCatIndex == 2 && itemIdx >= 0 && itemIdx < sado_suits::kBikiniComboCount)
+            {
+                const auto& combo = sado_suits::kBikiniCombos[itemIdx];
+                *outLabel = combo.trName;
+                *outDesc = combo.trDesc;
+                std::snprintf(outVal, valCap, "⏎ BİKİNİ GİY");
+                *outCol = 0xF472B6FFu;
+                return;
+            }
+            if (g_SuitCatIndex == 3 && itemIdx >= 0 && itemIdx < sado_suits::kCropShortComboCount)
+            {
+                const auto& combo = sado_suits::kCropShortCombos[itemIdx];
+                *outLabel = combo.trName;
+                *outDesc = combo.trDesc;
+                std::snprintf(outVal, valCap, "⏎ KOMBİN GİY");
+                *outCol = 0x38BDF8FFu;
+                return;
+            }
+            if (g_SuitCatIndex >= 4 && itemIdx >= 0 && itemIdx < sado_suits::kSuitPieceCount)
             {
                 const auto& piece = sado_suits::kSuitPieces[itemIdx];
                 *outLabel = piece.trName;
@@ -6847,7 +6964,7 @@ namespace
         { "Oyuncu",   "OYUNCU & KORUMA",                 SUB_PLAYER_COMBAT      },
         { "Silahlar", "SİLAHLAR (106 SİLAH)",            SUB_WEAPONS_MENU       },
         { "Vücut",    "LUCIA & VÜCUT GELİŞTİRME",        SUB_BODY_SHAPE         },
-        { "Kıyafet",  "KIYAFET (TAKIM & ŞIK DEKOLTE)",   SUB_SUITS_MENU         },
+        { "Kıyafet",  "KIYAFET (TAKIM, DEKOLTE, BİKİNİ, CROP & ÇIPLAK)", SUB_SUITS_MENU },
         { "Stil",     "STİL (SAÇ, RENK, SAKAL & AKSESUAR)", SUB_STYLE_MENU      },
         { "Görünüm",  "GÖRÜNÜM (DÜŞMAN & NİŞANGAH)",     SUB_VISUAL_ASSIST      },
         { "Uçuş",     "UÇMA MODU (F6)",                  SUB_FLY_MODE           },
@@ -8608,7 +8725,7 @@ namespace
         {
             if (g_SuitMenuIndex == 0)
             {
-                g_SuitCatIndex = (g_SuitCatIndex + 5) % 6;
+                g_SuitCatIndex = (g_SuitCatIndex + 7) % 8;
                 RebuildSuitList(me);
             }
             else if (g_SuitMenuIndex == 1)
@@ -8622,7 +8739,7 @@ namespace
         {
             if (g_SuitMenuIndex == 0)
             {
-                g_SuitCatIndex = (g_SuitCatIndex + 1) % 6;
+                g_SuitCatIndex = (g_SuitCatIndex + 1) % 8;
                 RebuildSuitList(me);
             }
             else if (g_SuitMenuIndex == 1)
@@ -8632,8 +8749,13 @@ namespace
             }
             else if (g_SuitMenuIndex == 2)
             {
+                g_SuitEngine.RequestStripNude();
+                ShowToast("[SadoMOD v2] ÇIPLAK GÖRÜNÜM HAZIRLANIYOR...", 0xF472B6FFu);
+            }
+            else if (g_SuitMenuIndex == 3)
+            {
                 g_SuitEngine.RequestReset();
-                ShowToast("[SadoMOD] ORİJİNAL KIYAFETE DÖNÜLÜYOR...", 0x38BDF8FFu);
+                ShowToast("[SadoMOD v2] ORİJİNAL KIYAFETE DÖNÜLÜYOR...", 0x38BDF8FFu);
             }
             else
             {
@@ -8644,25 +8766,41 @@ namespace
                     if (g_SuitCatIndex == 0 && itemIdx >= 0 && itemIdx < sado_suits::kSuitComboCount)
                     {
                         const auto& combo = sado_suits::kSuitCombos[itemIdx];
-                        g_SuitEngine.QueueCombo(combo);
+                        g_SuitEngine.QueueCombo(combo, 0);
                         char msg[192] = {};
-                        std::snprintf(msg, sizeof(msg), "[SadoMOD] TAKIM GİYDİRİLİYOR: %s", combo.trName);
+                        std::snprintf(msg, sizeof(msg), "[SadoMOD v2] TAKIM GİYDİRİLİYOR: %s", combo.trName);
                         ShowToast(msg, 0x00E599FFu);
                     }
                     else if (g_SuitCatIndex == 1 && itemIdx >= 0 && itemIdx < sado_suits::kChicComboCount)
                     {
                         const auto& combo = sado_suits::kChicCombos[itemIdx];
-                        g_SuitEngine.QueueCombo(combo);
+                        g_SuitEngine.QueueCombo(combo, -1);
                         char msg[192] = {};
-                        std::snprintf(msg, sizeof(msg), "[SadoMOD] ŞIK KOMBİN GİYDİRİLİYOR: %s", combo.trName);
+                        std::snprintf(msg, sizeof(msg), "[SadoMOD v2] ŞIK KOMBİN GİYDİRİLİYOR: %s", combo.trName);
                         ShowToast(msg, 0xF472B6FFu);
                     }
-                    else if (g_SuitCatIndex >= 2 && itemIdx >= 0 && itemIdx < sado_suits::kSuitPieceCount)
+                    else if (g_SuitCatIndex == 2 && itemIdx >= 0 && itemIdx < sado_suits::kBikiniComboCount)
+                    {
+                        const auto& combo = sado_suits::kBikiniCombos[itemIdx];
+                        g_SuitEngine.QueueCombo(combo, 2);
+                        char msg[192] = {};
+                        std::snprintf(msg, sizeof(msg), "[SadoMOD v2] BİKİNİ GİYDİRİLİYOR: %s", combo.trName);
+                        ShowToast(msg, 0xF472B6FFu);
+                    }
+                    else if (g_SuitCatIndex == 3 && itemIdx >= 0 && itemIdx < sado_suits::kCropShortComboCount)
+                    {
+                        const auto& combo = sado_suits::kCropShortCombos[itemIdx];
+                        g_SuitEngine.QueueCombo(combo, 3);
+                        char msg[192] = {};
+                        std::snprintf(msg, sizeof(msg), "[SadoMOD v2] CROP & ŞORT GİYDİRİLİYOR: %s", combo.trName);
+                        ShowToast(msg, 0x38BDF8FFu);
+                    }
+                    else if (g_SuitCatIndex >= 4 && itemIdx >= 0 && itemIdx < sado_suits::kSuitPieceCount)
                     {
                         const auto& piece = sado_suits::kSuitPieces[itemIdx];
                         g_SuitEngine.QueueItem(piece.itemHash);
                         char msg[192] = {};
-                        std::snprintf(msg, sizeof(msg), "[SadoMOD] PARÇA GİYDİRİLİYOR: %s", piece.trName);
+                        std::snprintf(msg, sizeof(msg), "[SadoMOD v2] PARÇA GİYDİRİLİYOR: %s", piece.trName);
                         ShowToast(msg, 0x2EE88AFFu);
                     }
                 }
@@ -9340,8 +9478,21 @@ namespace
                 int sr = g_SuitEngine.Tick(sBase, sSize, me);
                 if (sr < 0)
                     ShowToast("[SadoMOD v2] ORİJİNAL KIYAFETE DÖNÜLDÜ!", 0x38BDF8FFu);
-                else if (sr > 0 && g_ActiveHairColorHash != 0)
-                    g_HairColorApplyNow = true;
+                else if (sr == 2)
+                {
+                    ShowToast("[SadoMOD v2] ÇIPLAK GÖRÜNÜM UYGULANDI!", 0xF472B6FFu);
+                    if (g_ActiveHairColorHash != 0)
+                        g_HairColorApplyNow = true;
+                    if (g_BodyShapeEnabled)
+                        g_BodyShapeEngine.ForceMetaResync();
+                }
+                else if (sr > 0)
+                {
+                    if (g_ActiveHairColorHash != 0)
+                        g_HairColorApplyNow = true;
+                    if (g_BodyShapeEnabled)
+                        g_BodyShapeEngine.ForceMetaResync();
+                }
             }
         }
 
