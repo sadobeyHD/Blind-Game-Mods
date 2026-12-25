@@ -74,12 +74,12 @@ namespace
     constexpr ULONGLONG kScanIntervalMs = 350;
     constexpr double kHostileMemorySec = 4.0;
     constexpr int kMenuItemCount = 12;
-    constexpr int kPlayerMenuItemCount = 13;
+    constexpr int kPlayerMenuItemCount = 12;
     constexpr int kVisualMenuItemCount = 8;
     constexpr int kFlyMenuItemCount = 3;
     constexpr int kWeatherMenuItemCount = 15;
     constexpr int kBodyShapeMenuItemCount = 16;
-    constexpr int kSettingsMenuItemCount = 4;
+    constexpr int kSettingsMenuItemCount = 6;
     constexpr int kWeaponHeaderRows = 6;
     constexpr int kSuitHeaderRows = 4;
     constexpr int kStyleHeaderRows = 3;
@@ -207,6 +207,8 @@ namespace
     int  g_UiThemeMode        = 1;      // 0=Klasik, 1=Modern (Yan Menu), 2=Ust Sekmeli (Yatay), 3=Sag Kenar (Kompakt)
     int  g_UiBgColorIndex     = 0;      // 0..6 Arka Plan Rengi
     int  g_UiBgOpacityIndex   = 7;      // 0..7 (%30..%96) Arka Plan Opakligi
+    int  g_UiCursorSizeIndex  = 2;      // 0=Normal, 1=Orta, 2=Buyuk, 3=Cok Buyuk, 4=Dev
+    int  g_UiCursorColorIndex = 1;      // 0=Beyaz, 1=Sari, 2=Yesil, 3=Turkuaz, 4=Kirmizi, 5=Pembe, 6=Turuncu
     bool g_SpawnWarpIn        = true;   // Arac cagirinca icine bin
 
     // ---- Hava Durumu & Atmosfer Ayarlari ----
@@ -647,6 +649,8 @@ namespace
         std::fprintf(f, "ui_theme=%d\n", g_UiThemeMode);
         std::fprintf(f, "ui_bg_color=%d\n", g_UiBgColorIndex);
         std::fprintf(f, "ui_bg_opacity=%d\n", g_UiBgOpacityIndex);
+        std::fprintf(f, "ui_cursor_size=%d\n", g_UiCursorSizeIndex);
+        std::fprintf(f, "ui_cursor_color=%d\n", g_UiCursorColorIndex);
         std::fprintf(f, "spawn_warp_in=%d\n", g_SpawnWarpIn ? 1 : 0);
         std::fprintf(f, "weather_index=%d\n", g_WeatherIndex);
         std::fprintf(f, "snow_level=%d\n", g_SnowLevelIndex);
@@ -717,6 +721,8 @@ namespace
                 else if (std::strcmp(key, "ui_theme") == 0) g_UiThemeMode = std::clamp(val, 0, 3);
                 else if (std::strcmp(key, "ui_bg_color") == 0) g_UiBgColorIndex = std::clamp(val, 0, 6);
                 else if (std::strcmp(key, "ui_bg_opacity") == 0) g_UiBgOpacityIndex = std::clamp(val, 0, 7);
+                else if (std::strcmp(key, "ui_cursor_size") == 0) g_UiCursorSizeIndex = std::clamp(val, 0, 4);
+                else if (std::strcmp(key, "ui_cursor_color") == 0) g_UiCursorColorIndex = std::clamp(val, 0, 6);
                 else if (std::strcmp(key, "spawn_warp_in") == 0) g_SpawnWarpIn = (val != 0);
                 else if (std::strcmp(key, "weather_index") == 0) g_WeatherIndex = std::clamp(val, 0, kWeatherPresetCount - 1);
                 else if (std::strcmp(key, "weather_locked") == 0) g_WeatherLocked = (val != 0);
@@ -728,13 +734,13 @@ namespace
                 else if (std::strcmp(key, "clock_frozen") == 0) g_ClockFrozen = (val != 0);
                 else if (std::strcmp(key, "auto_equip_weapon") == 0) g_AutoEquipWeapon = (val != 0);
                 else if (std::strcmp(key, "body_shape_on") == 0) g_BodyShapeEnabled = (val != 0);
-                else if (std::strcmp(key, "lucia_muscle") == 0) g_BodyWanted[0].muscle = std::clamp(val, -100, 100);
+                else if (std::strcmp(key, "lucia_muscle") == 0) g_BodyWanted[0].muscle = std::clamp(val, -100, sado_body::kMuscleMax);
                 else if (std::strcmp(key, "lucia_fat") == 0) g_BodyWanted[0].fat = std::clamp(val, -100, 100);
-                else if (std::strcmp(key, "lucia_def") == 0) g_BodyWanted[0].muscleDef = std::clamp(val, 0, 150);
+                else if (std::strcmp(key, "lucia_def") == 0) g_BodyWanted[0].muscleDef = std::clamp(val, 0, sado_body::kDefMax);
                 else if (std::strncmp(key, "lucia_reg_", 10) == 0) { int r = std::atoi(key + 10); if (r >= 0 && r < sado_body::REG_COUNT) g_BodyWanted[0].region[r] = std::clamp(val, sado_body::kRegMin, sado_body::MaxForRegion(r)); }
-                else if (std::strcmp(key, "jason_muscle") == 0) g_BodyWanted[1].muscle = std::clamp(val, -100, 100);
+                else if (std::strcmp(key, "jason_muscle") == 0) g_BodyWanted[1].muscle = std::clamp(val, -100, sado_body::kMuscleMax);
                 else if (std::strcmp(key, "jason_fat") == 0) g_BodyWanted[1].fat = std::clamp(val, -100, 100);
-                else if (std::strcmp(key, "jason_def") == 0) g_BodyWanted[1].muscleDef = std::clamp(val, 0, 150);
+                else if (std::strcmp(key, "jason_def") == 0) g_BodyWanted[1].muscleDef = std::clamp(val, 0, sado_body::kDefMax);
                 else if (std::strncmp(key, "jason_reg_", 10) == 0) { int r = std::atoi(key + 10); if (r >= 0 && r < sado_body::REG_COUNT) g_BodyWanted[1].region[r] = std::clamp(val, sado_body::kRegMin, sado_body::MaxForRegion(r)); }
                 else if (std::strcmp(key, "body_sweat") == 0) g_BodySweatLevel = std::clamp(val, 0, 3);
                 else if (std::strcmp(key, "auto_waypoint") == 0) g_AutoWaypointEnabled = (val != 0);
@@ -2861,7 +2867,7 @@ namespace
         return n;
     }
 
-    void ApplyMoveSpeedTick(const Ped& me)
+    void ApplyMoveSpeedTick(const Ped& me, float dt)
     {
         if (!SafeExists(me) || IsPedDeadOrDown(me))
             return;
@@ -2875,10 +2881,10 @@ namespace
             return;
         }
 
+        int idx = std::clamp(g_RunSpeedIndex, 0, 5);
         bool onFoot = (PED::IS_PED_ON_FOOT(me) != FALSE);
         bool swimming = (PED::IS_PED_SWIMMING(me) != FALSE);
-        int idx = swimming ? std::clamp(g_SwimSpeedIndex, 0, 5) : std::clamp(g_RunSpeedIndex, 0, 5);
-        if (idx <= 0 || !onFoot)
+        if (idx <= 0 || !onFoot || swimming)
         {
             if (g_MoveRateApplied)
             {
@@ -2888,21 +2894,21 @@ namespace
             return;
         }
 
-        float mult = kMoveSpeedMults[idx];
-        float animRate = swimming
-            ? std::clamp(1.0f + (mult - 1.0f) * 0.55f, 1.0f, 2.6f)
-            : std::clamp(1.0f + (mult - 1.0f) * 0.38f, 1.0f, 2.4f);
-        PED::SET_PED_MOVE_RATE_OVERRIDE(me, animRate);
+        static constexpr float kAnimRates[6]   = { 1.0f, 1.35f, 1.65f, 1.95f, 2.25f, 2.50f };
+        static constexpr float kJogExtra[6]    = { 0.0f,  5.0f, 10.0f, 16.0f, 24.0f, 34.0f };
+        static constexpr float kSprintExtra[6] = { 0.0f, 10.0f, 18.0f, 30.0f, 45.0f, 62.0f };
+
+        PED::SET_PED_MOVE_RATE_OVERRIDE(me, kAnimRates[idx]);
         g_MoveRateApplied = true;
 
         if (g_MenuOpen)
             return;
-        if (PED::IS_PED_RAGDOLL(me) != FALSE || PED::IS_PED_CLIMBING(me) != FALSE || PED::_IS_PED_CLIMBING_LADDER(me) != FALSE)
-            return;
-        if (!swimming && (ENTITY::IS_ENTITY_IN_AIR(me) != FALSE || PED::IS_PED_FALLING(me) != FALSE))
+        if (PED::IS_PED_RAGDOLL(me) != FALSE || PED::IS_PED_CLIMBING(me) != FALSE ||
+            PED::_IS_PED_CLIMBING_LADDER(me) != FALSE || ENTITY::IS_ENTITY_IN_AIR(me) != FALSE ||
+            PED::IS_PED_FALLING(me) != FALSE)
             return;
 
-        // Klavye + Gamepad hareket yonunu oku (WASD + Shift veya Sol Analog)
+        // Klavye + Gamepad hareket yonunu oku (WASD + Shift veya Sol Analog + A/L3)
         float inFwd = 0.0f, inRight = 0.0f;
         if (IsKeyHeld('W')) inFwd += 1.0f;
         if (IsKeyHeld('S')) inFwd -= 1.0f;
@@ -2925,15 +2931,12 @@ namespace
 
         inFwd   = std::clamp(inFwd, -1.0f, 1.0f);
         inRight = std::clamp(inRight, -1.0f, 1.0f);
-        float mag = std::hypot(inFwd, inRight);
-        if (mag < 0.15f)
+        if (std::hypot(inFwd, inRight) < 0.15f)
             return;
 
-        // Kamera hizali yon vektoru (gercek hiz ivmesi)
         constexpr float kDegToRad = 0.01745329252f;
         Vector3 camRot = CAM::GET_FINAL_RENDERED_CAM_ROT(2);
-        float yawRad   = camRot.z * kDegToRad;
-        float pitchRad = camRot.x * kDegToRad;
+        float yawRad = camRot.z * kDegToRad;
         float fwdX = -std::sin(yawRad), fwdY = std::cos(yawRad);
         float rightX = std::cos(yawRad), rightY = std::sin(yawRad);
 
@@ -2945,24 +2948,33 @@ namespace
         float nx = dx / dLen;
         float ny = dy / dLen;
 
+        // RAGE 9'da yaya lokomosyonu SET_ENTITY_VELOCITY'yi aninda ezdigi icin
+        // gercek jet hizi: kare basina dogrudan konum ilerletme + zemin/yokus takibi + hiz vektoru
+        float extraSpeed = sprint ? kSprintExtra[idx] : kJogExtra[idx];
+        float stepDist = std::clamp(extraSpeed * dt, 0.01f, 1.45f);
+        Vector3 curPos = SafeCoords(me);
+        Vector3 nextPos{ curPos.x + nx * stepDist, curPos.y + ny * stepDist, curPos.z, 0.0f };
+
+        alignas(16) float zBuf[4] = {};
+        alignas(16) float nBuf[4] = {};
+        Vector3 probeFrom{ nextPos.x, nextPos.y, curPos.z + 1.65f, 0.0f };
+        if (MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD(probeFrom, reinterpret_cast<Any>(zBuf), reinterpret_cast<Any>(nBuf)) &&
+            std::isfinite(zBuf[0]))
+        {
+            float feetZ = curPos.z - 1.0f;
+            float gz = zBuf[0];
+            // Onunde dik duvar/bina varsa icinden gecme
+            if (gz > feetZ + 1.40f)
+                return;
+            // Yokus, kaldirim, merdiven veya inislerde zemine yapiskan sekilde ak
+            if (gz >= feetZ - 1.60f)
+                nextPos.z = gz + 1.01f;
+        }
+
         sado_jump::Vec curV = sado_jump::Speed(me);
-        if (swimming)
-        {
-            bool underwater = (PED::IS_PED_SWIMMING_UNDER_WATER(me) != FALSE);
-            float swimSpeed = (sprint ? 5.2f : 3.6f) * mult;
-            float vz = underwater
-                ? (std::sin(pitchRad) * inFwd * swimSpeed)
-                : std::clamp(curV.z, -2.0f, 2.0f);
-            float horizScale = underwater ? std::cos(pitchRad) : 1.0f;
-            ENTITY::SET_ENTITY_VELOCITY(me, Vector3{ nx * swimSpeed * horizScale, ny * swimSpeed * horizScale, vz, 0.0f });
-        }
-        else
-        {
-            float baseRun = sprint ? 7.8f : 4.4f;
-            float runSpeed = baseRun * mult;
-            float vz = std::isfinite(curV.z) ? std::clamp(curV.z, -20.0f, 3.5f) : 0.0f;
-            ENTITY::SET_ENTITY_VELOCITY(me, Vector3{ nx * runSpeed, ny * runSpeed, vz, 0.0f });
-        }
+        float vz = std::isfinite(curV.z) ? std::clamp(curV.z, -15.0f, 3.0f) : 0.0f;
+        ENTITY::SET_ENTITY_COORDS_NO_OFFSET(me, nextPos, FALSE, FALSE, FALSE, -1.0f);
+        ENTITY::SET_ENTITY_VELOCITY(me, Vector3{ nx * (extraSpeed + 7.5f), ny * (extraSpeed + 7.5f), vz, 0.0f });
     }
 
     void DismissAllBodyguards(bool showToastMsg)
@@ -4298,39 +4310,35 @@ namespace
             break;
         case 3:
             g_RunSpeedIndex = (g_RunSpeedIndex + dir + 6) % 6;
-            ApplyMoveSpeedTick(me);
+            ApplyMoveSpeedTick(me, 0.016f);
             break;
         case 4:
-            g_SwimSpeedIndex = (g_SwimSpeedIndex + dir + 6) % 6;
-            ApplyMoveSpeedTick(me);
-            break;
-        case 5:
             g_SuperJumpIndex = (g_SuperJumpIndex + dir + 7) % 7;
             if (g_SuperJumpIndex == 0)
                 g_SuperJumpEngine.Shutdown(g_GodModeEnabled);
             break;
-        case 6:
+        case 5:
             g_SuperJumpExplosive = !g_SuperJumpExplosive;
             break;
-        case 7:
+        case 6:
             g_BodyguardWeaponIdx = (g_BodyguardWeaponIdx + dir + 4) % 4;
             break;
-        case 8:
+        case 7:
             if (dir > 0)
                 g_PendingSpawnBodyguard = true;
             return;
-        case 9:
+        case 8:
             if (dir > 0)
                 g_PendingClearBodyguards = true;
             return;
-        case 10:
+        case 9:
             g_MoneyAmountIdx = (g_MoneyAmountIdx + dir + 8) % 8;
             return;
-        case 11:
+        case 10:
             if (dir > 0)
                 g_PendingMoneyOp = 1;
             return;
-        case 12:
+        case 11:
             if (dir > 0)
                 g_PendingMoneyOp = 2;
             return;
@@ -4414,7 +4422,7 @@ namespace
         {
         case 0:
             *outLabel = "Oyuncu & Koruma";
-            *outDesc = "Ölümsüzlük, polis, araç tamiri, hızlı koşma/yüzme, yüksek zıplama ve silahlı korumalar.";
+            *outDesc = "Ölümsüzlük, polis, araç tamiri, jet hızlı koşma, yüksek zıplama, silahlı koruma ve para çekme.";
             std::snprintf(outVal, valCap, "AÇ ▸");
             *outCol = 0x2EE88AFFu;
             break;
@@ -4519,22 +4527,17 @@ namespace
             setBool(g_VehicleGodRepairEnabled);
             break;
         case 3: {
-            static const char* const kRuns[6] = { "‹ Normal (1.0x) ›", "‹ 1.5x ›", "‹ 2.0x ›", "‹ 2.5x ›", "‹ 3.5x ›", "‹ 5.0x ›" };
+            static const char* const kRuns[6] = {
+                "‹ Normal (1.0x) ›", "‹ 1.5x (Hızlı) ›", "‹ 2.0x (Çok Hızlı) ›",
+                "‹ 3.0x (Süper) ›", "‹ 4.0x (Turbo) ›", "‹ 5.0x (JET!) ›"
+            };
             *outLabel = "Hızlı Koşma";
-            *outDesc = "Gerçek fiziksel koşma hızı çarpanı (1.0x – 5.0x; WASD ile anında hızlanır, Shift ile süper depar!).";
+            *outDesc = "Gerçek jet hızlı koşma! WASD ile hızlanır, Shift basılı tutunca tam jet hızında koşarsınız.";
             std::snprintf(outVal, valCap, "%s", kRuns[std::clamp(g_RunSpeedIndex, 0, 5)]);
             *outCol = (g_RunSpeedIndex > 0) ? 0x2EE88AFFu : 0x94A3B8FFu;
             break;
         }
         case 4: {
-            static const char* const kSwims[6] = { "‹ Normal (1.0x) ›", "‹ 1.5x ›", "‹ 2.0x ›", "‹ 2.5x ›", "‹ 3.5x ›", "‹ 5.0x ›" };
-            *outLabel = "Hızlı Yüzme";
-            *outDesc = "Suda yüzeyde ve su altında gerçek yüzme hızı çarpanı (1.0x – 5.0x; Shift ile ekstra hızlı!).";
-            std::snprintf(outVal, valCap, "%s", kSwims[std::clamp(g_SwimSpeedIndex, 0, 5)]);
-            *outCol = (g_SwimSpeedIndex > 0) ? 0x38BDF8FFu : 0x94A3B8FFu;
-            break;
-        }
-        case 5: {
             static const char* const kJumps[7] = { "‹ Kapalı ›", "‹ 3m ›", "‹ 5m ›", "‹ 8m ›", "‹ 12m ›", "‹ 20m ›", "‹ 30m ›" };
             *outLabel = "Yüksek Zıplama";
             *outDesc = "Süper zıplama yüksekliğini seçin (3m – 30m). İnişte düşme hasarı ve ragdoll korumalıdır.";
@@ -4542,12 +4545,12 @@ namespace
             *outCol = (g_SuperJumpIndex > 0) ? 0x2EE88AFFu : 0x94A3B8FFu;
             break;
         }
-        case 6:
+        case 5:
             *outLabel = "Patlayıcı İniş (Zıplama)";
             *outDesc = "Yüksek zıplamadan yere indiğinizde etrafta şok patlaması oluşturur (size zarar vermez).";
             setBool(g_SuperJumpExplosive);
             break;
-        case 7: {
+        case 6: {
             static const char* const kWeps[4] = { "‹ Taarruz Tüfeği ›", "‹ Hafif Makineli ›", "‹ Pompalı Tüfek ›", "‹ Tabanca ›" };
             *outLabel = "Koruma Silahı";
             *outDesc = "Çağıracağınız silahlı korumaların kullanacağı silahı Sol / Sağ ok ile seçin.";
@@ -4555,7 +4558,7 @@ namespace
             *outCol = 0xFBBF24FFu;
             break;
         }
-        case 8: {
+        case 7: {
             int alive = CountAliveBodyguards();
             *outLabel = "Silahlı Koruma Çağır";
             *outDesc = "Sizi takip eden ve düşmanlara ateş eden silahlı koruma çağırır (en fazla 3 koruma).";
@@ -4563,13 +4566,13 @@ namespace
             *outCol = (alive < kMaxBodyguards) ? 0x00E599FFu : 0xFBBF24FFu;
             break;
         }
-        case 9:
+        case 8:
             *outLabel = "Korumaları Gönder";
             *outDesc = "Çağrılmış tüm silahlı korumaları gruptan çıkarır ve sahneden kaldırır.";
             std::snprintf(outVal, valCap, "⏎ GÖNDER");
             *outCol = 0xFF7B7BFFu;
             break;
-        case 10: {
+        case 9: {
             static char sMoneyDesc[192] = {};
             char wBuf[32] = {}, bBuf[32] = {}, sBuf[32] = {};
             FormatMoneyTr(g_CachedWalletMoney, wBuf, sizeof(wBuf));
@@ -4588,13 +4591,13 @@ namespace
             *outCol = 0xFBBF24FFu;
             break;
         }
-        case 11:
+        case 10:
             *outLabel = "Cüzdana Para Çek (Nakit)";
             *outDesc = "ATM'ye gitmeden seçili tutarı anında elindeki nakit cüzdana aktarır (gerçek oyun işlemi).";
             std::snprintf(outVal, valCap, "⏎ NAKİT ÇEK");
             *outCol = 0x2EE88AFFu;
             break;
-        case 12:
+        case 11:
             *outLabel = "Bankaya Para Yatır (BuckMe)";
             *outDesc = "Seçili tutarı doğrudan BuckMe banka hesabına yatırır.";
             std::snprintf(outVal, valCap, "⏎ YATIR");
@@ -6050,7 +6053,7 @@ namespace
             }
             g_WepSearchIndices.push_back(i);
         }
-        int totalRows = std::max(kWeaponHeaderRows + 1, kWeaponHeaderRows + static_cast<int>(g_WepSearchIndices.size()));
+        int totalRows = kWeaponHeaderRows + static_cast<int>(g_WepSearchIndices.size());
         if (g_WepMenuIndex >= totalRows)
             g_WepMenuIndex = std::max(0, totalRows - 1);
         if (g_WepMenuScroll > g_WepMenuIndex)
@@ -6120,10 +6123,10 @@ namespace
         if (index == 1)
         {
             *outLabel = "Silah Ara";
-            *outDesc = "Klavyeden harf yazarak silah arayın (Delete: Temizle, Backspace: Sil / Geri).";
+            *outDesc = "Bu satırdayken harf yazarak silah arayın (Enter / Delete: Aramayı temizle).";
             if (g_WepSearch.empty())
             {
-                std::snprintf(outVal, valCap, "(Yazarak Ara...)");
+                std::snprintf(outVal, valCap, "(Burada Yazarak Ara...)");
                 *outCol = 0x94A3B8FFu;
             }
             else
@@ -6169,9 +6172,9 @@ namespace
         int listIdx = index - kWeaponHeaderRows;
         if (g_WepSearchIndices.empty() || listIdx < 0 || listIdx >= static_cast<int>(g_WepSearchIndices.size()))
         {
-            *outLabel = "(Eşleşen silah yok)";
-            *outDesc = "Filtreyi veya aramayı değiştirin (Delete ile aramayı temizleyebilirsiniz).";
-            std::snprintf(outVal, valCap, "—");
+            *outLabel = "";
+            *outDesc = "";
+            outVal[0] = '\0';
             *outCol = 0x94A3B8FFu;
             return;
         }
@@ -6282,10 +6285,13 @@ namespace
             break;
         }
         case 3:
-            s.muscle = std::clamp(s.muscle + dir * 10, -100, 100);
+        {
+            int step = (s.muscle >= 100 && !(s.muscle == 100 && dir < 0)) ? 25 : 10;
+            s.muscle = std::clamp(s.muscle + dir * step, -100, sado_body::kMuscleMax);
             g_BodyPreset[c] = 0;
             if (s.muscle != 0) g_BodyShapeEnabled = true;
             break;
+        }
         case 4:
             s.fat = std::clamp(s.fat + dir * 10, -100, 100);
             g_BodyPreset[c] = 0;
@@ -6300,18 +6306,21 @@ namespace
         case 11:
         {
             int reg = index - 5; // 0..6 = REG_CHEST..REG_NECK
-            int step = (reg == sado_body::REG_CHEST && (s.region[reg] >= 100 || (s.region[reg] == 100 && dir > 0))) ? 25 : 10;
-            if (reg == sado_body::REG_CHEST && s.region[reg] == 100 && dir < 0) step = 10;
+            bool superReg = (sado_body::MaxForRegion(reg) >= 250);
+            int step = (superReg && s.region[reg] >= 100 && !(s.region[reg] == 100 && dir < 0)) ? 25 : 10;
             s.region[reg] = std::clamp(s.region[reg] + dir * step, sado_body::kRegMin, sado_body::MaxForRegion(reg));
             g_BodyPreset[c] = 0;
             if (s.region[reg] != 0) g_BodyShapeEnabled = true;
             break;
         }
         case 12:
-            s.muscleDef = std::clamp(s.muscleDef + dir * 10, 0, sado_body::kDefMax);
+        {
+            int step = (s.muscleDef >= 100 && !(s.muscleDef == 100 && dir < 0)) ? 25 : 10;
+            s.muscleDef = std::clamp(s.muscleDef + dir * step, 0, sado_body::kDefMax);
             g_BodyPreset[c] = 0;
             if (s.muscleDef != 0) g_BodyShapeEnabled = true;
             break;
+        }
         case 13:
             g_BodySweatLevel = (g_BodySweatLevel + dir + 4) % 4;
             break;
@@ -6383,7 +6392,7 @@ namespace
         }
         case 3:
             *outLabel = "Genel Kas Oranı";
-            *outDesc = "Tüm vücut kas kütlesini ayarlar (-100% ile +100% arası, Sol / Sağ: 10'ar adım).";
+            *outDesc = "Tüm vücut kas kütlesini ve kas ifadelerini büyütür (-100% .. +350% geniş aralık!).";
             fmtPct(s.muscle, 0x2EE88AFFu);
             break;
         case 4:
@@ -6399,7 +6408,7 @@ namespace
             break;
         case 6:
             *outLabel = "Kalça & Basen";
-            *outDesc = "Kalça, basen ve glute kas/hacim şekillendirmesi (-100% .. +250%).";
+            *outDesc = "Kalça, basen ve glute kas/hacim şekillendirmesi (-100% .. +350% geniş aralık!).";
             fmtPct(s.region[sado_body::REG_GLUTES], 0xF472B6FFu);
             break;
         case 7:
@@ -6409,17 +6418,17 @@ namespace
             break;
         case 8:
             *outLabel = "Kollar (Biceps & Triceps)";
-            *outDesc = "Üst kol, biceps, triceps ve ön kol kas/hacim ayarı (-100% .. +150%).";
+            *outDesc = "Üst kol, biceps, triceps ve ön kol kas/hacim ayarı (-100% .. +350% geniş aralık!).";
             fmtPct(s.region[sado_body::REG_ARMS], 0x2EE88AFFu);
             break;
         case 9:
             *outLabel = "Omuzlar & Sırt";
-            *outDesc = "Omuz genişliği (Delts) ve sırt (Lats) kas/hacim ayarı (-100% .. +150%).";
+            *outDesc = "Omuz genişliği (Delts) ve sırt (Lats) kas/hacim ayarı (-100% .. +250%).";
             fmtPct(s.region[sado_body::REG_SHOULDERS], 0x2EE88AFFu);
             break;
         case 10:
             *outLabel = "Bacaklar (Uyluk & Baldır)";
-            *outDesc = "Uyluk (Quads) ve baldır kas/hacim şekillendirmesi (-100% .. +150%).";
+            *outDesc = "Uyluk (Quads) ve baldır kas/hacim şekillendirmesi (-100% .. +250%).";
             fmtPct(s.region[sado_body::REG_LEGS], 0x2EE88AFFu);
             break;
         case 11:
@@ -6429,7 +6438,7 @@ namespace
             break;
         case 12:
             *outLabel = "Kas Belirginliği (Definisyon)";
-            *outDesc = "Vücudu şişirmeden karın, kol, sırt ve bacak kas çizgilerini belirginleştirir (%0 .. %150).";
+            *outDesc = "Karın, kol, sırt ve bacak kas çizgilerini çok belirginleştirir (%0 .. %250).";
             std::snprintf(outVal, valCap, "‹ +%d%% ›", s.muscleDef);
             *outCol = (s.muscleDef > 0) ? 0x00E5A3FFu : 0x94A3B8FFu;
             break;
@@ -6890,9 +6899,31 @@ namespace
             g_UiBgOpacityIndex = std::clamp(g_UiBgOpacityIndex + dir, 0, 7);
             SaveSettings();
             break;
+        case 4:
+            g_UiCursorSizeIndex = (g_UiCursorSizeIndex + dir + 5) % 5;
+            SaveSettings();
+            break;
+        case 5:
+            g_UiCursorColorIndex = (g_UiCursorColorIndex + dir + 7) % 7;
+            SaveSettings();
+            break;
         default:
             break;
         }
+    }
+
+    uint32_t GetCustomCursorColorRGBA()
+    {
+        static constexpr uint32_t kCursorColors[7] = {
+            0xFFFFFFFFu, // 0: Beyaz
+            0xFFE600FFu, // 1: Parlak Sari
+            0x00FF55FFu, // 2: Parlak Yesil
+            0x00F0FFFFu, // 3: Turkuaz
+            0xFF2233FFu, // 4: Parlak Kirmizi
+            0xFF33CCFFu, // 5: Neon Pembe
+            0xFF8800FFu  // 6: Parlak Turuncu
+        };
+        return kCursorColors[std::clamp(g_UiCursorColorIndex, 0, 6)];
     }
 
     void GetSettingsMenuItemDisplay(int index, const char** outLabel, char* outVal, size_t valCap, uint32_t* outCol, const char** outDesc)
@@ -6942,6 +6973,27 @@ namespace
             std::snprintf(outVal, valCap, "‹ %%%d ›", static_cast<int>(CurrentUiBgOpacityPct()));
             *outCol = 0x38BDF8FFu;
             break;
+        case 4: {
+            static const char* const kCurSizes[5] = {
+                "‹ Normal ›", "‹ Orta ›", "‹ Büyük ›", "‹ Çok Büyük ›", "‹ Dev ›"
+            };
+            *outLabel = "Fare İmleci Boyutu";
+            *outDesc = "SadoMOD menüsü açıkken görünen yüksek kontrastlı fare imlecinin boyutunu ayarlar.";
+            std::snprintf(outVal, valCap, "%s", kCurSizes[std::clamp(g_UiCursorSizeIndex, 0, 4)]);
+            *outCol = GetCustomCursorColorRGBA();
+            break;
+        }
+        case 5: {
+            static const char* const kCurCols[7] = {
+                "‹ Beyaz ›", "‹ Parlak Sarı ›", "‹ Parlak Yeşil ›",
+                "‹ Turkuaz ›", "‹ Kırmızı ›", "‹ Neon Pembe ›", "‹ Turuncu ›"
+            };
+            *outLabel = "Fare İmleci Rengi";
+            *outDesc = "SadoMOD menüsü açıkken görünen fare imlecinin rengini değiştirir.";
+            std::snprintf(outVal, valCap, "%s", kCurCols[std::clamp(g_UiCursorColorIndex, 0, 6)]);
+            *outCol = GetCustomCursorColorRGBA();
+            break;
+        }
         default:
             *outLabel = "";
             *outDesc = "";
@@ -7182,7 +7234,12 @@ namespace
         if (sub == SUB_VEHICLE_SPAWNER) RebuildVehicleSearchList();
         else if (sub == SUB_TELEPORT_PLACES) RebuildLocationSearchList();
         else if (sub == SUB_STORY_MISSIONS) RebuildMissionSearchList();
-        else if (sub == SUB_WEAPONS_MENU) RebuildWeaponSearchList();
+        else if (sub == SUB_WEAPONS_MENU)
+        {
+            if (!g_WepSearch.empty() && g_WepSearchIndices.empty())
+                g_WepSearch.clear();
+            RebuildWeaponSearchList();
+        }
         else if (sub == SUB_SUITS_MENU) RebuildSuitList(me);
         else if (sub == SUB_STYLE_MENU) RebuildStyleList(me);
     }
@@ -7213,7 +7270,7 @@ namespace
             outTotal = std::max(kMissionHeaderRows + 1, kMissionHeaderRows + static_cast<int>(g_MissionSearchIndices.size()));
             outIdxPtr = &g_MissionMenuIndex; outScrollPtr = &g_MissionMenuScroll; return;
         case SUB_WEAPONS_MENU:
-            outTotal = std::max(kWeaponHeaderRows + 1, kWeaponHeaderRows + static_cast<int>(g_WepSearchIndices.size()));
+            outTotal = kWeaponHeaderRows + static_cast<int>(g_WepSearchIndices.size());
             outIdxPtr = &g_WepMenuIndex; outScrollPtr = &g_WepMenuScroll; return;
         case SUB_BODY_SHAPE:
             outTotal = kBodyShapeMenuItemCount;
@@ -7268,7 +7325,7 @@ namespace
         switch (catIdx)
         {
         case 0: return g_GodModeEnabled || g_VehicleGodRepairEnabled || g_NeverWantedEnabled ||
-                       g_RunSpeedIndex > 0 || g_SwimSpeedIndex > 0 || g_SuperJumpIndex > 0 || !g_Bodyguards.empty();
+                       g_RunSpeedIndex > 0 || g_SuperJumpIndex > 0 || !g_Bodyguards.empty();
         case 1: return g_InfiniteAmmoEnabled;
         case 2: return g_BodyShapeEnabled;
         case 4: return g_ActiveHairColorHash != 0;
@@ -7282,28 +7339,36 @@ namespace
 
     void DrawCustomCursor(float mx, float my)
     {
-        float sx = PxX(18.0f);
-        float sy = PxY(18.0f);
+        static constexpr float kSizesPx[5] = { 22.0f, 30.0f, 40.0f, 52.0f, 66.0f };
+        float px = kSizesPx[std::clamp(g_UiCursorSizeIndex, 0, 4)];
+        float sx = PxX(px);
+        float sy = PxY(px);
+        float borderPx = std::max(2.4f, px * 0.085f);
+        float bx = PxX(borderPx);
+        float by = PxY(borderPx);
+
+        // Yuksek kontrastli koyu dis cerceve (hem acik hem koyu arka planda net okunur)
         float outPts[14] = {
-            mx - PxX(1.2f),          my - PxY(1.2f),
-            mx - PxX(1.2f),          my + sy * 1.06f,
-            mx + sx * 0.30f,         my + sy * 0.78f,
-            mx + sx * 0.52f,         my + sy * 1.18f,
-            mx + sx * 0.69f,         my + sy * 1.08f,
-            mx + sx * 0.48f,         my + sy * 0.70f,
-            mx + sx * 0.84f,         my + sy * 0.66f
+            mx - bx,                  my - by * 1.15f,
+            mx - bx,                  my + sy * 1.06f + by,
+            mx + sx * 0.30f,          my + sy * 0.78f + by * 0.4f,
+            mx + sx * 0.51f - bx * 0.2f, my + sy * 1.18f + by * 0.7f,
+            mx + sx * 0.70f + bx * 0.5f, my + sy * 1.08f + by * 0.4f,
+            mx + sx * 0.49f + bx * 0.4f, my + sy * 0.69f,
+            mx + sx * 0.85f + bx,     my + sy * 0.66f + by * 0.1f
         };
+        // Secilen parlak renkte ic ok
         float inPts[14] = {
-            mx,                      my,
-            mx,                      my + sy * 0.96f,
-            mx + sx * 0.28f,         my + sy * 0.72f,
-            mx + sx * 0.49f,         my + sy * 1.10f,
-            mx + sx * 0.61f,         my + sy * 1.03f,
-            mx + sx * 0.42f,         my + sy * 0.66f,
-            mx + sx * 0.74f,         my + sy * 0.62f
+            mx,                       my,
+            mx,                       my + sy * 0.96f,
+            mx + sx * 0.28f,          my + sy * 0.72f,
+            mx + sx * 0.49f,          my + sy * 1.10f,
+            mx + sx * 0.61f,          my + sy * 1.03f,
+            mx + sx * 0.42f,          my + sy * 0.66f,
+            mx + sx * 0.74f,          my + sy * 0.62f
         };
-        drawPoly(outPts, 7, 0x05080EF0u);
-        drawPoly(inPts, 7, 0xFFFFFFFFu);
+        drawPoly(outPts, 7, 0x05080EF5u);
+        drawPoly(inPts, 7, GetCustomCursorColorRGBA());
     }
 
     void DrawModernSidebarMenu()
@@ -7663,7 +7728,7 @@ namespace
                        : isVisual ? kVisualMenuItemCount
                        : isFly ? kFlyMenuItemCount
                        : isMission ? std::max(kMissionHeaderRows + 1, kMissionHeaderRows + static_cast<int>(g_MissionSearchIndices.size()))
-                       : isWeapon ? std::max(kWeaponHeaderRows + 1, kWeaponHeaderRows + static_cast<int>(g_WepSearchIndices.size()))
+                       : isWeapon ? (kWeaponHeaderRows + static_cast<int>(g_WepSearchIndices.size()))
                        : isBody ? kBodyShapeMenuItemCount
                        : isSuits ? std::max(kSuitHeaderRows + 1, kSuitHeaderRows + static_cast<int>(g_SuitVisibleIndices.size()))
                        : isStyle ? std::max(kStyleHeaderRows + 1, kStyleHeaderRows + static_cast<int>(g_StyleVisibleIndices.size()))
@@ -7830,6 +7895,11 @@ namespace
                        : (g_SubMenu != SUB_NONE) ? "↑↓ Seç  •  ←→ / Enter Değiştir  •  Backspace / ESC Geri  •  F5 Kapat"
                                                  : "↑↓ Seç  •  Enter / → Aç  •  ESC / F5 Kapat",
             xLeft + panelW * 0.5f, y + (footerH - smallSz) * 0.45f, smallSz, 0x94A3B8FFu, 1);
+
+        VhMouse msClassic{};
+        msClassic.size = sizeof(VhMouse);
+        if (getMouseState(&msClassic) != FALSE && msClassic.inside != FALSE)
+            DrawCustomCursor(msClassic.x, msClassic.y);
     }
 
     void ClampMenuScroll(int& idx, int& scroll, int count)
@@ -8526,42 +8596,38 @@ namespace
 
     void HandleWeaponSubMenuInputs(const Ped& me)
     {
-        for (int vk = 'A'; vk <= 'Z'; ++vk)
+        // Yalnizca 'Silah Ara' satiri seciliyken harf/rakam yazimini aramaya al (WASD ile gezinirken yanlislikla aramayi bozmasin!)
+        if (g_WepMenuIndex == 1)
         {
-            if (ConsumeKeyJustPressed(vk))
+            for (int vk = 'A'; vk <= 'Z'; ++vk)
+            {
+                if (ConsumeKeyJustPressed(vk))
+                {
+                    if (g_WepSearch.size() < 24)
+                    {
+                        g_WepSearch.push_back(static_cast<char>(vk + 32));
+                        RebuildWeaponSearchList();
+                    }
+                }
+            }
+            for (int vk = '0'; vk <= '9'; ++vk)
+            {
+                if (ConsumeKeyJustPressed(vk))
+                {
+                    if (g_WepSearch.size() < 24)
+                    {
+                        g_WepSearch.push_back(static_cast<char>(vk));
+                        RebuildWeaponSearchList();
+                    }
+                }
+            }
+            if (ConsumeKeyJustPressed(VK_SPACE) && !g_WepSearch.empty())
             {
                 if (g_WepSearch.size() < 24)
                 {
-                    g_WepSearch.push_back(static_cast<char>(vk + 32));
+                    g_WepSearch.push_back(' ');
                     RebuildWeaponSearchList();
-                    g_WepMenuIndex = g_WepSearchIndices.empty() ? 1 : kWeaponHeaderRows;
-                    g_WepMenuScroll = 0;
-                    ClampMenuScroll(g_WepMenuIndex, g_WepMenuScroll, std::max(kWeaponHeaderRows + 1, kWeaponHeaderRows + static_cast<int>(g_WepSearchIndices.size())));
                 }
-            }
-        }
-        for (int vk = '0'; vk <= '9'; ++vk)
-        {
-            if (ConsumeKeyJustPressed(vk))
-            {
-                if (g_WepSearch.size() < 24)
-                {
-                    g_WepSearch.push_back(static_cast<char>(vk));
-                    RebuildWeaponSearchList();
-                    g_WepMenuIndex = g_WepSearchIndices.empty() ? 1 : kWeaponHeaderRows;
-                    g_WepMenuScroll = 0;
-                    ClampMenuScroll(g_WepMenuIndex, g_WepMenuScroll, std::max(kWeaponHeaderRows + 1, kWeaponHeaderRows + static_cast<int>(g_WepSearchIndices.size())));
-                }
-            }
-        }
-        if (ConsumeKeyJustPressed(VK_SPACE) && !g_WepSearch.empty())
-        {
-            if (g_WepSearch.size() < 24)
-            {
-                g_WepSearch.push_back(' ');
-                RebuildWeaponSearchList();
-                g_WepMenuIndex = g_WepSearchIndices.empty() ? 1 : kWeaponHeaderRows;
-                g_WepMenuScroll = 0;
             }
         }
         if (ConsumeKeyJustPressed(VK_DELETE))
@@ -8593,7 +8659,7 @@ namespace
         }
 
         int totalCats = kGta6WeaponCategoryCount + 1;
-        int totalItems = std::max(kWeaponHeaderRows + 1, kWeaponHeaderRows + static_cast<int>(g_WepSearchIndices.size()));
+        int totalItems = kWeaponHeaderRows + static_cast<int>(g_WepSearchIndices.size());
         if (ConsumeKeyJustPressed(VK_UP) || ConsumeKeyJustPressed(VK_NUMPAD8) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_UP))
         {
             g_WepMenuIndex = (g_WepMenuIndex - 1 + totalItems) % totalItems;
@@ -8997,9 +9063,7 @@ namespace
         }
 
         // Menu acikken oyun kontrollerini, telefonu ve F5/ESC tuslarini engelle
-        blockGameInput(g_UiThemeMode >= 1
-            ? (VH_BLOCK_KEYBOARD | VH_BLOCK_PAD_NAV | VH_BLOCK_MOUSE_POINTER)
-            : (VH_BLOCK_KEYBOARD | VH_BLOCK_PAD_NAV));
+        blockGameInput(VH_BLOCK_KEYBOARD | VH_BLOCK_PAD_NAV | VH_BLOCK_MOUSE_POINTER);
         blockGameKey(VK_F5);
         blockGameKey(VK_ESCAPE);
         blockGameKey(VK_BACK);
@@ -9588,7 +9652,7 @@ namespace
         UpdateFlyLandingSafety(me, now);
         UpdateFlyMode(me, dt);
         g_SadoNoclip.Tick(me, dt, g_MenuOpen, g_TeleportBusy, g_GodModeEnabled);
-        ApplyMoveSpeedTick(me);
+        ApplyMoveSpeedTick(me, dt);
         g_SuperJumpEngine.Tick(me, dt,
             kSuperJumpHeights[std::clamp(g_SuperJumpIndex, 0, 6)],
             g_SuperJumpExplosive,

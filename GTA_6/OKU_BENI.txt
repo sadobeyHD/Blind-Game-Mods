@@ -39,9 +39,11 @@ NVIDIA DLSS Frame Generation (Streamline / MFGUnlocker) ile tam uyumludur.
   * 4 farkli Arayuz Gorunum Stili: Modern (Sol Yan Menu), Ust Sekmeli
     (Yatay), Sag Kenar (Kompakt — oyun ortasini acik birakir) ve Klasik
     (Eski tasarim) + 7 Arka Plan Rengi + %30-%96 Arka Plan Opakligi +
-    4 kademeli Menu Boyutu (Kompakt / Orta / Buyuk / Cok Buyuk).
+    4 kademeli Menu Boyutu (Kompakt / Orta / Buyuk / Cok Buyuk) +
+    ozellestirilebilir Yuksek Kontrastli Fare Imleci (5 boyut: 22px-66px,
+    7 renk: Beyaz/Sari/Yesil/Turkuaz/Kirmizi/Pembe/Turuncu).
   * Kisa sekme basliklari (12 sekme): Oyuncu (Olumsuzluk, Polis Aranmasi,
-    Hasarsiz Arac Tamiri, 1.0x-2.5x Hizli Kosma & Yuzme, 3m-30m Yuksek
+    Hasarsiz Arac Tamiri, Jet Destekli 1.0x-5.0x Hizli Kosma, 3m-30m Yuksek
     Ziplama + Patlayici Inis, 3'e kadar Silahli Koruma, Canli Bakiye ile
     Cuzdana Para Cekme & BuckMe Bankaya Yatirma), Silahlar (Sinirsiz
     Mermi, 106 Silah, Elimdeki Silahi Birak), Vucut, Kiyafet, Stil (Kisa/
@@ -53,10 +55,11 @@ NVIDIA DLSS Frame Generation (Streamline / MFGUnlocker) ile tam uyumludur.
     alinca otomatik kusanma + anlik mermi doldurma.
   * Lucia & Jason Vucut Gelistirme alt menusu: 7 hazir profil (Atletik,
     Kasli, Vucut Gelistirmeci, Fit & Belirgin, Zayif/Ince, Dolgun/Kivrimli,
-    Orijinal), genel Kas/Yag, 7 bolgesel sekillendirme (Gogus, Kalca &
-    Basen, Bel & Karin, Kollar Biceps/Triceps, Omuzlar & Sirt, Bacaklar
-    Uyluk/Baldir, Boyun), Kas Belirginligi (Definisyon %0-%150) ve Terleme
-    / Islaklik efekti (kayda yazmaz, kapatinca orijinal vucuda doner).
+    Orijinal), genel Kas (-100%..+350%) / Yag, 7 bolgesel sekillendirme
+    (Gogus +350%, Kalca & Basen +350%, Kollar Biceps/Triceps +350%,
+    Omuzlar & Sirt +250%, Bacaklar +250%, Bel & Karin, Boyun), Kas
+    Belirginligi (Definisyon %0-%250) ve Terleme / Islaklik efekti (kayda
+    yazmaz, kapatinca orijinal vucuda doner).
   * Kiyafet (Takim, Dekolte, Bikini, Crop & Ciplak) alt menusu: Jason (16)
     ve Lucia (14) icin 30 takim elbise + Lucia icin 24 sik dekolte gece
     elbisesi + 18 Bikini & Plaj kombini + 18 Crop & Sort kombini + tek
