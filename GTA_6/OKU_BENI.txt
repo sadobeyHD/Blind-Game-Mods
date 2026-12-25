@@ -36,12 +36,34 @@ NVIDIA DLSS Frame Generation (Streamline / MFGUnlocker) ile tam uyumludur.
 ------------------------------------------------------------------------
   OZELLIKLER
 ------------------------------------------------------------------------
-  * Ekran ortasinda acilan modern koyu cam menu (Menu Boyutu:
-    Kompakt / Orta / Buyuk / Cok Buyuk secenekleri).
+  * 4 farkli Arayuz Gorunum Stili: Modern (Sol Yan Menu), Ust Sekmeli
+    (Yatay), Sag Kenar (Kompakt — oyun ortasini acik birakir) ve Klasik
+    (Eski tasarim) + 7 Arka Plan Rengi + %30-%96 Arka Plan Opakligi +
+    4 kademeli Menu Boyutu (Kompakt / Orta / Buyuk / Cok Buyuk).
+  * Kisa sekme basliklari: Oyuncu (Olumsuzluk, Polis Aranmasi, Hasarsiz
+    Arac Tamiri), Silahlar (Sinirsiz Mermi, Hazir Silah Setleri, 106 Silah,
+    Elimdeki Silahi Birak), Vucut, Kiyafet, Gorunum, Ucus, Araclar, Harita,
+    Hava, Gorevler ve Ayarlar + tam fare ve klavye/gamepad destegi.
   * 290+ araclik kategorili ve canli aramali Arac Cagir alt menusu.
-  * 206 mekanlik Hizli Isinlanma alt menusu (13 Metro/Metrobus duragi,
-    kuaforler, restoranlar, AVM, bar, havalimani, evler, modifiye, silah,
-    adalar + Rastgele Metro/Metrobus Duragi + Kalici Favori Kaydetme).
+  * 106 dogrulanmis silahlik Silahlar alt menusu: 14 kategori + canli A-Z
+    arama + "Elimdeki Silahi Birak" (2'li silah slotunda yer acma) +
+    alinca otomatik kusanma + anlik mermi doldurma.
+  * Lucia & Vucut Gelistirme alt menusu: Lucia icin hazir profiller
+    (Atletik, Kasli, Vucut Gelistirmeci, Zayif/Ince, Dolgun, Orijinal)
+    ve Lucia/Jason icin -%100..+%100 canli kas & yag ayarlari (kayda
+    yazmaz, kapatinca orijinal vucuda doner).
+  * Takim Elbiseler & Kombinler alt menusu: Jason (16) ve Lucia (14) icin
+    toplam 30 hazir 4 parcali takim elbise/blazer kombini + ayri ayri
+    Takim Ceketleri/Blazerlar, Resmi Gomlekler, Kumas Pantolon/Kalem
+    Etekler, Klasik Oxford/Kadin Ayakkabilari + mevcut karakteri otomatik
+    algilama + tek tusla Orijinal Kiyafete Don.
+  * 206 mekanlik Hizli Isinlanma alt menusu (Isarete Git [F7], Isaret
+    Degisince Otomatik Isinlan [150m varis korumali + 3 tekrar], SadoVI
+    birebir Serbest Ucus [Noclip] — yaya/arac duvarlardan gecme, 0.1x-10x
+    Ucus Hizi, %0-%100 Ucus Saydamligi, Shift 4x hizli / Alt 0.25x yavas,
+    kapatinca otomatik zemine oturtma & inene kadar hasarsizlik — 13 Metro/
+    Metrobus duragi, kuaforler, restoranlar, AVM, bar, havalimani, evler,
+    modifiye, silah, adalar + Rastgele Durak + Kalici Favori Kaydetme).
   * Gorevler (Aninda Gorev Baslatici & Kontrol) alt menusu: Bolum 1-5 arasi
     145 tekrar oynanabilir GTA 6 gorevi (102 Ana Hikaye + yan/karakter/kontak
     gorevleri). Enter ile secili gorevi oyunun resmi Story Replay Sandbox
