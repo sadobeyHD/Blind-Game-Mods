@@ -9,7 +9,7 @@ NVIDIA DLSS Frame Generation (Streamline / MFGUnlocker) ile tam uyumludur.
 ------------------------------------------------------------------------
   KISAYOL TUSLARI (Vodka F9/F10 ve MFG F11 ile cakismaz)
 ------------------------------------------------------------------------
-  F5          : Buyuk Yazili Yuksek Kontrastli Erisilebilirlik Menusu
+  F5 / F1     : Buyuk Yazili Yuksek Kontrastli Erisilebilirlik Menusu (Ayarlardan secilebilir)
   F2          : Nisangah Ac / Stil Degistir (Daire, Arti, T, vb.)
   F3          : Dusman Isaretci (ESP) Ac / Kapat
   F6          : Serbest Ucma Modu (Noclip) Ac / Kapat
@@ -39,16 +39,20 @@ NVIDIA DLSS Frame Generation (Streamline / MFGUnlocker) ile tam uyumludur.
   * 4 farkli Arayuz Gorunum Stili: Modern (Sol Yan Menu), Ust Sekmeli
     (Yatay), Sag Kenar (Kompakt — oyun ortasini acik birakir) ve Klasik
     (Eski tasarim) + 7 Arka Plan Rengi + %30-%96 Arka Plan Opakligi +
-    4 kademeli Menu Boyutu (Kompakt / Orta / Buyuk / Cok Buyuk) +
-    ozellestirilebilir Yuksek Kontrastli Fare Imleci (5 boyut: 22px-66px,
-    7 renk: Beyaz/Sari/Yesil/Turkuaz/Kirmizi/Pembe/Turuncu).
+    5 Yazi Rengi (Beyaz/Sari/Turuncu/Yesil/Mavi) + 4 kademeli Menu Boyutu
+    + ozellestirilebilir Yuksek Kontrastli Fare Imleci (5 boyut: 22px-66px,
+    7 renk) + 5 gomulu Ozel Menu Ses Efekti (sekme, acik, kapali, +/- deger;
+    ac/kapat + %25-%100 ses seviyesi) + F5 / F1 Menu Acma Tusu secimi.
   * Kisa sekme basliklari (12 sekme): Oyuncu (Olumsuzluk, Polis Aranmasi,
     Hasarsiz Arac Tamiri, Jet Destekli 1.0x-5.0x Hizli Kosma, 3m-30m Yuksek
-    Ziplama + Patlayici Inis, 3'e kadar Silahli Koruma, Canli Bakiye ile
+    Ziplama + Patlayici Inis, 5 silah secenekli ve oyuncunun saldirdigi
+    hedefe aninda ates eden 3'e kadar Silahli Koruma, Canli Bakiye ile
     Cuzdana Para Cekme & BuckMe Bankaya Yatirma), Silahlar (Sinirsiz
     Mermi, 106 Silah, Elimdeki Silahi Birak), Vucut, Kiyafet, Stil (Kisa/
     Orta/Uzun Sac, 28 Canli Sac Rengi, Sakal & Biyik, Gozluk, Saat, Sapka),
-    Gorunum, Ucus, Araclar, Harita, Hava, Gorevler ve Ayarlar.
+    Gorunum, Ucus (Klasik Ucma + Serbest Ucus Noclip [0.1x-10x hiz, %0-%100
+    saydamlik] + F6 Kisayol Modu secimi), Araclar, Harita, Hava, Gorevler
+    ve Ayarlar.
   * 290+ araclik kategorili ve canli aramali Arac Cagir alt menusu.
   * 106 dogrulanmis silahlik Silahlar alt menusu: 14 kategori + canli A-Z
     arama + "Elimdeki Silahi Birak" (2'li silah slotunda yer acma) +

@@ -23,6 +23,7 @@
 #include "gta6_noclip.h"
 #include "gta6_super_jump.h"
 #include "gta6_style.h"
+#include "gta6_menu_sounds.h"
 
 namespace
 {
@@ -76,14 +77,14 @@ namespace
     constexpr int kMenuItemCount = 12;
     constexpr int kPlayerMenuItemCount = 12;
     constexpr int kVisualMenuItemCount = 8;
-    constexpr int kFlyMenuItemCount = 3;
+    constexpr int kFlyMenuItemCount = 7;
     constexpr int kWeatherMenuItemCount = 15;
     constexpr int kBodyShapeMenuItemCount = 16;
-    constexpr int kSettingsMenuItemCount = 6;
+    constexpr int kSettingsMenuItemCount = 10;
     constexpr int kWeaponHeaderRows = 6;
     constexpr int kSuitHeaderRows = 4;
     constexpr int kStyleHeaderRows = 3;
-    constexpr int kLocHeaderRows = 9;
+    constexpr int kLocHeaderRows = 6;
     constexpr int kVisibleRows = 10;
 
     // ---- GTA 6 Build 1.0.2.1 (1794606036) Zemin Kar & Fizik (CFallenSnowMgr) ----
@@ -209,6 +210,33 @@ namespace
     int  g_UiBgOpacityIndex   = 7;      // 0..7 (%30..%96) Arka Plan Opakligi
     int  g_UiCursorSizeIndex  = 2;      // 0=Normal, 1=Orta, 2=Buyuk, 3=Cok Buyuk, 4=Dev
     int  g_UiCursorColorIndex = 1;      // 0=Beyaz, 1=Sari, 2=Yesil, 3=Turkuaz, 4=Kirmizi, 5=Pembe, 6=Turuncu
+    int  g_UiTextColorIndex   = 0;      // 0=Beyaz, 1=Sari, 2=Turuncu, 3=Yesil, 4=Mavi
+    bool g_UiSoundsEnabled    = true;   // Menu ses efektleri (varsayilan acik)
+    int  g_UiSoundVolIndex    = 3;      // 0=Kapali, 1=%25, 2=%50, 3=%75, 4=%100
+    int  g_MenuToggleKeyIndex = 0;      // 0=F5, 1=F1
+    sado_sfx::Player g_MenuSfx;
+
+    inline int CurrentMenuToggleVk()
+    {
+        return (g_MenuToggleKeyIndex == 1) ? VK_F1 : VK_F5;
+    }
+
+    inline const char* CurrentMenuToggleKeyName()
+    {
+        return (g_MenuToggleKeyIndex == 1) ? "F1" : "F5";
+    }
+
+    void PlayMenuSfx(sado_sfx::Id id, bool ignoreMute = false)
+    {
+        if (!ignoreMute && !g_UiSoundsEnabled)
+            return;
+        static constexpr float kVols[5] = { 0.0f, 0.25f, 0.50f, 0.75f, 1.0f };
+        float v = kVols[std::clamp(g_UiSoundVolIndex, 0, 4)];
+        if (ignoreMute && v <= 0.01f)
+            v = 0.75f;
+        if (v > 0.01f)
+            g_MenuSfx.Play(id, v);
+    }
     bool g_SpawnWarpIn        = true;   // Arac cagirinca icine bin
 
     // ---- Hava Durumu & Atmosfer Ayarlari ----
@@ -336,12 +364,23 @@ namespace
     int  g_SwimSpeedIndex = 0;           // 0=1.0x, 1=1.2x, 2=1.4x, 3=1.6x, 4=2.0x, 5=2.5x
     int  g_SuperJumpIndex = 0;           // 0=Kapali, 1=3m, 2=5m, 3=8m, 4=12m, 5=20m, 6=30m
     bool g_SuperJumpExplosive = false;   // Yuksek ziplama patlayici inis
-    int  g_BodyguardWeaponIdx = 0;       // 0=Taarruz, 1=Hafif Makineli, 2=Pompali, 3=Tabanca
+    int  g_BodyguardWeaponIdx = 0;       // 0=Taarruz, 1=Hafif Makineli, 2=Pompali, 3=Tabanca, 4=Makineli Tufek
     sado_jump::Engine g_SuperJumpEngine;
     bool g_MoveRateApplied = false;
-    std::vector<Ped> g_Bodyguards;
+    struct ActiveBodyguard
+    {
+        Ped ped{};
+        uint32_t wepHash = 0;
+        Ped target{};
+        double lastOrderTime = 0.0;
+        double lastFollowTime = 0.0;
+        double lastEquipTime = 0.0;
+    };
+    std::vector<ActiveBodyguard> g_Bodyguards;
+    std::vector<Ped> g_GuardPriorityTargets;
     bool g_PendingSpawnBodyguard = false;
     bool g_PendingClearBodyguards = false;
+    bool g_PendingReequipBodyguards = false;
     double g_LastBodyguardMaintTime = 0.0;
 
     // Para Cekme / Banka Islemleri (ViceHook Build 1.0.2.1 moneyGet / moneyAdd / addStoryCash)
@@ -365,6 +404,7 @@ namespace
 
     // SadoVI Mod birebir Serbest Ucus (Noclip) + Isaret Degisince Otomatik Isinlanma
     sado_noclip::Engine g_SadoNoclip;
+    int  g_F6FlyMode = 1;                // 0=Klasik Ucma Modu, 1=Serbest Ucus (Noclip)
     bool g_AutoWaypointEnabled = false;
     ULONGLONG g_AutoWpLastCheck = 0;
     bool g_AutoWpHasLastTarget = false;
@@ -651,6 +691,10 @@ namespace
         std::fprintf(f, "ui_bg_opacity=%d\n", g_UiBgOpacityIndex);
         std::fprintf(f, "ui_cursor_size=%d\n", g_UiCursorSizeIndex);
         std::fprintf(f, "ui_cursor_color=%d\n", g_UiCursorColorIndex);
+        std::fprintf(f, "ui_text_color=%d\n", g_UiTextColorIndex);
+        std::fprintf(f, "ui_sounds_enabled=%d\n", g_UiSoundsEnabled ? 1 : 0);
+        std::fprintf(f, "ui_sound_vol=%d\n", g_UiSoundVolIndex);
+        std::fprintf(f, "ui_menu_key=%d\n", g_MenuToggleKeyIndex);
         std::fprintf(f, "spawn_warp_in=%d\n", g_SpawnWarpIn ? 1 : 0);
         std::fprintf(f, "weather_index=%d\n", g_WeatherIndex);
         std::fprintf(f, "snow_level=%d\n", g_SnowLevelIndex);
@@ -678,6 +722,7 @@ namespace
         std::fprintf(f, "auto_waypoint=%d\n", g_AutoWaypointEnabled ? 1 : 0);
         std::fprintf(f, "noclip_speed_tenths=%d\n", g_SadoNoclip.SpeedTenths());
         std::fprintf(f, "noclip_transparency=%d\n", g_SadoNoclip.Transparency());
+        std::fprintf(f, "f6_fly_mode=%d\n", g_F6FlyMode);
         std::fprintf(f, "run_speed=%d\n", g_RunSpeedIndex);
         std::fprintf(f, "swim_speed=%d\n", g_SwimSpeedIndex);
         std::fprintf(f, "super_jump=%d\n", g_SuperJumpIndex);
@@ -723,6 +768,10 @@ namespace
                 else if (std::strcmp(key, "ui_bg_opacity") == 0) g_UiBgOpacityIndex = std::clamp(val, 0, 7);
                 else if (std::strcmp(key, "ui_cursor_size") == 0) g_UiCursorSizeIndex = std::clamp(val, 0, 4);
                 else if (std::strcmp(key, "ui_cursor_color") == 0) g_UiCursorColorIndex = std::clamp(val, 0, 6);
+                else if (std::strcmp(key, "ui_text_color") == 0) g_UiTextColorIndex = std::clamp(val, 0, 4);
+                else if (std::strcmp(key, "ui_sounds_enabled") == 0) g_UiSoundsEnabled = (val != 0);
+                else if (std::strcmp(key, "ui_sound_vol") == 0) g_UiSoundVolIndex = std::clamp(val, 0, 4);
+                else if (std::strcmp(key, "ui_menu_key") == 0) g_MenuToggleKeyIndex = std::clamp(val, 0, 1);
                 else if (std::strcmp(key, "spawn_warp_in") == 0) g_SpawnWarpIn = (val != 0);
                 else if (std::strcmp(key, "weather_index") == 0) g_WeatherIndex = std::clamp(val, 0, kWeatherPresetCount - 1);
                 else if (std::strcmp(key, "weather_locked") == 0) g_WeatherLocked = (val != 0);
@@ -746,11 +795,12 @@ namespace
                 else if (std::strcmp(key, "auto_waypoint") == 0) g_AutoWaypointEnabled = (val != 0);
                 else if (std::strcmp(key, "noclip_speed_tenths") == 0) g_SadoNoclip.SetSpeedTenths(val);
                 else if (std::strcmp(key, "noclip_transparency") == 0) g_SadoNoclip.SetTransparency(val);
+                else if (std::strcmp(key, "f6_fly_mode") == 0) g_F6FlyMode = std::clamp(val, 0, 1);
                 else if (std::strcmp(key, "run_speed") == 0) g_RunSpeedIndex = std::clamp(val, 0, 5);
                 else if (std::strcmp(key, "swim_speed") == 0) g_SwimSpeedIndex = std::clamp(val, 0, 5);
                 else if (std::strcmp(key, "super_jump") == 0) g_SuperJumpIndex = std::clamp(val, 0, 6);
                 else if (std::strcmp(key, "super_jump_explosive") == 0) g_SuperJumpExplosive = (val != 0);
-                else if (std::strcmp(key, "guard_weapon") == 0) g_BodyguardWeaponIdx = std::clamp(val, 0, 3);
+                else if (std::strcmp(key, "guard_weapon") == 0) g_BodyguardWeaponIdx = std::clamp(val, 0, 4);
             }
         }
         std::fclose(f);
@@ -811,7 +861,7 @@ namespace
     // ---- Klavye & Gamepad Giris Yonetimi ----
     bool IsDebouncedToggleKey(DWORD key)
     {
-        return key == VK_F5 || key == VK_F2 || key == VK_F3 ||
+        return key == VK_F1 || key == VK_F5 || key == VK_F2 || key == VK_F3 ||
                key == VK_F6 || key == VK_F7 || key == VK_F8;
     }
 
@@ -863,7 +913,7 @@ namespace
         if (!gameInView())
             return;
         const int watchKeys[] = {
-            VK_F2, VK_F3, VK_F5, VK_F6, VK_F7, VK_F8,
+            VK_F1, VK_F2, VK_F3, VK_F5, VK_F6, VK_F7, VK_F8,
             VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT, VK_RETURN, VK_BACK, VK_ESCAPE,
             VK_NUMPAD8, VK_NUMPAD2, VK_NUMPAD4, VK_NUMPAD6, VK_NUMPAD5, VK_NUMPAD0
         };
@@ -2853,16 +2903,16 @@ namespace
 
     bool IsOwnBodyguard(const Ped& p)
     {
-        for (const Ped& g : g_Bodyguards)
-            if (g == p) return true;
+        for (const auto& bg : g_Bodyguards)
+            if (bg.ped == p) return true;
         return false;
     }
 
     int CountAliveBodyguards()
     {
         int n = 0;
-        for (const Ped& g : g_Bodyguards)
-            if (SafeExists(g) && !IsPedDeadOrDown(g))
+        for (const auto& bg : g_Bodyguards)
+            if (SafeExists(bg.ped) && !IsPedDeadOrDown(bg.ped))
                 ++n;
         return n;
     }
@@ -2977,15 +3027,145 @@ namespace
         ENTITY::SET_ENTITY_VELOCITY(me, Vector3{ nx * (extraSpeed + 7.5f), ny * (extraSpeed + 7.5f), vz, 0.0f });
     }
 
+    static constexpr int kGuardWeaponCount = 5;
+    static constexpr uint32_t kGuardWeapons[kGuardWeaponCount] = {
+        0x298D4E30u, // Duke 556 Assault Rifle
+        0x9B877501u, // Vom Feuer VF5 SMG
+        0xF238661Cu, // Fortune & Son Moreland 850 Shotgun
+        0x5875B5DCu, // Klose K17 Pistol
+        0xF2FB85F4u  // Goodwin LMG 6
+    };
+    static const char* const kGuardWepNames[kGuardWeaponCount] = {
+        "Taarruz Tüfeği (Duke 556)",
+        "Hafif Makineli (VF5)",
+        "Pompalı Tüfek (Moreland 850)",
+        "Tabanca (Klose K17)",
+        "Makineli Tüfek (LMG 6)"
+    };
+
+    void EquipAndLoadBodyguardWeapon(const Ped& guard, uint32_t wepHash)
+    {
+        if (!SafeExists(guard) || IsPedDeadOrDown(guard) || wepHash == 0)
+            return;
+
+        uint32_t targetWep = wepHash;
+        if (WEAPON::HAS_PED_GOT_WEAPON(guard, targetWep, 0, FALSE) == FALSE)
+        {
+            uint32_t best = WEAPON::GET_BEST_PED_WEAPON(guard, FALSE, FALSE);
+            if (best != 0 && best != Joaat("WEAPON_UNARMED"))
+                targetWep = best;
+        }
+
+        // 1. Mermi tipine bol yedek mermi yukle (mermisiz NPC silahi cekmez veya ates etmez!)
+        uint32_t ammoType = WEAPON::GET_PED_AMMO_TYPE_FROM_WEAPON(guard, targetWep);
+        if (ammoType == 0)
+            ammoType = WEAPON::_GET_AMMO_RECOMMENDED_TYPE_FOR_WEAPON(targetWep);
+        if (ammoType != 0)
+            WEAPON::SET_PED_AMMO_BY_TYPE(guard, ammoType, 9999, 0);
+
+        // 2. Silahi dogrudan eline zorla tak ve gorunur yap
+        WEAPON::SET_CURRENT_PED_WEAPON(guard, targetWep, TRUE, 0, FALSE, FALSE, 0);
+        WEAPON::SET_CURRENT_PED_WEAPON(guard, targetWep, TRUE, 0, FALSE, FALSE, 4);
+        WEAPON::SET_PED_CURRENT_WEAPON_VISIBLE(guard, TRUE, TRUE, FALSE);
+        WEAPON::_SET_PED_WEAPON_ATTACH_POINT_VISIBILITY(guard, 0, TRUE);
+
+        // 3. Sarjoru tam doldur ve sinirsiz sarjor ac
+        int maxClip = WEAPON::GET_MAX_AMMO_IN_CLIP(guard, targetWep);
+        if (maxClip > 0)
+            WEAPON::SET_AMMO_IN_CLIP(guard, targetWep, maxClip);
+        WEAPON::_REFILL_AMMO_IN_CURRENT_PED_WEAPON(guard);
+        WEAPON::SET_PED_INFINITE_AMMO_CLIP(guard, TRUE);
+    }
+
+    uint32_t GiveAndEquipBodyguardWeaponFiber(const Ped& guard, uint32_t desiredWep)
+    {
+        if (!SafeExists(guard) || IsPedDeadOrDown(guard))
+            return desiredWep;
+
+        if (WEAPON::HAS_PED_GOT_WEAPON(guard, desiredWep, 0, FALSE) == FALSE)
+        {
+            giveWeapon(guard, desiredWep);
+            WAIT(100);
+        }
+
+        // Ilk denemede pedin mevcut slotu doluysa eski silahini biraktirip tekrar ver
+        if (SafeExists(guard) && WEAPON::HAS_PED_GOT_WEAPON(guard, desiredWep, 0, FALSE) == FALSE)
+        {
+            uint32_t oldW = GetCurrentWeaponSafe(guard);
+            if (oldW != 0 && oldW != Joaat("WEAPON_UNARMED") && oldW != desiredWep)
+            {
+                if (SafeNativeExists(kNidMakePedDropWeapon))
+                    vh::invoke<Entity>(kNidMakePedDropWeapon, guard, FALSE, 0, FALSE, FALSE);
+                WAIT(80);
+            }
+            giveWeapon(guard, desiredWep);
+            WAIT(120);
+        }
+
+        // Hala alamadiysa oyunun LoadOut koleksiyonunu verip tekrar dene
+        if (SafeExists(guard) && WEAPON::HAS_PED_GOT_WEAPON(guard, desiredWep, 0, FALSE) == FALSE)
+        {
+            WEAPON::_GIVE_WEAPON_COLLECTION_TO_PED(guard, Joaat("LoadOut"), Joaat("loadout"));
+            WAIT(100);
+            giveWeapon(guard, desiredWep);
+            WAIT(100);
+        }
+
+        uint32_t finalWep = desiredWep;
+        if (SafeExists(guard))
+        {
+            if (WEAPON::HAS_PED_GOT_WEAPON(guard, desiredWep, 0, FALSE) == FALSE)
+            {
+                uint32_t best = WEAPON::GET_BEST_PED_WEAPON(guard, FALSE, FALSE);
+                if (best != 0 && best != Joaat("WEAPON_UNARMED"))
+                    finalWep = best;
+            }
+            EquipAndLoadBodyguardWeapon(guard, finalWep);
+            WAIT(60);
+            if (SafeExists(guard))
+                EquipAndLoadBodyguardWeapon(guard, finalWep);
+        }
+        return finalWep;
+    }
+
+    void RegisterGuardPriorityTarget(const Ped& target, const Ped& me, bool frontPriority)
+    {
+        if (!SafeExists(target) || target == me || IsOwnBodyguard(target) || IsPedDeadOrDown(target))
+            return;
+        if (ENTITY::IS_ENTITY_A_PED(target) == FALSE)
+            return;
+
+        for (auto it = g_GuardPriorityTargets.begin(); it != g_GuardPriorityTargets.end(); ++it)
+        {
+            if (*it == target)
+            {
+                if (frontPriority && it != g_GuardPriorityTargets.begin())
+                {
+                    Ped t = *it;
+                    g_GuardPriorityTargets.erase(it);
+                    g_GuardPriorityTargets.insert(g_GuardPriorityTargets.begin(), t);
+                }
+                return;
+            }
+        }
+        if (frontPriority)
+            g_GuardPriorityTargets.insert(g_GuardPriorityTargets.begin(), target);
+        else
+            g_GuardPriorityTargets.push_back(target);
+
+        if (g_GuardPriorityTargets.size() > 16)
+            g_GuardPriorityTargets.resize(16);
+    }
+
     void DismissAllBodyguards(bool showToastMsg)
     {
         int removed = 0;
-        for (Ped g : g_Bodyguards)
+        for (auto& bg : g_Bodyguards)
         {
-            if (SafeExists(g))
+            if (SafeExists(bg.ped))
             {
-                PED::REMOVE_PED_FROM_GROUP(g);
-                alignas(16) Ped del = g;
+                PED::REMOVE_PED_FROM_GROUP(bg.ped);
+                alignas(16) Ped del = bg.ped;
                 if (SafeNativeExists(0x066C9A3A33F10EBFull))
                     PED::DELETE_PED(reinterpret_cast<Any>(&del));
                 else
@@ -2994,6 +3174,7 @@ namespace
             }
         }
         g_Bodyguards.clear();
+        g_GuardPriorityTargets.clear();
         if (showToastMsg)
         {
             if (removed > 0)
@@ -3003,26 +3184,209 @@ namespace
         }
     }
 
-    void MaintainBodyguardsTick(const Ped& me, double now)
+    void ReequipAllBodyguardsFiber()
     {
-        if (g_Bodyguards.empty() || (now - g_LastBodyguardMaintTime) < 1.0)
+        if (g_Bodyguards.empty())
+            return;
+        int wIdx = std::clamp(g_BodyguardWeaponIdx, 0, kGuardWeaponCount - 1);
+        uint32_t wepHash = kGuardWeapons[wIdx];
+        int updated = 0;
+        for (auto& bg : g_Bodyguards)
+        {
+            if (!SafeExists(bg.ped) || IsPedDeadOrDown(bg.ped))
+                continue;
+            bg.wepHash = GiveAndEquipBodyguardWeaponFiber(bg.ped, wepHash);
+            ++updated;
+        }
+        if (updated > 0)
+        {
+            char msg[160] = {};
+            std::snprintf(msg, sizeof(msg), "[SadoMOD v2] KORUMA SİLAHI DEĞİŞTİRİLDİ: %s", kGuardWepNames[wIdx]);
+            ShowToast(msg, 0xFBBF24FFu, 2.8);
+        }
+    }
+
+    void MaintainBodyguardsTick(int playerIdx, const Ped& me, double now)
+    {
+        if (g_Bodyguards.empty() || !SafeExists(me))
+            return;
+
+        // 1. HER KARE hafif hedef tespiti: oyuncu birine ates ediyorsa, nisan alip vuruyorsa veya yumruk atiyorsa ANINDA yakala!
+        bool playerShooting = (PED::IS_PED_SHOOTING(me) != FALSE);
+        {
+            alignas(16) Entity aimEnt{};
+            if (SafeNativeExists(0xF47CF152597E83EEull) &&
+                PLAYER::GET_ENTITY_PLAYER_IS_FREE_AIMING_AT(playerIdx, reinterpret_cast<Any>(&aimEnt)) != FALSE &&
+                aimEnt.valid())
+            {
+                if (playerShooting)
+                    RegisterGuardPriorityTarget(aimEnt, me, true);
+            }
+            alignas(16) Entity tgtEnt{};
+            if (SafeNativeExists(0x6637598F5199C222ull) &&
+                PLAYER::GET_PLAYER_TARGET_ENTITY(playerIdx, reinterpret_cast<Any>(&tgtEnt)) != FALSE &&
+                tgtEnt.valid())
+            {
+                if (playerShooting)
+                    RegisterGuardPriorityTarget(tgtEnt, me, true);
+            }
+            Ped meleeTgt = PED::GET_MELEE_TARGET_FOR_PED(me);
+            if (meleeTgt.valid())
+                RegisterGuardPriorityTarget(meleeTgt, me, true);
+        }
+
+        // 2. Her 0.25 saniyede bir yakin cevre taramasi + silah kilidi + saldiri/takip komutlari
+        if ((now - g_LastBodyguardMaintTime) < 0.25)
             return;
         g_LastBodyguardMaintTime = now;
 
-        Entity grp = SafeExists(me) ? PED::GET_PED_GROUP_INDEX(me) : Entity{};
-        uint32_t myRel = SafeExists(me) ? PED::GET_PED_RELATIONSHIP_GROUP_HASH(me) : 0u;
+        Vector3 myPos = SafeCoords(me);
+        Entity grp = PED::GET_PED_GROUP_INDEX(me);
+        uint32_t myRel = PED::GET_PED_RELATIONSHIP_GROUP_HASH(me);
+        bool meInVeh = (PED::IS_PED_IN_ANY_VEHICLE(me, FALSE, FALSE, FALSE) != FALSE);
+
+        // Olu korumalari temizle
         for (auto it = g_Bodyguards.begin(); it != g_Bodyguards.end(); )
         {
-            if (!SafeExists(*it) || IsPedDeadOrDown(*it))
-            {
+            if (!SafeExists(it->ped) || IsPedDeadOrDown(it->ped))
                 it = g_Bodyguards.erase(it);
+            else
+                ++it;
+        }
+        if (g_Bodyguards.empty())
+        {
+            g_GuardPriorityTargets.clear();
+            return;
+        }
+
+        // Olu veya cok uzak (85m+) hedefleri temizle
+        for (auto it = g_GuardPriorityTargets.begin(); it != g_GuardPriorityTargets.end(); )
+        {
+            if (!SafeExists(*it) || IsPedDeadOrDown(*it) || Dist3D(myPos, SafeCoords(*it)) > 85.0f)
+                it = g_GuardPriorityTargets.erase(it);
+            else
+                ++it;
+        }
+
+        // Yakin NPC'leri tara: oyuncunun hasar verdigi HERKES + oyuncuya veya korumalara saldiran HERKES
+        std::vector<Entity> nearby;
+        CollectNearbyFallback(me, nearby);
+        for (const Entity& ent : nearby)
+        {
+            if (!SafeExists(ent) || ent == me || IsOwnBodyguard(ent) || IsPedDeadOrDown(ent))
                 continue;
+            if (ENTITY::IS_ENTITY_A_PED(ent) == FALSE)
+                continue;
+
+            bool damagedByMe = (ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY(ent, me, TRUE, TRUE) != FALSE);
+            bool attackingMe = (PED::IS_PED_IN_COMBAT(ent, me) != FALSE) ||
+                               (ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY(me, ent, TRUE, TRUE) != FALSE);
+            bool attackingGuard = false;
+            for (const auto& bg : g_Bodyguards)
+            {
+                if (PED::IS_PED_IN_COMBAT(ent, bg.ped) != FALSE ||
+                    ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY(bg.ped, ent, TRUE, TRUE) != FALSE)
+                {
+                    attackingGuard = true;
+                    break;
+                }
             }
+
+            if (damagedByMe)
+                RegisterGuardPriorityTarget(ent, me, true);
+            else if (attackingMe || attackingGuard)
+                RegisterGuardPriorityTarget(ent, me, false);
+        }
+
+        // ESP dusman listesinde canli dusman varsa onlari da destek hedefi olarak ekle
+        for (const auto& ce : g_CachedEnemies)
+            RegisterGuardPriorityTarget(ce.handle, me, false);
+
+        // 3. Her koruma icin silah kontrolu + aktif catisma veya yakin takip komutu
+        for (size_t i = 0; i < g_Bodyguards.size(); ++i)
+        {
+            auto& bg = g_Bodyguards[i];
             if (myRel != 0u)
-                PED::SET_PED_RELATIONSHIP_GROUP_HASH(*it, myRel);
+                PED::SET_PED_RELATIONSHIP_GROUP_HASH(bg.ped, myRel);
             if (grp.valid())
-                PED::SET_PED_CAN_TELEPORT_TO_GROUP_LEADER(*it, grp, TRUE);
-            ++it;
+                PED::SET_PED_CAN_TELEPORT_TO_GROUP_LEADER(bg.ped, grp, TRUE);
+
+            // Silahi her zaman elinde ve dolu tut (NPC'lerin silahi kilifa sokmasini engeller)
+            uint32_t curWep = GetCurrentWeaponSafe(bg.ped);
+            bool holstered = (WEAPON::_IS_PED_CURRENT_WEAPON_HOLSTERED(bg.ped) != FALSE);
+            if ((curWep != bg.wepHash || holstered) && (now - bg.lastEquipTime) >= 0.75)
+            {
+                bg.lastEquipTime = now;
+                EquipAndLoadBodyguardWeapon(bg.ped, bg.wepHash);
+            }
+            WEAPON::SET_PED_INFINITE_AMMO_CLIP(bg.ped, TRUE);
+
+            // Aktif hedef varsa hemen saldir!
+            if (bg.target.valid() && (!SafeExists(bg.target) || IsPedDeadOrDown(bg.target) ||
+                Dist3D(myPos, SafeCoords(bg.target)) > 85.0f))
+            {
+                bg.target = {};
+            }
+
+            if (!g_GuardPriorityTargets.empty())
+            {
+                // Ilk hedef (oyuncunun saldirdigi kisi) tum korumalarin birincil hedefi; coklu dusmanda dagit
+                Ped chosen = g_GuardPriorityTargets[0];
+                if (g_GuardPriorityTargets.size() > 1 && i > 0)
+                {
+                    size_t altIdx = i % g_GuardPriorityTargets.size();
+                    if (SafeExists(g_GuardPriorityTargets[altIdx]) && !IsPedDeadOrDown(g_GuardPriorityTargets[altIdx]))
+                        chosen = g_GuardPriorityTargets[altIdx];
+                }
+
+                bool alreadyFightingTarget = (bg.target == chosen) && (PED::IS_PED_IN_COMBAT(bg.ped, chosen) != FALSE);
+                if (!alreadyFightingTarget && (bg.target != chosen || (now - bg.lastOrderTime) >= 1.1))
+                {
+                    PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(bg.ped, TRUE);
+                    PED::SET_PED_FLEE_ATTRIBUTES(bg.ped, 0, FALSE);
+                    PED::SET_PED_COMBAT_ATTRIBUTES(bg.ped, 46, TRUE);
+                    PED::SET_PED_COMBAT_ATTRIBUTES(bg.ped, 17, FALSE);
+                    EquipAndLoadBodyguardWeapon(bg.ped, bg.wepHash);
+                    if (bg.target != chosen)
+                        TASK::CLEAR_PED_TASKS(bg.ped, TRUE, FALSE);
+                    TASK::TASK_COMBAT_PED(bg.ped, chosen, 0, 16, 0, 0);
+                    PED::REGISTER_HATED_TARGETS_AROUND_PED(bg.ped, 60.0f, TRUE);
+                    bg.target = chosen;
+                    bg.lastOrderTime = now;
+                }
+            }
+            else
+            {
+                // Catisma yoksa: aractaysak korumalarin araca binmesine izin ver, yayaysak yanimizda takip etsinler
+                PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(bg.ped, meInVeh ? FALSE : TRUE);
+                if (!meInVeh)
+                {
+                    float dist = Dist3D(myPos, SafeCoords(bg.ped));
+                    if (dist > 48.0f)
+                    {
+                        float hdg = ENTITY::GET_ENTITY_HEADING(me);
+                        float rad = hdg * 0.01745329252f;
+                        float sideSign = (i == 0) ? 1.0f : (i == 1 ? -1.0f : 0.0f);
+                        Vector3 tpPos{
+                            myPos.x + std::sin(rad) * 2.4f + std::cos(rad) * (1.8f * sideSign),
+                            myPos.y - std::cos(rad) * 2.4f + std::sin(rad) * (1.8f * sideSign),
+                            myPos.z + 0.15f,
+                            0.0f
+                        };
+                        ENTITY::SET_ENTITY_COORDS_NO_OFFSET(bg.ped, tpPos, FALSE, FALSE, FALSE, -1.0f);
+                        bg.lastFollowTime = 0.0;
+                    }
+                    else if (dist > 6.5f && (now - bg.lastFollowTime) >= 1.8)
+                    {
+                        float sideOff = (i == 0) ? 1.8f : (i == 1 ? -1.8f : 0.0f);
+                        float backOff = (i == 2) ? -2.8f : -1.8f;
+                        TASK::TASK_FOLLOW_TO_OFFSET_OF_ENTITY(
+                            bg.ped, me, Vector3{ sideOff, backOff, 0.0f, 0.0f },
+                            2.5f, -1, 2.0f, TRUE, TRUE, FALSE, FALSE, FALSE);
+                        bg.lastFollowTime = now;
+                    }
+                }
+            }
         }
     }
 
@@ -3034,7 +3398,7 @@ namespace
         // Olu veya silinmis korumalari listeden temizle
         for (auto it = g_Bodyguards.begin(); it != g_Bodyguards.end(); )
         {
-            if (!SafeExists(*it) || IsPedDeadOrDown(*it))
+            if (!SafeExists(it->ped) || IsPedDeadOrDown(it->ped))
                 it = g_Bodyguards.erase(it);
             else
                 ++it;
@@ -3051,19 +3415,10 @@ namespace
             0x805B0BB8D215893Full, // Vice City SWAT Light M
             0x5AFE11B347F51E5Bull  // Security Guard F
         };
-        static constexpr uint32_t kGuardWeapons[4] = {
-            0x298D4E30u, // Duke 556 Assault Rifle
-            0x9B877501u, // Vom Feuer VF5 SMG
-            0x8A47693Cu, // Goodwin Comshot 12 Shotgun
-            0x5875B5DCu  // Klose K17 Pistol
-        };
-        static const char* const kGuardWepNames[4] = {
-            "Taarruz Tüfeği", "Hafif Makineli", "Pompalı Tüfek", "Tabanca"
-        };
 
         int slot = static_cast<int>(g_Bodyguards.size());
         uint64_t modelKey = kGuardModels[slot % 3];
-        int wIdx = std::clamp(g_BodyguardWeaponIdx, 0, 3);
+        int wIdx = std::clamp(g_BodyguardWeaponIdx, 0, kGuardWeaponCount - 1);
         uint32_t wepHash = kGuardWeapons[wIdx];
 
         Vector3 myPos = SafeCoords(me);
@@ -3090,11 +3445,14 @@ namespace
             return;
         }
 
-        // MetaPed korumanin kiyafetini HD olarak kesinlikle yukle
+        // MetaPed korumanin kiyafetini HD olarak kesinlikle yukle ve yerlesmesini bekle
         uint64_t sBase = 0;
         size_t sSize = 0;
         if (GetBuild1021GameImageCached(sBase, sSize))
             sado_style::EnsureSpawnedPedOutfitSeh(sBase, sSize, guard);
+        WAIT(100);
+        if (!SafeExists(guard))
+            return;
 
         uint32_t myRel = PED::GET_PED_RELATIONSHIP_GROUP_HASH(me);
         if (myRel != 0u)
@@ -3109,23 +3467,33 @@ namespace
             PED::SET_GROUP_FORMATION_SPACING(grp, 2.0f, 1.5f, 1.5f);
         }
 
-        PED::SET_PED_MAX_HEALTH(guard, 400);
-        ENTITY::SET_ENTITY_HEALTH(guard, 400, Entity{}, FALSE, FALSE);
+        PED::SET_PED_MAX_HEALTH(guard, 500);
+        ENTITY::SET_ENTITY_HEALTH(guard, 500, Entity{}, FALSE, FALSE);
         PED::SET_PED_COMBAT_ABILITY(guard, 2);
-        PED::SET_PED_ACCURACY(guard, 85);
+        PED::SET_PED_ACCURACY(guard, 90);
+        PED::SET_PED_SHOOT_RATE(guard, 100);
         PED::SET_PED_COMBAT_MOVEMENT(guard, 2);
         PED::SET_PED_COMBAT_RANGE(guard, 2);
-        PED::SET_PED_COMBAT_ATTRIBUTES(guard, 46, TRUE);
-        PED::SET_PED_COMBAT_ATTRIBUTES(guard, 5, TRUE);
-        PED::SET_PED_COMBAT_ATTRIBUTES(guard, 0, TRUE);
+        PED::SET_PED_TARGET_LOSS_RESPONSE(guard, 1);
+        PED::SET_PED_FLEE_ATTRIBUTES(guard, 0, FALSE);
+        PED::SET_PED_COMBAT_ATTRIBUTES(guard, 46, TRUE);  // Her zaman savas
+        PED::SET_PED_COMBAT_ATTRIBUTES(guard, 5, TRUE);   // Silahli hedefe karsi savas
+        PED::SET_PED_COMBAT_ATTRIBUTES(guard, 0, TRUE);   // Siper alabilir
+        PED::SET_PED_COMBAT_ATTRIBUTES(guard, 2, TRUE);   // Aractan ates edebilir
+        PED::SET_PED_COMBAT_ATTRIBUTES(guard, 3, TRUE);   // Aractan inebilir
+        PED::SET_PED_COMBAT_ATTRIBUTES(guard, 17, FALSE); // Asla kacma
+        PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(guard, TRUE);
         PED::SET_PED_KEEP_TASK(guard, TRUE);
 
-        giveWeapon(guard, wepHash);
-        WEAPON::SET_CURRENT_PED_WEAPON(guard, wepHash, TRUE, 0, FALSE, FALSE, 4);
-        WEAPON::SET_PED_INFINITE_AMMO_CLIP(guard, TRUE);
+        uint32_t equippedWep = GiveAndEquipBodyguardWeaponFiber(guard, wepHash);
 
-        g_Bodyguards.push_back(guard);
-        char msg[160] = {};
+        ActiveBodyguard bg{};
+        bg.ped = guard;
+        bg.wepHash = equippedWep;
+        bg.lastEquipTime = NowSeconds();
+        g_Bodyguards.push_back(bg);
+
+        char msg[180] = {};
         std::snprintf(msg, sizeof(msg), "[SadoMOD v2] SİLAHLI KORUMA ÇAĞRILDI (%d/%d • %s)",
             static_cast<int>(g_Bodyguards.size()), kMaxBodyguards, kGuardWepNames[wIdx]);
         ShowToast(msg, 0x2EE88AFFu, 3.2);
@@ -4059,37 +4427,13 @@ namespace
         }
         if (index == 2)
         {
-            *outLabel = "Serbest Uçuş (Noclip)";
-            *outDesc = "Yaya veya araçla her şeyin içinden uçun: WASD yön, Space/Ctrl yukarı-aşağı, Shift hızlı, Alt yavaş; inene kadar hasar almazsınız.";
-            std::snprintf(outVal, valCap, "%s", g_SadoNoclip.Enabled() ? "● AÇIK" : "○ KAPALI");
-            *outCol = g_SadoNoclip.Enabled() ? 0x2EE88AFFu : 0x94A3B8FFu;
-            return;
-        }
-        if (index == 3)
-        {
-            *outLabel = "Uçuş Hızı";
-            *outDesc = "Serbest Uçuş (Noclip) hız çarpanı (0.1x – 10.0x, Sol / Sağ ok ile ayarlayın).";
-            std::snprintf(outVal, valCap, "‹ %.1fx ›", g_SadoNoclip.SpeedFactor());
-            *outCol = 0x38BDF8FFu;
-            return;
-        }
-        if (index == 4)
-        {
-            *outLabel = "Uçuş Saydamlığı";
-            *outDesc = "Serbest Uçuş açıkken karakter, araç ve silahların saydamlığı (%0 – %100, Sol / Sağ ok).";
-            std::snprintf(outVal, valCap, "‹ %%%d ›", g_SadoNoclip.Transparency());
-            *outCol = 0x38BDF8FFu;
-            return;
-        }
-        if (index == 5)
-        {
             *outLabel = "Kategori";
             *outDesc = "Sol / Sağ ok ile mekan kategorisini değiştir (AVM, Bar, Ulaşım, Favorilerim).";
             std::snprintf(outVal, valCap, "‹ %s ›", LocationCatLabel(g_LocCatIndex));
             *outCol = 0x38BDF8FFu;
             return;
         }
-        if (index == 6)
+        if (index == 3)
         {
             *outLabel = "Ara";
             *outDesc = "Harf yazarak mekan ara (Delete: Temizle, Backspace: Sil / Geri).";
@@ -4105,7 +4449,7 @@ namespace
             }
             return;
         }
-        if (index == 7)
+        if (index == 4)
         {
             *outLabel = "Konumu Favorile";
             *outDesc = "Bulunduğun yeri kalıcı favori listesine ekler.";
@@ -4113,7 +4457,7 @@ namespace
             *outCol = 0x00E599FFu;
             return;
         }
-        if (index == 8)
+        if (index == 5)
         {
             *outLabel = "Rastgele Durak";
             *outDesc = "Vice City'deki 13 Metro / Metrobüs durağından rastgele birine ışınlar.";
@@ -4321,7 +4665,9 @@ namespace
             g_SuperJumpExplosive = !g_SuperJumpExplosive;
             break;
         case 6:
-            g_BodyguardWeaponIdx = (g_BodyguardWeaponIdx + dir + 4) % 4;
+            g_BodyguardWeaponIdx = (g_BodyguardWeaponIdx + dir + kGuardWeaponCount) % kGuardWeaponCount;
+            if (!g_Bodyguards.empty())
+                g_PendingReequipBodyguards = true;
             break;
         case 7:
             if (dir > 0)
@@ -4397,7 +4743,7 @@ namespace
             {
                 if (g_SadoNoclip.Enabled())
                     g_SadoNoclip.SetEnabled(false);
-                ShowToast("Uçma Modu Açık • SPACE / E: Yukarı • CTRL / Q / C: Aşağı", 0x00E599FFu, 4.0);
+                ShowToast("Uçma Modu Açık • SPACE / E: Yukarı • CTRL / Q / C: Aşağı • F6: Kapat", 0x00E599FFu, 4.0);
             }
             break;
         case 1:
@@ -4409,6 +4755,31 @@ namespace
                 DestroyFlyCamera();
             else
                 g_FlyMouseInit = false;
+            break;
+        case 3: {
+            bool wantOn = !g_SadoNoclip.Enabled();
+            if (wantOn && g_FlyModeEnabled)
+            {
+                g_FlyModeEnabled = false;
+                ReleaseFlyEntity(me);
+            }
+            if (g_SadoNoclip.SetEnabled(wantOn))
+                ShowToast(wantOn
+                    ? "[SadoMOD] SERBEST UÇUŞ (NOCLIP): AÇIK • WASD / Space / Ctrl • F6: Kapat"
+                    : "[SadoMOD] SERBEST UÇUŞ (NOCLIP): KAPALI",
+                    wantOn ? 0x2EE88AFFu : 0xFBBF24FFu, 3.6);
+            else
+                ShowToast("[SadoMOD] SERBEST UÇUŞ AÇILAMADI!", 0xFF5A5AFFu);
+            break;
+        }
+        case 4:
+            g_SadoNoclip.StepSpeed(dir);
+            break;
+        case 5:
+            g_SadoNoclip.StepTransparency(dir);
+            break;
+        case 6:
+            g_F6FlyMode = (g_F6FlyMode + 1) % 2;
             break;
         default:
             break;
@@ -4458,9 +4829,9 @@ namespace
             break;
         case 6:
             *outLabel = "Uçma Modu (F6)";
-            *outDesc = "Serbest uçma, uçuş hızı ve kamera modu ayarları.";
-            std::snprintf(outVal, valCap, "%s", g_FlyModeEnabled ? "● AÇIK ▸" : "AÇ ▸");
-            *outCol = g_FlyModeEnabled ? 0x2EE88AFFu : 0x38BDF8FFu;
+            *outDesc = "Klasik Uçma Modu, Serbest Uçuş (Noclip), hız, saydamlık ve F6 kısayol ayarları.";
+            std::snprintf(outVal, valCap, "%s", (g_FlyModeEnabled || g_SadoNoclip.Enabled()) ? "● AÇIK ▸" : "AÇ ▸");
+            *outCol = (g_FlyModeEnabled || g_SadoNoclip.Enabled()) ? 0x2EE88AFFu : 0x38BDF8FFu;
             break;
         case 7:
             *outLabel = "Araç Çağır";
@@ -4470,9 +4841,9 @@ namespace
             break;
         case 8:
             *outLabel = "Işınlanma";
-            *outDesc = "İşarete git (F7), otomatik işaret ışınlama, Serbest Uçuş (Noclip), 206 mekan ve favoriler.";
-            std::snprintf(outVal, valCap, "%s", (g_AutoWaypointEnabled || g_SadoNoclip.Enabled()) ? "● AÇIK ▸" : "AÇ ▸");
-            *outCol = (g_AutoWaypointEnabled || g_SadoNoclip.Enabled()) ? 0x2EE88AFFu : 0x00E599FFu;
+            *outDesc = "İşarete git (F7), otomatik işaret ışınlama, 206 mekan ve favoriler.";
+            std::snprintf(outVal, valCap, "%s", g_AutoWaypointEnabled ? "● AÇIK ▸" : "AÇ ▸");
+            *outCol = g_AutoWaypointEnabled ? 0x2EE88AFFu : 0x00E599FFu;
             break;
         case 9:
             *outLabel = "Hava Durumu";
@@ -4551,10 +4922,16 @@ namespace
             setBool(g_SuperJumpExplosive);
             break;
         case 6: {
-            static const char* const kWeps[4] = { "‹ Taarruz Tüfeği ›", "‹ Hafif Makineli ›", "‹ Pompalı Tüfek ›", "‹ Tabanca ›" };
+            static const char* const kWeps[5] = {
+                "‹ Taarruz Tüfeği ›",
+                "‹ Hafif Makineli ›",
+                "‹ Pompalı Tüfek ›",
+                "‹ Tabanca ›",
+                "‹ Makineli Tüfek ›"
+            };
             *outLabel = "Koruma Silahı";
-            *outDesc = "Çağıracağınız silahlı korumaların kullanacağı silahı Sol / Sağ ok ile seçin.";
-            std::snprintf(outVal, valCap, "%s", kWeps[std::clamp(g_BodyguardWeaponIdx, 0, 3)]);
+            *outDesc = "Korumaların kullanacağı silahı seçin (aktif korumalar da anında yeni silaha geçer).";
+            std::snprintf(outVal, valCap, "%s", kWeps[std::clamp(g_BodyguardWeaponIdx, 0, 4)]);
             *outCol = 0xFBBF24FFu;
             break;
         }
@@ -4703,14 +5080,14 @@ namespace
         switch (index)
         {
         case 0:
-            *outLabel = "Uçma Modu (F6)";
-            *outDesc = "SPACE / E: Yukarı  |  CTRL / Q / C: Aşağı  |  SHIFT: Hızlı";
+            *outLabel = "Uçma Modu (Klasik)";
+            *outDesc = "SPACE / E: Yukarı  |  CTRL / Q / C: Aşağı  |  SHIFT: Hızlı  |  F6: Kapat";
             setBool(g_FlyModeEnabled);
             break;
         case 1: {
             static const char* const v[] = { "‹ Yavaş ›", "‹ Normal ›", "‹ Hızlı ›", "‹ Çok Hızlı ›" };
             *outLabel = "Uçma Hızı";
-            *outDesc = "Serbest uçma modundaki hareket hızını ayarlar.";
+            *outDesc = "Klasik uçma modundaki hareket hızını ayarlar.";
             std::snprintf(outVal, valCap, "%s", v[std::clamp(g_FlySpeedIndex, 0, 3)]);
             *outCol = 0x38BDF8FFu;
             break;
@@ -4720,6 +5097,29 @@ namespace
             *outDesc = "Doğal Oyun Kamerası veya %10 hassasiyetli 360° Serbest Mouse.";
             std::snprintf(outVal, valCap, "%s", (g_FlyCamMode == 1) ? "‹ Serbest Mouse ›" : "‹ Doğal Kamera ›");
             *outCol = 0x38BDF8FFu;
+            break;
+        case 3:
+            *outLabel = "Serbest Uçuş (Noclip)";
+            *outDesc = "Yaya veya araçla duvarlardan geçerek uçun (WASD, Space/Ctrl, Shift hızlı, Alt yavaş, F6 ile aç/kapat).";
+            setBool(g_SadoNoclip.Enabled());
+            break;
+        case 4:
+            *outLabel = "Noclip Uçuş Hızı";
+            *outDesc = "Serbest Uçuş (Noclip) hız çarpanı (0.1x – 10.0x, Sol / Sağ ok ile ayarlayın).";
+            std::snprintf(outVal, valCap, "‹ %.1fx ›", g_SadoNoclip.SpeedFactor());
+            *outCol = 0x38BDF8FFu;
+            break;
+        case 5:
+            *outLabel = "Noclip Saydamlığı";
+            *outDesc = "Serbest Uçuş açıkken karakter, araç ve silahların saydamlığı (%0 – %100, Sol / Sağ ok).";
+            std::snprintf(outVal, valCap, "‹ %%%d ›", g_SadoNoclip.Transparency());
+            *outCol = 0x38BDF8FFu;
+            break;
+        case 6:
+            *outLabel = "F6 Kısayol Modu";
+            *outDesc = "F6 tuşuna bastığınızda hangi uçuş modunun açılacağını seçin (F6 açık olanı her zaman kapatır).";
+            std::snprintf(outVal, valCap, "%s", (g_F6FlyMode == 1) ? "‹ Serbest Uçuş ›" : "‹ Klasik Uçma ›");
+            *outCol = 0xFBBF24FFu;
             break;
         default:
             *outLabel = "";
@@ -6799,6 +7199,9 @@ namespace
         uint32_t selBg;
         uint32_t hoverBg;
         uint32_t pillBg;
+        uint32_t textPrimary;
+        uint32_t textSecondary;
+        uint32_t textMuted;
     };
 
     inline uint32_t RgbaWithAlpha(uint32_t rgb24, uint8_t alpha)
@@ -6861,6 +7264,19 @@ namespace
         p.selBg     = RgbaWithAlpha(t.selRgb, aSel);
         p.hoverBg   = RgbaWithAlpha(t.hoverRgb, aHov);
         p.pillBg    = RgbaWithAlpha(t.pillRgb, aPill);
+
+        struct TextTheme { uint32_t pri, sec, mut; };
+        static constexpr TextTheme kTextThemes[5] = {
+            { 0xFFFFFFFFu, 0xD6E1F0FFu, 0xCBD8E8FFu }, // 0: Beyaz
+            { 0xFFE838FFu, 0xF2D45CFFu, 0xDEC46EFFu }, // 1: Sari
+            { 0xFF9422FFu, 0xF5A452FFu, 0xE0A062FFu }, // 2: Turuncu
+            { 0x34FF7AFFu, 0x5CE08EFFu, 0x76CC96FFu }, // 3: Yesil
+            { 0x4CC9FFFFu, 0x6BBDF5FFu, 0x86BCE2FFu }  // 4: Mavi
+        };
+        const auto& tt = kTextThemes[std::clamp(g_UiTextColorIndex, 0, 4)];
+        p.textPrimary   = tt.pri;
+        p.textSecondary = tt.sec;
+        p.textMuted     = tt.mut;
         return p;
     }
 
@@ -6900,12 +7316,33 @@ namespace
             SaveSettings();
             break;
         case 4:
-            g_UiCursorSizeIndex = (g_UiCursorSizeIndex + dir + 5) % 5;
+            g_UiTextColorIndex = (g_UiTextColorIndex + dir + 5) % 5;
             SaveSettings();
             break;
         case 5:
+            g_UiCursorSizeIndex = (g_UiCursorSizeIndex + dir + 5) % 5;
+            SaveSettings();
+            break;
+        case 6:
             g_UiCursorColorIndex = (g_UiCursorColorIndex + dir + 7) % 7;
             SaveSettings();
+            break;
+        case 7:
+            if (g_UiSoundsEnabled)
+                PlayMenuSfx(sado_sfx::SFX_OFF, true);
+            g_UiSoundsEnabled = !g_UiSoundsEnabled;
+            SaveSettings();
+            break;
+        case 8:
+            g_UiSoundVolIndex = std::clamp(g_UiSoundVolIndex + dir, 0, 4);
+            SaveSettings();
+            break;
+        case 9:
+            g_MenuToggleKeyIndex = (g_MenuToggleKeyIndex + 1) % 2;
+            SaveSettings();
+            ShowToast(g_MenuToggleKeyIndex == 1
+                ? "[SadoMOD] MENÜ AÇMA KISAYOLU: F1"
+                : "[SadoMOD] MENÜ AÇMA KISAYOLU: F5", 0xFBBF24FFu, 2.8);
             break;
         default:
             break;
@@ -6974,6 +7411,16 @@ namespace
             *outCol = 0x38BDF8FFu;
             break;
         case 4: {
+            static const char* const kTxtNames[5] = {
+                "‹ Beyaz ›", "‹ Sarı ›", "‹ Turuncu ›", "‹ Yeşil ›", "‹ Mavi ›"
+            };
+            *outLabel = "Yazı Rengi";
+            *outDesc = "Menüdeki tüm başlık, sekme, seçenek ve açıklama yazılarının rengini değiştirir.";
+            std::snprintf(outVal, valCap, "%s", kTxtNames[std::clamp(g_UiTextColorIndex, 0, 4)]);
+            *outCol = ComputeUiPalette().textPrimary;
+            break;
+        }
+        case 5: {
             static const char* const kCurSizes[5] = {
                 "‹ Normal ›", "‹ Orta ›", "‹ Büyük ›", "‹ Çok Büyük ›", "‹ Dev ›"
             };
@@ -6983,7 +7430,7 @@ namespace
             *outCol = GetCustomCursorColorRGBA();
             break;
         }
-        case 5: {
+        case 6: {
             static const char* const kCurCols[7] = {
                 "‹ Beyaz ›", "‹ Parlak Sarı ›", "‹ Parlak Yeşil ›",
                 "‹ Turkuaz ›", "‹ Kırmızı ›", "‹ Neon Pembe ›", "‹ Turuncu ›"
@@ -6994,6 +7441,28 @@ namespace
             *outCol = GetCustomCursorColorRGBA();
             break;
         }
+        case 7:
+            *outLabel = "Ses Efektleri";
+            *outDesc = "Menüdeki sekme geçişi, aç/kapat ve değer artırma/azaltma ses efektlerini açar veya kapatır.";
+            std::snprintf(outVal, valCap, "%s", g_UiSoundsEnabled ? "● AÇIK" : "○ KAPALI");
+            *outCol = g_UiSoundsEnabled ? 0x2EE88AFFu : 0x94A3B8FFu;
+            break;
+        case 8: {
+            static const char* const kVolLabels[5] = {
+                "‹ Kapalı ›", "‹ %25 ›", "‹ %50 ›", "‹ %75 ›", "‹ %100 ›"
+            };
+            *outLabel = "Menü Ses Seviyesi";
+            *outDesc = "Menü ses efektlerinin yüksekliğini ayarlar (%25 – %100).";
+            std::snprintf(outVal, valCap, "%s", kVolLabels[std::clamp(g_UiSoundVolIndex, 0, 4)]);
+            *outCol = (g_UiSoundsEnabled && g_UiSoundVolIndex > 0) ? 0x2EE88AFFu : 0x94A3B8FFu;
+            break;
+        }
+        case 9:
+            *outLabel = "Menü Açma Tuşu";
+            *outDesc = "SadoMOD menüsünü açıp kapatmak için kullanılacak kısayol tuşunu seçin (F5 veya F1).";
+            std::snprintf(outVal, valCap, "‹ %s ›", CurrentMenuToggleKeyName());
+            *outCol = 0xFBBF24FFu;
+            break;
         default:
             *outLabel = "";
             *outDesc = "";
@@ -7330,8 +7799,8 @@ namespace
         case 2: return g_BodyShapeEnabled;
         case 4: return g_ActiveHairColorHash != 0;
         case 5: return g_EspEnabled;
-        case 6: return g_FlyModeEnabled;
-        case 8: return g_AutoWaypointEnabled || g_SadoNoclip.Enabled();
+        case 6: return g_FlyModeEnabled || g_SadoNoclip.Enabled();
+        case 8: return g_AutoWaypointEnabled;
         case 9: return g_DaylightLockEnabled || g_WeatherLocked;
         default: return false;
         }
@@ -7419,11 +7888,15 @@ namespace
         // Sag ust kisayollar + kapatma 'X' butonu
         bool hoverClose = hasMouse && ms.x >= L.closeX && ms.x <= (L.closeX + L.closeW) &&
                                       ms.y >= L.closeY && ms.y <= (L.closeY + L.closeH);
-        const char* hdrHint = L.rightDrawer ? "Tab: Sekme | Esc: Kapat" : "F5: Menü  |  Tab: Sekme  |  Esc: Kapat";
-        DrawTextShadow(hdrHint, L.closeX - 0.010f, L.winY + (L.headerH - L.smallSz) * 0.48f, L.smallSz, 0x94A6BEFFu, 2);
+        char hdrHint[96] = {};
+        if (L.rightDrawer)
+            std::snprintf(hdrHint, sizeof(hdrHint), "Tab: Sekme | Esc: Kapat");
+        else
+            std::snprintf(hdrHint, sizeof(hdrHint), "%s: Menü  |  Tab: Sekme  |  Esc: Kapat", CurrentMenuToggleKeyName());
+        DrawTextShadow(hdrHint, L.closeX - 0.010f, L.winY + (L.headerH - L.smallSz) * 0.48f, L.smallSz, P.textMuted, 2);
         drawRect(L.closeX, L.closeY, L.closeW, L.closeH, hoverClose ? 0x991B1BE8u : P.pillBg);
         DrawOutlineBox(L.closeX, L.closeY, L.closeW, L.closeH, 1.0f, hoverClose ? 0xEF4444FFu : P.borderCol);
-        DrawTextShadow("X", L.closeX + L.closeW * 0.5f, L.closeY + (L.closeH - L.smallSz) * 0.42f, L.smallSz, 0xFFFFFFFFu, 1);
+        DrawTextShadow("X", L.closeX + L.closeW * 0.5f, L.closeY + (L.closeH - L.smallSz) * 0.42f, L.smallSz, P.textPrimary, 1);
 
         // Parlak vurgu ayirici cizgi
         drawRect(L.winX + L.pad, L.winY + L.headerH - PxY(2.0f), L.winW - L.pad * 2.0f, PxY(2.2f), P.accentCol);
@@ -7455,14 +7928,14 @@ namespace
             if (L.horizontalTabs)
             {
                 DrawTextShadow(kModernCats[i].shortLabel, r.x + r.w * 0.5f, r.y + (r.h - L.tabSz) * 0.42f, L.tabSz,
-                    isActive ? 0xFFFFFFFFu : (isHover ? 0xE2ECF8FFu : 0xA8B9CEFFu), 1);
+                    isActive ? P.textPrimary : (isHover ? P.textSecondary : P.textMuted), 1);
                 if (IsModernCatHasActiveFeature(i))
                     drawRect(r.x + r.w * 0.5f - PxX(2.5f), r.y + PxY(2.0f), PxX(5.0f), PxY(4.0f), P.accentCol);
             }
             else
             {
                 DrawTextShadow(kModernCats[i].shortLabel, r.x + (L.rightDrawer ? 0.010f : 0.014f), r.y + (r.h - L.tabSz) * 0.44f, L.tabSz,
-                    isActive ? 0xFFFFFFFFu : (isHover ? 0xE2ECF8FFu : 0xA8B9CEFFu), 0);
+                    isActive ? P.textPrimary : (isHover ? P.textSecondary : P.textMuted), 0);
                 if (IsModernCatHasActiveFeature(i))
                     drawRect(r.x + r.w - 0.010f, r.y + r.h * 0.5f - PxY(2.5f), PxX(5.0f), PxY(5.0f), P.accentCol);
             }
@@ -7534,7 +8007,7 @@ namespace
                 activeDesc = desc;
 
             float textY = ry + (rh - L.rowSz) * 0.44f;
-            DrawTextShadow(label, rowX + 0.012f, textY, L.rowSz, selected ? 0xFFFFFFFFu : 0xD6E1F0FFu, 0);
+            DrawTextShadow(label, rowX + 0.012f, textY, L.rowSz, selected ? P.textPrimary : P.textSecondary, 0);
 
             if (value[0] != '\0')
             {
@@ -7576,7 +8049,7 @@ namespace
                 ? "Sekme çubuğu seçili: ←→ ile sekme seçin, ↓ / Enter ile içeriğe geçin."
                 : "Kategori seçili: ↑↓ ile kategori seçin, → / Enter ile sağ panele geçin.")
             : ((activeDesc && activeDesc[0] != '\0') ? activeDesc : "↑↓ Seç  •  Enter / ←→ Değiştir  •  Tab: Sekme Değiştir  •  Fare destekli.");
-        DrawTextShadow(statusLine, L.winX + L.pad + 0.012f, L.statusY + (L.statusH - L.smallSz) * 0.46f, L.smallSz, 0xCBD8E8FFu, 0);
+        DrawTextShadow(statusLine, L.winX + L.pad + 0.012f, L.statusY + (L.statusH - L.smallSz) * 0.46f, L.smallSz, P.textMuted, 0);
 
         if (hasMouse)
             DrawCustomCursor(ms.x, ms.y);
@@ -7661,7 +8134,7 @@ namespace
         if (g_SadoNoclip.Enabled())
         {
             std::snprintf(hud, sizeof(hud),
-                "SERBEST UÇUŞ [%.1fx • Saydamlık %%%d]   |   WASD: Hareket   •   Space/Ctrl: Yukarı/Aşağı   •   Shift: 4x Hızlı   •   Alt: Yavaş",
+                "SERBEST UÇUŞ [%.1fx • Saydamlık %%%d]   |   WASD: Hareket   •   Space/Ctrl: Yukarı/Aşağı   •   Shift: 4x   •   F6: Kapat",
                 g_SadoNoclip.SpeedFactor(), g_SadoNoclip.Transparency());
         }
         else
@@ -7785,8 +8258,10 @@ namespace
 
         drawRect(xLeft, headerY, panelW, headerH, P.sideBg);
         drawRect(xLeft, headerY + headerH - PxY(2.5f), panelW, PxY(2.5f), P.accentCol);
-        DrawTextShadow("SADOMOD v2", xLeft + 0.014f, headerY + (headerH - titleSz) * 0.44f, titleSz, 0xFFFFFFFFu, 0);
-        DrawTextShadow("v2.2 • F5", xRight - 0.014f, headerY + (headerH - smallSz) * 0.48f, smallSz, P.accentCol, 2);
+        DrawTextShadow("SADOMOD v2", xLeft + 0.014f, headerY + (headerH - titleSz) * 0.44f, titleSz, P.textPrimary, 0);
+        char verBadge[32] = {};
+        std::snprintf(verBadge, sizeof(verBadge), "v2.5 • %s", CurrentMenuToggleKeyName());
+        DrawTextShadow(verBadge, xRight - 0.014f, headerY + (headerH - smallSz) * 0.48f, smallSz, P.accentCol, 2);
 
         float subY = headerY + headerH;
         drawRect(xLeft, subY, panelW, subH, P.cardBg);
@@ -7857,7 +8332,7 @@ namespace
 
             float textY = y + (rowH - rowSz) * 0.45f;
             float rightPad = 0.016f;
-            DrawTextShadow(label, xLeft + 0.014f, textY, rowSz, selected ? 0xFFFFFFFFu : 0xD8E2F0FFu, 0);
+            DrawTextShadow(label, xLeft + 0.014f, textY, rowSz, selected ? P.textPrimary : P.textSecondary, 0);
             DrawTextShadow(value, xRight - rightPad, textY, rowSz, valCol, 2);
 
             drawRect(xLeft, y + rowH - PxY(1.0f), panelW, PxY(1.0f), 0x1E293B99u);
@@ -7881,20 +8356,22 @@ namespace
         drawRect(xLeft, y, panelW, descH, P.cardBg);
         drawRect(xLeft, y, panelW, PxY(1.0f), P.borderCol);
         if (activeDesc && activeDesc[0] != '\0')
-            DrawTextShadow(activeDesc, xLeft + 0.014f, y + (descH - smallSz) * 0.45f, smallSz, 0xCBD5E1FFu, 0);
+            DrawTextShadow(activeDesc, xLeft + 0.014f, y + (descH - smallSz) * 0.45f, smallSz, P.textMuted, 0);
         y += descH;
 
         drawRect(xLeft, y, panelW, footerH, P.sideBg);
         drawRect(xLeft, y, panelW, PxY(1.0f), P.borderCol);
-        DrawTextShadow(isVeh ? "↑↓ Seç  •  Enter Çağır  •  A-Z Ara  •  Backspace Geri  •  F5 Kapat"
-                       : isLoc ? "↑↓ Seç  •  Enter Işınlan  •  A-Z Ara  •  Backspace Geri  •  F5 Kapat"
-                       : isMission ? "↑↓ Seç  •  Enter Uygula  •  A-Z Ara  •  Backspace Geri  •  F5 Kapat"
-                       : isWeapon ? "↑↓ Seç  •  Enter Al/Kuşan/Bırak  •  A-Z Ara  •  Backspace Geri  •  F5 Kapat"
-                       : isSuits ? "↑↓ Seç  •  ←→ Kategori/Karakter  •  Enter Giy  •  Backspace Geri  •  F5 Kapat"
-                       : isStyle ? "↑↓ Seç  •  ←→ Kategori/Karakter  •  Enter Uygula  •  Backspace Geri  •  F5 Kapat"
-                       : (g_SubMenu != SUB_NONE) ? "↑↓ Seç  •  ←→ / Enter Değiştir  •  Backspace / ESC Geri  •  F5 Kapat"
-                                                 : "↑↓ Seç  •  Enter / → Aç  •  ESC / F5 Kapat",
-            xLeft + panelW * 0.5f, y + (footerH - smallSz) * 0.45f, smallSz, 0x94A3B8FFu, 1);
+        char footerBuf[160] = {};
+        const char* mk = CurrentMenuToggleKeyName();
+        if (isVeh) std::snprintf(footerBuf, sizeof(footerBuf), "↑↓ Seç  •  Enter Çağır  •  A-Z Ara  •  Backspace Geri  •  %s Kapat", mk);
+        else if (isLoc) std::snprintf(footerBuf, sizeof(footerBuf), "↑↓ Seç  •  Enter Işınlan  •  A-Z Ara  •  Backspace Geri  •  %s Kapat", mk);
+        else if (isMission) std::snprintf(footerBuf, sizeof(footerBuf), "↑↓ Seç  •  Enter Uygula  •  A-Z Ara  •  Backspace Geri  •  %s Kapat", mk);
+        else if (isWeapon) std::snprintf(footerBuf, sizeof(footerBuf), "↑↓ Seç  •  Enter Al/Kuşan/Bırak  •  A-Z Ara  •  Backspace Geri  •  %s Kapat", mk);
+        else if (isSuits) std::snprintf(footerBuf, sizeof(footerBuf), "↑↓ Seç  •  ←→ Kategori/Karakter  •  Enter Giy  •  Backspace Geri  •  %s Kapat", mk);
+        else if (isStyle) std::snprintf(footerBuf, sizeof(footerBuf), "↑↓ Seç  •  ←→ Kategori/Karakter  •  Enter Uygula  •  Backspace Geri  •  %s Kapat", mk);
+        else if (g_SubMenu != SUB_NONE) std::snprintf(footerBuf, sizeof(footerBuf), "↑↓ Seç  •  ←→ / Enter Değiştir  •  Backspace / ESC Geri  •  %s Kapat", mk);
+        else std::snprintf(footerBuf, sizeof(footerBuf), "↑↓ Seç  •  Enter / → Aç  •  ESC / %s Kapat", mk);
+        DrawTextShadow(footerBuf, xLeft + panelW * 0.5f, y + (footerH - smallSz) * 0.45f, smallSz, P.textMuted, 1);
 
         VhMouse msClassic{};
         msClassic.size = sizeof(VhMouse);
@@ -7963,11 +8440,13 @@ namespace
             {
                 g_VehSearch.clear();
                 RebuildVehicleSearchList();
+                PlayMenuSfx(sado_sfx::SFX_OFF);
             }
         }
 
         if (ConsumeKeyJustPressed(VK_ESCAPE) || ConsumeKeyJustPressed(VK_NUMPAD0) || ConsumeKeyJustPressed(VK_GAMEPAD_B))
         {
+            PlayMenuSfx(sado_sfx::SFX_OFF);
             g_SubMenu = SUB_NONE;
             return;
         }
@@ -7977,9 +8456,11 @@ namespace
             {
                 g_VehSearch.pop_back();
                 RebuildVehicleSearchList();
+                PlayMenuSfx(sado_sfx::SFX_DEC);
             }
             else
             {
+                PlayMenuSfx(sado_sfx::SFX_OFF);
                 g_SubMenu = SUB_NONE;
             }
             return;
@@ -7990,11 +8471,13 @@ namespace
         {
             g_VehMenuIndex = (g_VehMenuIndex - 1 + totalItems) % totalItems;
             ClampMenuScroll(g_VehMenuIndex, g_VehMenuScroll, totalItems);
+            PlayMenuSfx(sado_sfx::SFX_TAB);
         }
         else if (ConsumeKeyJustPressed(VK_DOWN) || ConsumeKeyJustPressed(VK_NUMPAD2) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_DOWN))
         {
             g_VehMenuIndex = (g_VehMenuIndex + 1) % totalItems;
             ClampMenuScroll(g_VehMenuIndex, g_VehMenuScroll, totalItems);
+            PlayMenuSfx(sado_sfx::SFX_TAB);
         }
         else if (ConsumeKeyJustPressed(VK_LEFT) || ConsumeKeyJustPressed(VK_NUMPAD4) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_LEFT))
         {
@@ -8002,16 +8485,19 @@ namespace
             {
                 g_VehCatIndex = (g_VehCatIndex + 8) % 9;
                 RebuildVehicleSearchList();
+                PlayMenuSfx(sado_sfx::SFX_DEC);
             }
             else if (g_VehMenuIndex == 1 && !g_VehSearch.empty())
             {
                 g_VehSearch.clear();
                 RebuildVehicleSearchList();
+                PlayMenuSfx(sado_sfx::SFX_OFF);
             }
             else if (g_VehMenuIndex == 2)
             {
                 g_SpawnWarpIn = !g_SpawnWarpIn;
                 SaveSettings();
+                PlayMenuSfx(g_SpawnWarpIn ? sado_sfx::SFX_ON : sado_sfx::SFX_OFF);
             }
         }
         else if (ConsumeKeyJustPressed(VK_RIGHT) || ConsumeKeyJustPressed(VK_NUMPAD6) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_RIGHT) ||
@@ -8021,6 +8507,7 @@ namespace
             {
                 g_VehCatIndex = (g_VehCatIndex + 1) % 9;
                 RebuildVehicleSearchList();
+                PlayMenuSfx(sado_sfx::SFX_INC);
             }
             else if (g_VehMenuIndex == 1)
             {
@@ -8028,12 +8515,14 @@ namespace
                 {
                     g_VehSearch.clear();
                     RebuildVehicleSearchList();
+                    PlayMenuSfx(sado_sfx::SFX_OFF);
                 }
             }
             else if (g_VehMenuIndex == 2)
             {
                 g_SpawnWarpIn = !g_SpawnWarpIn;
                 SaveSettings();
+                PlayMenuSfx(g_SpawnWarpIn ? sado_sfx::SFX_ON : sado_sfx::SFX_OFF);
             }
             else
             {
@@ -8041,6 +8530,7 @@ namespace
                 if (listIdx >= 0 && listIdx < static_cast<int>(g_VehSearchIndices.size()))
                 {
                     g_PendingSpawnVehIdx = g_VehSearchIndices[listIdx];
+                    PlayMenuSfx(sado_sfx::SFX_ON);
                     (void)now;
                 }
             }
@@ -8057,7 +8547,7 @@ namespace
                 {
                     g_LocSearch.push_back(static_cast<char>(vk + 32));
                     RebuildLocationSearchList();
-                    g_LocMenuIndex = g_LocSearchIndices.empty() ? 6 : kLocHeaderRows;
+                    g_LocMenuIndex = g_LocSearchIndices.empty() ? 3 : kLocHeaderRows;
                     g_LocMenuScroll = 0;
                     ClampMenuScroll(g_LocMenuIndex, g_LocMenuScroll, std::max(kLocHeaderRows + 1, kLocHeaderRows + static_cast<int>(g_LocSearchIndices.size())));
                 }
@@ -8071,7 +8561,7 @@ namespace
                 {
                     g_LocSearch.push_back(static_cast<char>(vk));
                     RebuildLocationSearchList();
-                    g_LocMenuIndex = g_LocSearchIndices.empty() ? 6 : kLocHeaderRows;
+                    g_LocMenuIndex = g_LocSearchIndices.empty() ? 3 : kLocHeaderRows;
                     g_LocMenuScroll = 0;
                     ClampMenuScroll(g_LocMenuIndex, g_LocMenuScroll, std::max(kLocHeaderRows + 1, kLocHeaderRows + static_cast<int>(g_LocSearchIndices.size())));
                 }
@@ -8083,7 +8573,7 @@ namespace
             {
                 g_LocSearch.push_back(' ');
                 RebuildLocationSearchList();
-                g_LocMenuIndex = g_LocSearchIndices.empty() ? 6 : kLocHeaderRows;
+                g_LocMenuIndex = g_LocSearchIndices.empty() ? 3 : kLocHeaderRows;
                 g_LocMenuScroll = 0;
                 ClampMenuScroll(g_LocMenuIndex, g_LocMenuScroll, std::max(kLocHeaderRows + 1, kLocHeaderRows + static_cast<int>(g_LocSearchIndices.size())));
             }
@@ -8094,11 +8584,13 @@ namespace
             {
                 g_LocSearch.clear();
                 RebuildLocationSearchList();
+                PlayMenuSfx(sado_sfx::SFX_OFF);
             }
         }
 
         if (ConsumeKeyJustPressed(VK_ESCAPE) || ConsumeKeyJustPressed(VK_NUMPAD0) || ConsumeKeyJustPressed(VK_GAMEPAD_B))
         {
+            PlayMenuSfx(sado_sfx::SFX_OFF);
             g_SubMenu = SUB_NONE;
             return;
         }
@@ -8108,9 +8600,11 @@ namespace
             {
                 g_LocSearch.pop_back();
                 RebuildLocationSearchList();
+                PlayMenuSfx(sado_sfx::SFX_DEC);
             }
             else
             {
+                PlayMenuSfx(sado_sfx::SFX_OFF);
                 g_SubMenu = SUB_NONE;
             }
             return;
@@ -8121,11 +8615,13 @@ namespace
         {
             g_LocMenuIndex = (g_LocMenuIndex - 1 + totalItems) % totalItems;
             ClampMenuScroll(g_LocMenuIndex, g_LocMenuScroll, totalItems);
+            PlayMenuSfx(sado_sfx::SFX_TAB);
         }
         else if (ConsumeKeyJustPressed(VK_DOWN) || ConsumeKeyJustPressed(VK_NUMPAD2) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_DOWN))
         {
             g_LocMenuIndex = (g_LocMenuIndex + 1) % totalItems;
             ClampMenuScroll(g_LocMenuIndex, g_LocMenuScroll, totalItems);
+            PlayMenuSfx(sado_sfx::SFX_TAB);
         }
         else if (ConsumeKeyJustPressed(VK_LEFT) || ConsumeKeyJustPressed(VK_NUMPAD4) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_LEFT))
         {
@@ -8134,6 +8630,7 @@ namespace
                 g_AutoWaypointEnabled = !g_AutoWaypointEnabled;
                 ResetAutoWaypointState();
                 SaveSettings();
+                PlayMenuSfx(g_AutoWaypointEnabled ? sado_sfx::SFX_ON : sado_sfx::SFX_OFF);
                 ShowToast(g_AutoWaypointEnabled
                     ? "[SadoMOD] İŞARET DEĞİŞİNCE OTOMATİK IŞINLAN: AÇIK"
                     : "[SadoMOD] OTOMATİK İŞARET IŞINLANMA: KAPALI",
@@ -8141,37 +8638,15 @@ namespace
             }
             else if (g_LocMenuIndex == 2)
             {
-                bool wantOn = !g_SadoNoclip.Enabled();
-                if (wantOn && g_FlyModeEnabled)
-                {
-                    g_FlyModeEnabled = false;
-                    ReleaseFlyEntity(me);
-                }
-                if (g_SadoNoclip.SetEnabled(wantOn))
-                    ShowToast(wantOn ? "[SadoMOD] SERBEST UÇUŞ (NOCLIP): AÇIK (Menüyü kapatıp WASD ile uçun)" : "[SadoMOD] SERBEST UÇUŞ (NOCLIP): KAPALI",
-                        wantOn ? 0x2EE88AFFu : 0xFBBF24FFu, 3.5);
-                else
-                    ShowToast("[SadoMOD] SERBEST UÇUŞ AÇILAMADI!", 0xFF5A5AFFu);
-            }
-            else if (g_LocMenuIndex == 3)
-            {
-                g_SadoNoclip.StepSpeed(-1);
-                SaveSettings();
-            }
-            else if (g_LocMenuIndex == 4)
-            {
-                g_SadoNoclip.StepTransparency(-1);
-                SaveSettings();
-            }
-            else if (g_LocMenuIndex == 5)
-            {
                 g_LocCatIndex = (g_LocCatIndex + 8) % 9;
                 RebuildLocationSearchList();
+                PlayMenuSfx(sado_sfx::SFX_DEC);
             }
-            else if (g_LocMenuIndex == 6 && !g_LocSearch.empty())
+            else if (g_LocMenuIndex == 3 && !g_LocSearch.empty())
             {
                 g_LocSearch.clear();
                 RebuildLocationSearchList();
+                PlayMenuSfx(sado_sfx::SFX_OFF);
             }
         }
         else if (ConsumeKeyJustPressed(VK_RIGHT) || ConsumeKeyJustPressed(VK_NUMPAD6) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_RIGHT) ||
@@ -8179,6 +8654,7 @@ namespace
         {
             if (g_LocMenuIndex == 0)
             {
+                PlayMenuSfx(sado_sfx::SFX_ON);
                 g_MenuOpen = false;
                 g_SubMenu = SUB_NONE;
                 TeleportToWaypointFiber();
@@ -8188,6 +8664,7 @@ namespace
                 g_AutoWaypointEnabled = !g_AutoWaypointEnabled;
                 ResetAutoWaypointState();
                 SaveSettings();
+                PlayMenuSfx(g_AutoWaypointEnabled ? sado_sfx::SFX_ON : sado_sfx::SFX_OFF);
                 ShowToast(g_AutoWaypointEnabled
                     ? "[SadoMOD] İŞARET DEĞİŞİNCE OTOMATİK IŞINLAN: AÇIK"
                     : "[SadoMOD] OTOMATİK İŞARET IŞINLANMA: KAPALI",
@@ -8195,47 +8672,27 @@ namespace
             }
             else if (g_LocMenuIndex == 2)
             {
-                bool wantOn = !g_SadoNoclip.Enabled();
-                if (wantOn && g_FlyModeEnabled)
-                {
-                    g_FlyModeEnabled = false;
-                    ReleaseFlyEntity(me);
-                }
-                if (g_SadoNoclip.SetEnabled(wantOn))
-                    ShowToast(wantOn ? "[SadoMOD] SERBEST UÇUŞ (NOCLIP): AÇIK (Menüyü kapatıp WASD ile uçun)" : "[SadoMOD] SERBEST UÇUŞ (NOCLIP): KAPALI",
-                        wantOn ? 0x2EE88AFFu : 0xFBBF24FFu, 3.5);
-                else
-                    ShowToast("[SadoMOD] SERBEST UÇUŞ AÇILAMADI!", 0xFF5A5AFFu);
-            }
-            else if (g_LocMenuIndex == 3)
-            {
-                g_SadoNoclip.StepSpeed(1);
-                SaveSettings();
-            }
-            else if (g_LocMenuIndex == 4)
-            {
-                g_SadoNoclip.StepTransparency(1);
-                SaveSettings();
-            }
-            else if (g_LocMenuIndex == 5)
-            {
                 g_LocCatIndex = (g_LocCatIndex + 1) % 9;
                 RebuildLocationSearchList();
+                PlayMenuSfx(sado_sfx::SFX_INC);
             }
-            else if (g_LocMenuIndex == 6)
+            else if (g_LocMenuIndex == 3)
             {
                 if (!g_LocSearch.empty())
                 {
                     g_LocSearch.clear();
                     RebuildLocationSearchList();
+                    PlayMenuSfx(sado_sfx::SFX_OFF);
                 }
             }
-            else if (g_LocMenuIndex == 7)
+            else if (g_LocMenuIndex == 4)
             {
+                PlayMenuSfx(sado_sfx::SFX_ON);
                 SaveCurrentLocationToFavorites(me);
             }
-            else if (g_LocMenuIndex == 8)
+            else if (g_LocMenuIndex == 5)
             {
+                PlayMenuSfx(sado_sfx::SFX_ON);
                 g_MenuOpen = false;
                 g_SubMenu = SUB_NONE;
                 g_PendingTpNearestTransit = true;
@@ -8251,6 +8708,7 @@ namespace
                         int favIdx = -1 - entry;
                         if (favIdx >= 0 && favIdx < static_cast<int>(g_FavLocations.size()))
                         {
+                            PlayMenuSfx(sado_sfx::SFX_ON);
                             const auto& fav = g_FavLocations[favIdx];
                             g_PendingTpX = fav.x; g_PendingTpY = fav.y; g_PendingTpZ = fav.z;
                             std::snprintf(g_PendingTpLabel, sizeof(g_PendingTpLabel), "%s", fav.name.c_str());
@@ -8261,6 +8719,7 @@ namespace
                     }
                     else if (entry < kGta6LocationCount)
                     {
+                        PlayMenuSfx(sado_sfx::SFX_ON);
                         const auto& loc = kGta6Locations[entry];
                         g_PendingTpX = loc.x; g_PendingTpY = loc.y; g_PendingTpZ = loc.z;
                         std::snprintf(g_PendingTpLabel, sizeof(g_PendingTpLabel), "%s", loc.name);
@@ -8398,6 +8857,7 @@ namespace
         if (ConsumeKeyJustPressed(VK_ESCAPE) || ConsumeKeyJustPressed(VK_BACK) ||
             ConsumeKeyJustPressed(VK_NUMPAD0) || ConsumeKeyJustPressed(VK_GAMEPAD_B))
         {
+            PlayMenuSfx(sado_sfx::SFX_OFF);
             g_SubMenu = SUB_NONE;
             return;
         }
@@ -8406,21 +8866,51 @@ namespace
         {
             idx = (idx - 1 + count) % count;
             ClampMenuScroll(idx, scroll, count);
+            PlayMenuSfx(sado_sfx::SFX_TAB);
         }
         else if (ConsumeKeyJustPressed(VK_DOWN) || ConsumeKeyJustPressed(VK_NUMPAD2) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_DOWN))
         {
             idx = (idx + 1) % count;
             ClampMenuScroll(idx, scroll, count);
+            PlayMenuSfx(sado_sfx::SFX_TAB);
         }
-        else if (ConsumeKeyJustPressed(VK_RETURN) || ConsumeKeyJustPressed(VK_NUMPAD5) ||
-                 ConsumeKeyJustPressed(VK_RIGHT)  || ConsumeKeyJustPressed(VK_NUMPAD6) ||
-                 ConsumeKeyJustPressed(VK_GAMEPAD_A) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_RIGHT))
+        else
         {
-            onActivate(idx, 1);
-        }
-        else if (ConsumeKeyJustPressed(VK_LEFT) || ConsumeKeyJustPressed(VK_NUMPAD4) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_LEFT))
-        {
-            onActivate(idx, -1);
+            int dir = 0;
+            if (ConsumeKeyJustPressed(VK_RETURN) || ConsumeKeyJustPressed(VK_NUMPAD5) ||
+                ConsumeKeyJustPressed(VK_RIGHT)  || ConsumeKeyJustPressed(VK_NUMPAD6) ||
+                ConsumeKeyJustPressed(VK_GAMEPAD_A) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_RIGHT))
+                dir = 1;
+            else if (ConsumeKeyJustPressed(VK_LEFT) || ConsumeKeyJustPressed(VK_NUMPAD4) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_LEFT))
+                dir = -1;
+
+            if (dir != 0)
+            {
+                const char* dummyL = ""; const char* dummyD = ""; uint32_t dummyC = 0;
+                char beforeVal[80] = {}, afterVal[80] = {};
+                SubMenuId subBefore = g_SubMenu;
+                GetSubMenuItemDisplay(subBefore, idx, &dummyL, beforeVal, sizeof(beforeVal), &dummyC, &dummyD);
+
+                onActivate(idx, dir);
+
+                GetSubMenuItemDisplay(subBefore, idx, &dummyL, afterVal, sizeof(afterVal), &dummyC, &dummyD);
+                bool wasOn  = (std::strstr(beforeVal, "● AÇIK") != nullptr);
+                bool wasOff = (std::strstr(beforeVal, "○ KAPALI") != nullptr);
+                bool nowOn  = (std::strstr(afterVal,  "● AÇIK") != nullptr);
+                bool nowOff = (std::strstr(afterVal,  "○ KAPALI") != nullptr);
+
+                if (nowOn && !wasOn)
+                    PlayMenuSfx(sado_sfx::SFX_ON);
+                else if (nowOff && !wasOff)
+                    PlayMenuSfx(sado_sfx::SFX_OFF);
+                else if (std::strstr(afterVal, "‹") != nullptr || std::strstr(beforeVal, "‹") != nullptr)
+                    PlayMenuSfx((dir < 0) ? sado_sfx::SFX_DEC : sado_sfx::SFX_INC);
+                else if (std::strstr(afterVal, "GÖNDER") != nullptr || std::strstr(afterVal, "SIFIRLA") != nullptr ||
+                         std::strstr(afterVal, "BIRAK") != nullptr  || std::strstr(afterVal, "ÇIKAR") != nullptr)
+                    PlayMenuSfx(sado_sfx::SFX_OFF);
+                else
+                    PlayMenuSfx(sado_sfx::SFX_ON);
+            }
         }
     }
 
@@ -8470,11 +8960,13 @@ namespace
             {
                 g_MissionSearch.clear();
                 RebuildMissionSearchList();
+                PlayMenuSfx(sado_sfx::SFX_OFF);
             }
         }
 
         if (ConsumeKeyJustPressed(VK_ESCAPE) || ConsumeKeyJustPressed(VK_NUMPAD0) || ConsumeKeyJustPressed(VK_GAMEPAD_B))
         {
+            PlayMenuSfx(sado_sfx::SFX_OFF);
             g_SubMenu = SUB_NONE;
             return;
         }
@@ -8484,9 +8976,11 @@ namespace
             {
                 g_MissionSearch.pop_back();
                 RebuildMissionSearchList();
+                PlayMenuSfx(sado_sfx::SFX_DEC);
             }
             else
             {
+                PlayMenuSfx(sado_sfx::SFX_OFF);
                 g_SubMenu = SUB_NONE;
             }
             return;
@@ -8497,11 +8991,13 @@ namespace
         {
             g_MissionMenuIndex = (g_MissionMenuIndex - 1 + totalItems) % totalItems;
             ClampMenuScroll(g_MissionMenuIndex, g_MissionMenuScroll, totalItems);
+            PlayMenuSfx(sado_sfx::SFX_TAB);
         }
         else if (ConsumeKeyJustPressed(VK_DOWN) || ConsumeKeyJustPressed(VK_NUMPAD2) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_DOWN))
         {
             g_MissionMenuIndex = (g_MissionMenuIndex + 1) % totalItems;
             ClampMenuScroll(g_MissionMenuIndex, g_MissionMenuScroll, totalItems);
+            PlayMenuSfx(sado_sfx::SFX_TAB);
         }
         else if (ConsumeKeyJustPressed(VK_LEFT) || ConsumeKeyJustPressed(VK_NUMPAD4) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_LEFT))
         {
@@ -8511,14 +9007,17 @@ namespace
                 if (g_MissionCatIndex == 8 && !g_FlowStateKnown)
                     g_PendingFlowRefresh = true;
                 RebuildMissionSearchList();
+                PlayMenuSfx(sado_sfx::SFX_DEC);
             }
             else if (g_MissionMenuIndex == 2)
             {
                 g_MissionActionMode = (g_MissionActionMode + 3) % 4;
+                PlayMenuSfx(sado_sfx::SFX_DEC);
             }
             else if (g_MissionMenuIndex == 3)
             {
                 g_MissionCtrlAction = (g_MissionCtrlAction + 3) % 4;
+                PlayMenuSfx(sado_sfx::SFX_DEC);
             }
         }
         else if (ConsumeKeyJustPressed(VK_RIGHT) || ConsumeKeyJustPressed(VK_NUMPAD6) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_RIGHT))
@@ -8529,14 +9028,17 @@ namespace
                 if (g_MissionCatIndex == 8 && !g_FlowStateKnown)
                     g_PendingFlowRefresh = true;
                 RebuildMissionSearchList();
+                PlayMenuSfx(sado_sfx::SFX_INC);
             }
             else if (g_MissionMenuIndex == 2)
             {
                 g_MissionActionMode = (g_MissionActionMode + 1) % 4;
+                PlayMenuSfx(sado_sfx::SFX_INC);
             }
             else if (g_MissionMenuIndex == 3)
             {
                 g_MissionCtrlAction = (g_MissionCtrlAction + 1) % 4;
+                PlayMenuSfx(sado_sfx::SFX_INC);
             }
         }
         else if (ConsumeKeyJustPressed(VK_RETURN) || ConsumeKeyJustPressed(VK_NUMPAD5) || ConsumeKeyJustPressed(VK_GAMEPAD_A))
@@ -8547,6 +9049,7 @@ namespace
                 if (g_MissionCatIndex == 8 && !g_FlowStateKnown)
                     g_PendingFlowRefresh = true;
                 RebuildMissionSearchList();
+                PlayMenuSfx(sado_sfx::SFX_INC);
             }
             else if (g_MissionMenuIndex == 1)
             {
@@ -8554,27 +9057,32 @@ namespace
                 {
                     g_MissionSearch.clear();
                     RebuildMissionSearchList();
+                    PlayMenuSfx(sado_sfx::SFX_OFF);
                 }
             }
             else if (g_MissionMenuIndex == 2)
             {
                 g_MissionActionMode = (g_MissionActionMode + 1) % 4;
+                PlayMenuSfx(sado_sfx::SFX_INC);
             }
             else if (g_MissionMenuIndex == 3)
             {
                 if (EnsurePauseSafeTickHookInstalled())
                 {
+                    PlayMenuSfx(sado_sfx::SFX_ON);
                     g_PendingPauseCtrl.store(std::clamp(g_MissionCtrlAction, 0, 3), std::memory_order_release);
                     g_MenuOpen = false;
                     g_SubMenu = SUB_NONE;
                 }
                 else
                 {
+                    PlayMenuSfx(sado_sfx::SFX_OFF);
                     ShowToast("[SadoMOD] Görev kontrolü yalnızca GTA 6 Build 1.0.2.1'de desteklenir!", 0xFF5A5AFFu);
                 }
             }
             else if (g_MissionMenuIndex == 4)
             {
+                PlayMenuSfx(sado_sfx::SFX_ON);
                 g_PendingFlowRefresh = true;
             }
             else
@@ -8582,6 +9090,7 @@ namespace
                 int listIdx = g_MissionMenuIndex - kMissionHeaderRows;
                 if (listIdx >= 0 && listIdx < static_cast<int>(g_MissionSearchIndices.size()))
                 {
+                    PlayMenuSfx(sado_sfx::SFX_ON);
                     g_PendingMissionIdx = g_MissionSearchIndices[listIdx];
                     g_PendingMissionAction = g_MissionActionMode;
                     if (g_MissionActionMode == 0 || g_MissionActionMode == 1)
@@ -8636,11 +9145,13 @@ namespace
             {
                 g_WepSearch.clear();
                 RebuildWeaponSearchList();
+                PlayMenuSfx(sado_sfx::SFX_OFF);
             }
         }
 
         if (ConsumeKeyJustPressed(VK_ESCAPE) || ConsumeKeyJustPressed(VK_NUMPAD0) || ConsumeKeyJustPressed(VK_GAMEPAD_B))
         {
+            PlayMenuSfx(sado_sfx::SFX_OFF);
             g_SubMenu = SUB_NONE;
             return;
         }
@@ -8650,9 +9161,11 @@ namespace
             {
                 g_WepSearch.pop_back();
                 RebuildWeaponSearchList();
+                PlayMenuSfx(sado_sfx::SFX_DEC);
             }
             else
             {
+                PlayMenuSfx(sado_sfx::SFX_OFF);
                 g_SubMenu = SUB_NONE;
             }
             return;
@@ -8664,11 +9177,13 @@ namespace
         {
             g_WepMenuIndex = (g_WepMenuIndex - 1 + totalItems) % totalItems;
             ClampMenuScroll(g_WepMenuIndex, g_WepMenuScroll, totalItems);
+            PlayMenuSfx(sado_sfx::SFX_TAB);
         }
         else if (ConsumeKeyJustPressed(VK_DOWN) || ConsumeKeyJustPressed(VK_NUMPAD2) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_DOWN))
         {
             g_WepMenuIndex = (g_WepMenuIndex + 1) % totalItems;
             ClampMenuScroll(g_WepMenuIndex, g_WepMenuScroll, totalItems);
+            PlayMenuSfx(sado_sfx::SFX_TAB);
         }
         else if (ConsumeKeyJustPressed(VK_LEFT) || ConsumeKeyJustPressed(VK_NUMPAD4) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_LEFT))
         {
@@ -8676,6 +9191,7 @@ namespace
             {
                 g_WepCatIndex = (g_WepCatIndex - 1 + totalCats) % totalCats;
                 RebuildWeaponSearchList();
+                PlayMenuSfx(sado_sfx::SFX_DEC);
             }
             else if (g_WepMenuIndex == 2)
             {
@@ -8687,11 +9203,13 @@ namespace
                         FillCurrentAmmoSafe(me);
                 }
                 SaveSettings();
+                PlayMenuSfx(g_InfiniteAmmoEnabled ? sado_sfx::SFX_ON : sado_sfx::SFX_OFF);
             }
             else if (g_WepMenuIndex == 4)
             {
                 g_AutoEquipWeapon = !g_AutoEquipWeapon;
                 SaveSettings();
+                PlayMenuSfx(g_AutoEquipWeapon ? sado_sfx::SFX_ON : sado_sfx::SFX_OFF);
             }
         }
         else if (ConsumeKeyJustPressed(VK_RIGHT) || ConsumeKeyJustPressed(VK_NUMPAD6) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_RIGHT))
@@ -8700,6 +9218,7 @@ namespace
             {
                 g_WepCatIndex = (g_WepCatIndex + 1) % totalCats;
                 RebuildWeaponSearchList();
+                PlayMenuSfx(sado_sfx::SFX_INC);
             }
             else if (g_WepMenuIndex == 2)
             {
@@ -8711,11 +9230,13 @@ namespace
                         FillCurrentAmmoSafe(me);
                 }
                 SaveSettings();
+                PlayMenuSfx(g_InfiniteAmmoEnabled ? sado_sfx::SFX_ON : sado_sfx::SFX_OFF);
             }
             else if (g_WepMenuIndex == 4)
             {
                 g_AutoEquipWeapon = !g_AutoEquipWeapon;
                 SaveSettings();
+                PlayMenuSfx(g_AutoEquipWeapon ? sado_sfx::SFX_ON : sado_sfx::SFX_OFF);
             }
         }
         else if (ConsumeKeyJustPressed(VK_RETURN) || ConsumeKeyJustPressed(VK_NUMPAD5) || ConsumeKeyJustPressed(VK_GAMEPAD_A))
@@ -8724,6 +9245,7 @@ namespace
             {
                 g_WepCatIndex = (g_WepCatIndex + 1) % totalCats;
                 RebuildWeaponSearchList();
+                PlayMenuSfx(sado_sfx::SFX_INC);
             }
             else if (g_WepMenuIndex == 1)
             {
@@ -8731,6 +9253,7 @@ namespace
                 {
                     g_WepSearch.clear();
                     RebuildWeaponSearchList();
+                    PlayMenuSfx(sado_sfx::SFX_OFF);
                 }
             }
             else if (g_WepMenuIndex == 2)
@@ -8743,18 +9266,22 @@ namespace
                         FillCurrentAmmoSafe(me);
                 }
                 SaveSettings();
+                PlayMenuSfx(g_InfiniteAmmoEnabled ? sado_sfx::SFX_ON : sado_sfx::SFX_OFF);
             }
             else if (g_WepMenuIndex == 3)
             {
+                PlayMenuSfx(sado_sfx::SFX_OFF);
                 g_PendingDropWeapon = true;
             }
             else if (g_WepMenuIndex == 4)
             {
                 g_AutoEquipWeapon = !g_AutoEquipWeapon;
                 SaveSettings();
+                PlayMenuSfx(g_AutoEquipWeapon ? sado_sfx::SFX_ON : sado_sfx::SFX_OFF);
             }
             else if (g_WepMenuIndex == 5)
             {
+                PlayMenuSfx(sado_sfx::SFX_ON);
                 FillCurrentAmmoSafe(me);
                 ShowToast("[SadoMOD] MEVCUT SİLAH MERMİSİ DOLDURULDU!", 0x00E599FFu);
             }
@@ -8762,7 +9289,10 @@ namespace
             {
                 int listIdx = g_WepMenuIndex - kWeaponHeaderRows;
                 if (listIdx >= 0 && listIdx < static_cast<int>(g_WepSearchIndices.size()))
+                {
+                    PlayMenuSfx(sado_sfx::SFX_ON);
                     g_PendingGiveWeaponIdx = g_WepSearchIndices[listIdx];
+                }
             }
         }
     }
@@ -8772,6 +9302,7 @@ namespace
         if (ConsumeKeyJustPressed(VK_ESCAPE) || ConsumeKeyJustPressed(VK_BACK) ||
             ConsumeKeyJustPressed(VK_NUMPAD0) || ConsumeKeyJustPressed(VK_GAMEPAD_B))
         {
+            PlayMenuSfx(sado_sfx::SFX_OFF);
             g_SubMenu = SUB_NONE;
             return;
         }
@@ -8781,11 +9312,13 @@ namespace
         {
             g_SuitMenuIndex = (g_SuitMenuIndex - 1 + totalItems) % totalItems;
             ClampMenuScroll(g_SuitMenuIndex, g_SuitMenuScroll, totalItems);
+            PlayMenuSfx(sado_sfx::SFX_TAB);
         }
         else if (ConsumeKeyJustPressed(VK_DOWN) || ConsumeKeyJustPressed(VK_NUMPAD2) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_DOWN))
         {
             g_SuitMenuIndex = (g_SuitMenuIndex + 1) % totalItems;
             ClampMenuScroll(g_SuitMenuIndex, g_SuitMenuScroll, totalItems);
+            PlayMenuSfx(sado_sfx::SFX_TAB);
         }
         else if (ConsumeKeyJustPressed(VK_LEFT) || ConsumeKeyJustPressed(VK_NUMPAD4) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_LEFT))
         {
@@ -8793,11 +9326,13 @@ namespace
             {
                 g_SuitCatIndex = (g_SuitCatIndex + 7) % 8;
                 RebuildSuitList(me);
+                PlayMenuSfx(sado_sfx::SFX_DEC);
             }
             else if (g_SuitMenuIndex == 1)
             {
                 g_SuitGenderMode = (g_SuitGenderMode + 2) % 3;
                 RebuildSuitList(me);
+                PlayMenuSfx(sado_sfx::SFX_DEC);
             }
         }
         else if (ConsumeKeyJustPressed(VK_RIGHT) || ConsumeKeyJustPressed(VK_NUMPAD6) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_RIGHT) ||
@@ -8807,19 +9342,23 @@ namespace
             {
                 g_SuitCatIndex = (g_SuitCatIndex + 1) % 8;
                 RebuildSuitList(me);
+                PlayMenuSfx(sado_sfx::SFX_INC);
             }
             else if (g_SuitMenuIndex == 1)
             {
                 g_SuitGenderMode = (g_SuitGenderMode + 1) % 3;
                 RebuildSuitList(me);
+                PlayMenuSfx(sado_sfx::SFX_INC);
             }
             else if (g_SuitMenuIndex == 2)
             {
+                PlayMenuSfx(sado_sfx::SFX_ON);
                 g_SuitEngine.RequestStripNude();
                 ShowToast("[SadoMOD v2] ÇIPLAK GÖRÜNÜM HAZIRLANIYOR...", 0xF472B6FFu);
             }
             else if (g_SuitMenuIndex == 3)
             {
+                PlayMenuSfx(sado_sfx::SFX_OFF);
                 g_SuitEngine.RequestReset();
                 ShowToast("[SadoMOD v2] ORİJİNAL KIYAFETE DÖNÜLÜYOR...", 0x38BDF8FFu);
             }
@@ -8828,6 +9367,7 @@ namespace
                 int listIdx = g_SuitMenuIndex - kSuitHeaderRows;
                 if (listIdx >= 0 && listIdx < static_cast<int>(g_SuitVisibleIndices.size()))
                 {
+                    PlayMenuSfx(sado_sfx::SFX_ON);
                     int itemIdx = g_SuitVisibleIndices[listIdx];
                     if (g_SuitCatIndex == 0 && itemIdx >= 0 && itemIdx < sado_suits::kSuitComboCount)
                     {
@@ -8879,6 +9419,7 @@ namespace
         if (ConsumeKeyJustPressed(VK_ESCAPE) || ConsumeKeyJustPressed(VK_BACK) ||
             ConsumeKeyJustPressed(VK_NUMPAD0) || ConsumeKeyJustPressed(VK_GAMEPAD_B))
         {
+            PlayMenuSfx(sado_sfx::SFX_OFF);
             g_SubMenu = SUB_NONE;
             return;
         }
@@ -8888,11 +9429,13 @@ namespace
         {
             g_StyleMenuIndex = (g_StyleMenuIndex - 1 + totalItems) % totalItems;
             ClampMenuScroll(g_StyleMenuIndex, g_StyleMenuScroll, totalItems);
+            PlayMenuSfx(sado_sfx::SFX_TAB);
         }
         else if (ConsumeKeyJustPressed(VK_DOWN) || ConsumeKeyJustPressed(VK_NUMPAD2) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_DOWN))
         {
             g_StyleMenuIndex = (g_StyleMenuIndex + 1) % totalItems;
             ClampMenuScroll(g_StyleMenuIndex, g_StyleMenuScroll, totalItems);
+            PlayMenuSfx(sado_sfx::SFX_TAB);
         }
         else if (ConsumeKeyJustPressed(VK_LEFT) || ConsumeKeyJustPressed(VK_NUMPAD4) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_LEFT))
         {
@@ -8900,11 +9443,13 @@ namespace
             {
                 g_StyleCatIndex = (g_StyleCatIndex + static_cast<int>(sado_style::SCAT_COUNT) - 1) % static_cast<int>(sado_style::SCAT_COUNT);
                 RebuildStyleList(me);
+                PlayMenuSfx(sado_sfx::SFX_DEC);
             }
             else if (g_StyleMenuIndex == 1)
             {
                 g_StyleGenderMode = (g_StyleGenderMode + 2) % 3;
                 RebuildStyleList(me);
+                PlayMenuSfx(sado_sfx::SFX_DEC);
             }
         }
         else if (ConsumeKeyJustPressed(VK_RIGHT) || ConsumeKeyJustPressed(VK_NUMPAD6) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_RIGHT) ||
@@ -8914,14 +9459,17 @@ namespace
             {
                 g_StyleCatIndex = (g_StyleCatIndex + 1) % static_cast<int>(sado_style::SCAT_COUNT);
                 RebuildStyleList(me);
+                PlayMenuSfx(sado_sfx::SFX_INC);
             }
             else if (g_StyleMenuIndex == 1)
             {
                 g_StyleGenderMode = (g_StyleGenderMode + 1) % 3;
                 RebuildStyleList(me);
+                PlayMenuSfx(sado_sfx::SFX_INC);
             }
             else if (g_StyleMenuIndex == 2)
             {
+                PlayMenuSfx(sado_sfx::SFX_OFF);
                 int cat = std::clamp(g_StyleCatIndex, 0, static_cast<int>(sado_style::SCAT_COUNT) - 1);
                 if (cat == sado_style::SCAT_HAIR_COLOR)
                 {
@@ -8956,6 +9504,7 @@ namespace
                 int listIdx = g_StyleMenuIndex - kStyleHeaderRows;
                 if (listIdx >= 0 && listIdx < static_cast<int>(g_StyleVisibleIndices.size()))
                 {
+                    PlayMenuSfx(sado_sfx::SFX_ON);
                     int itemIdx = g_StyleVisibleIndices[listIdx];
                     if (itemIdx >= 0 && itemIdx < sado_style::kStyleItemCount)
                     {
@@ -8986,9 +9535,11 @@ namespace
         PollAsyncFallbackKeys();
 
         // Hizli kisayollar (Vodka F9/F10 ve MFG F11 tuslarindan tamamen ayri)
-        if (ConsumeKeyJustPressed(VK_F5))
+        int menuVk = CurrentMenuToggleVk();
+        if (ConsumeKeyJustPressed(menuVk))
         {
             g_MenuOpen = !g_MenuOpen;
+            PlayMenuSfx(g_MenuOpen ? sado_sfx::SFX_ON : sado_sfx::SFX_OFF);
             if (!g_MenuOpen)
             {
                 g_SubMenu = SUB_NONE;
@@ -8998,7 +9549,7 @@ namespace
             }
             else
             {
-                blockGameKey(VK_F5);
+                blockGameKey(menuVk);
                 g_ModernSidebarFocus = false;
                 g_ModernMouseInit = false;
                 if (g_UiThemeMode >= 1)
@@ -9010,6 +9561,7 @@ namespace
         {
             g_CrosshairStyle = (g_CrosshairStyle + 1) % 6;
             SaveSettings();
+            PlayMenuSfx((g_CrosshairStyle == 5) ? sado_sfx::SFX_OFF : sado_sfx::SFX_INC);
             static const char* const st[] = { "DAİRE", "ARTI (+)", "DAİRE + ARTI", "NOKTA + DAİRE", "T-NİŞANGAH", "KAPALI" };
             char msg[96] = {};
             std::snprintf(msg, sizeof(msg), "[SadoMOD] NİŞANGAH: %s", st[g_CrosshairStyle]);
@@ -9019,26 +9571,48 @@ namespace
         {
             g_EspEnabled = !g_EspEnabled;
             SaveSettings();
+            PlayMenuSfx(g_EspEnabled ? sado_sfx::SFX_ON : sado_sfx::SFX_OFF);
             ShowToast(g_EspEnabled ? "[SadoMOD] DÜŞMAN İŞARETÇİ: AÇIK" : "[SadoMOD] DÜŞMAN İŞARETÇİ: KAPALI",
                       g_EspEnabled ? 0x00FF5FFFu : 0xFF5A5AFFu);
         }
         if (ConsumeKeyJustPressed(VK_F6))
         {
-            g_FlyModeEnabled = !g_FlyModeEnabled;
-            if (!g_FlyModeEnabled)
+            if (g_SadoNoclip.Enabled())
             {
+                g_SadoNoclip.SetEnabled(false);
+                PlayMenuSfx(sado_sfx::SFX_OFF);
+                ShowToast("[SadoMOD] SERBEST UÇUŞ (NOCLIP): KAPALI", 0xFBBF24FFu);
+            }
+            else if (g_FlyModeEnabled)
+            {
+                g_FlyModeEnabled = false;
                 ReleaseFlyEntity(me);
+                PlayMenuSfx(sado_sfx::SFX_OFF);
                 ShowToast("Uçma Modu Kapatıldı", 0xFBBF24FFu);
+            }
+            else if (g_F6FlyMode == 1)
+            {
+                if (g_SadoNoclip.SetEnabled(true))
+                {
+                    PlayMenuSfx(sado_sfx::SFX_ON);
+                    ShowToast("[SadoMOD] SERBEST UÇUŞ (NOCLIP): AÇIK • WASD / Space / Ctrl • F6: Kapat", 0x2EE88AFFu, 3.8);
+                }
+                else
+                {
+                    PlayMenuSfx(sado_sfx::SFX_OFF);
+                    ShowToast("[SadoMOD] SERBEST UÇUŞ AÇILAMADI!", 0xFF5A5AFFu);
+                }
             }
             else
             {
-                if (g_SadoNoclip.Enabled())
-                    g_SadoNoclip.SetEnabled(false);
-                ShowToast("Uçma Modu Açık • SPACE / E: Yukarı • CTRL / Q / C: Aşağı", 0x00E599FFu, 4.0);
+                g_FlyModeEnabled = true;
+                PlayMenuSfx(sado_sfx::SFX_ON);
+                ShowToast("Uçma Modu Açık • SPACE / E: Yukarı • CTRL / Q / C: Aşağı • F6: Kapat", 0x00E599FFu, 4.0);
             }
         }
         if (ConsumeKeyJustPressed(VK_F7))
         {
+            PlayMenuSfx(sado_sfx::SFX_ON);
             TeleportToWaypointFiber();
         }
         if (ConsumeKeyJustPressed(VK_F8))
@@ -9046,6 +9620,7 @@ namespace
             g_DaylightLockEnabled = !g_DaylightLockEnabled;
             ApplyDaylightLock(g_DaylightLockEnabled);
             SaveSettings();
+            PlayMenuSfx(g_DaylightLockEnabled ? sado_sfx::SFX_ON : sado_sfx::SFX_OFF);
             ShowToast(g_DaylightLockEnabled ? "[SadoMOD] AYDINLIK GÜNDÜZ KİLİDİ (12:00 + GÜNEŞLİ): AÇIK" : "[SadoMOD] GÜNDÜZ KİLİDİ: KAPALI",
                       0xFFE650FFu);
         }
@@ -9054,7 +9629,7 @@ namespace
         {
             if (now < g_BlockCloseKeysUntil)
             {
-                blockGameKey(VK_F5);
+                blockGameKey(menuVk);
                 blockGameKey(VK_ESCAPE);
                 blockGameKey(VK_BACK);
                 blockGameInput(VH_BLOCK_PAD_NAV);
@@ -9062,9 +9637,9 @@ namespace
             return;
         }
 
-        // Menu acikken oyun kontrollerini, telefonu ve F5/ESC tuslarini engelle
+        // Menu acikken oyun kontrollerini, telefonu ve Menu/ESC tuslarini engelle
         blockGameInput(VH_BLOCK_KEYBOARD | VH_BLOCK_PAD_NAV | VH_BLOCK_MOUSE_POINTER);
-        blockGameKey(VK_F5);
+        blockGameKey(menuVk);
         blockGameKey(VK_ESCAPE);
         blockGameKey(VK_BACK);
 
@@ -9077,6 +9652,7 @@ namespace
             // ESC modern arayuzde menuyu dogrudan kapatir
             if (ConsumeKeyJustPressed(VK_ESCAPE))
             {
+                PlayMenuSfx(sado_sfx::SFX_OFF);
                 g_MenuOpen = false;
                 g_SubMenu = SUB_NONE;
                 g_ModernSidebarFocus = false;
@@ -9091,18 +9667,21 @@ namespace
                 bool shiftHeld = ((GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0);
                 SwitchToModernCategory(g_ModernCatIndex + (shiftHeld ? -1 : 1), me);
                 g_ModernSidebarFocus = false;
+                PlayMenuSfx(sado_sfx::SFX_TAB);
                 return;
             }
             if (ConsumeKeyJustPressed(VK_NEXT) || ConsumeKeyJustPressed(VK_GAMEPAD_RIGHT_SHOULDER))
             {
                 SwitchToModernCategory(g_ModernCatIndex + 1, me);
                 g_ModernSidebarFocus = false;
+                PlayMenuSfx(sado_sfx::SFX_TAB);
                 return;
             }
             if (ConsumeKeyJustPressed(VK_PRIOR) || ConsumeKeyJustPressed(VK_GAMEPAD_LEFT_SHOULDER))
             {
                 SwitchToModernCategory(g_ModernCatIndex - 1, me);
                 g_ModernSidebarFocus = false;
+                PlayMenuSfx(sado_sfx::SFX_TAB);
                 return;
             }
 
@@ -9137,6 +9716,7 @@ namespace
                     if (leftClick && ms.x >= L.closeX && ms.x <= (L.closeX + L.closeW) &&
                         ms.y >= L.closeY && ms.y <= (L.closeY + L.closeH))
                     {
+                        PlayMenuSfx(sado_sfx::SFX_OFF);
                         g_MenuOpen = false;
                         g_SubMenu = SUB_NONE;
                         g_ModernSidebarFocus = false;
@@ -9155,6 +9735,7 @@ namespace
                             {
                                 SwitchToModernCategory(ti, me);
                                 g_ModernSidebarFocus = false;
+                                PlayMenuSfx(sado_sfx::SFX_TAB);
                                 return;
                             }
                         }
@@ -9172,11 +9753,13 @@ namespace
                         {
                             *idxPtr = std::max(0, *idxPtr - 2);
                             ClampMenuScroll(*idxPtr, *scrollPtr, totalItems);
+                            PlayMenuSfx(sado_sfx::SFX_TAB);
                         }
                         else if (dWheel <= -120)
                         {
                             *idxPtr = std::min(totalItems - 1, *idxPtr + 2);
                             ClampMenuScroll(*idxPtr, *scrollPtr, totalItems);
+                            PlayMenuSfx(sado_sfx::SFX_TAB);
                         }
 
                         int slot = static_cast<int>((ms.y - L.listY) / L.rowH);
@@ -9204,6 +9787,7 @@ namespace
                 bool horiz = (g_UiThemeMode == 2);
                 if (ConsumeKeyJustPressed(VK_BACK) || ConsumeKeyJustPressed(VK_NUMPAD0) || ConsumeKeyJustPressed(VK_GAMEPAD_B))
                 {
+                    PlayMenuSfx(sado_sfx::SFX_OFF);
                     g_MenuOpen = false;
                     g_SubMenu = SUB_NONE;
                     g_ModernSidebarFocus = false;
@@ -9224,16 +9808,19 @@ namespace
                 if (prevTab)
                 {
                     SwitchToModernCategory(g_ModernCatIndex - 1, me);
+                    PlayMenuSfx(sado_sfx::SFX_TAB);
                     return;
                 }
                 if (nextTab)
                 {
                     SwitchToModernCategory(g_ModernCatIndex + 1, me);
+                    PlayMenuSfx(sado_sfx::SFX_TAB);
                     return;
                 }
                 if (enterContent)
                 {
                     g_ModernSidebarFocus = false;
+                    PlayMenuSfx(sado_sfx::SFX_TAB);
                     return;
                 }
                 return;
@@ -9370,6 +9957,7 @@ namespace
         if (ConsumeKeyJustPressed(VK_ESCAPE) || ConsumeKeyJustPressed(VK_BACK) ||
             ConsumeKeyJustPressed(VK_NUMPAD0) || ConsumeKeyJustPressed(VK_GAMEPAD_B))
         {
+            PlayMenuSfx(sado_sfx::SFX_OFF);
             g_MenuOpen = false;
             g_SubMenu = SUB_NONE;
             g_BlockCloseKeysUntil = now + 0.30;
@@ -9380,16 +9968,19 @@ namespace
         {
             g_MenuIndex = (g_MenuIndex - 1 + kMenuItemCount) % kMenuItemCount;
             ClampMenuScroll(g_MenuIndex, g_MenuScrollOffset, kMenuItemCount);
+            PlayMenuSfx(sado_sfx::SFX_TAB);
         }
         else if (ConsumeKeyJustPressed(VK_DOWN) || ConsumeKeyJustPressed(VK_NUMPAD2) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_DOWN))
         {
             g_MenuIndex = (g_MenuIndex + 1) % kMenuItemCount;
             ClampMenuScroll(g_MenuIndex, g_MenuScrollOffset, kMenuItemCount);
+            PlayMenuSfx(sado_sfx::SFX_TAB);
         }
         else if (ConsumeKeyJustPressed(VK_RETURN) || ConsumeKeyJustPressed(VK_NUMPAD5) ||
                  ConsumeKeyJustPressed(VK_RIGHT)  || ConsumeKeyJustPressed(VK_NUMPAD6) ||
                  ConsumeKeyJustPressed(VK_GAMEPAD_A) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_RIGHT))
         {
+            PlayMenuSfx(sado_sfx::SFX_TAB);
             ActivateMenuItem(g_MenuIndex, 1, playerIdx, me);
         }
         else if (ConsumeKeyJustPressed(VK_LEFT) || ConsumeKeyJustPressed(VK_NUMPAD4) || ConsumeKeyJustPressed(VK_GAMEPAD_DPAD_LEFT))
@@ -9418,7 +10009,11 @@ namespace
         if (!g_WelcomeShown && !CAM::IS_SCREEN_FADED_OUT() && (now - g_StartTime) >= 2.0)
         {
             g_WelcomeShown = true;
-            ShowToast("SADOMOD v2 AKTİF! MENÜ: F5  |  NİŞANGAH: F2  |  UÇMA: F6  |  GÜNDÜZ: F8", 0x00FF5FFFu, 4.5);
+            char welcomeBuf[160] = {};
+            std::snprintf(welcomeBuf, sizeof(welcomeBuf),
+                "SADOMOD v2 AKTİF! MENÜ: %s  |  NİŞANGAH: F2  |  UÇMA: F6  |  GÜNDÜZ: F8",
+                CurrentMenuToggleKeyName());
+            ShowToast(welcomeBuf, 0x00FF5FFFu, 4.5);
         }
 
         HandleAllInputs(playerIdx, me, now);
@@ -9481,7 +10076,12 @@ namespace
             g_PendingSpawnBodyguard = false;
             SpawnArmedBodyguardFiber(me);
         }
-        MaintainBodyguardsTick(me, now);
+        if (g_PendingReequipBodyguards)
+        {
+            g_PendingReequipBodyguards = false;
+            ReequipAllBodyguardsFiber();
+        }
+        MaintainBodyguardsTick(playerIdx, me, now);
 
         if (g_PendingMoneyOp != 0)
         {
