@@ -10,10 +10,9 @@ NVIDIA DLSS Frame Generation (Streamline / MFGUnlocker) ile tam uyumludur.
   KISAYOL TUSLARI (Vodka F9/F10 ve MFG F11 ile cakismaz)
 ------------------------------------------------------------------------
   F5 / F1     : Buyuk Yazili Yuksek Kontrastli Erisilebilirlik Menusu (Ayarlardan secilebilir)
-  F2          : Nisangah Ac / Stil Degistir (Daire, Arti, T, vb.)
+  F2          : Serbest Ucus (Noclip) Ac / Kapat (Dogal 360° fare kamerasi)
   F3          : Dusman Isaretci (ESP) Ac / Kapat
   F4          : 1. Sahis Kamera (FPS) Ac / Kapat (Yaya)
-  F6          : Serbest Ucus (Noclip) Ac / Kapat (Dogal 360° fare kamerasi)
   F7          : Harita Isaretine (Waypoint) Guvenli Isinlanma
   F8          : Aydinlik Gunduz Kilidi (12:00 + Gunesli Hava) Ac / Kapat
   Insert      : ViceHook Hot-Reload (oyunu kapatmadan modu yeniler)
@@ -26,7 +25,7 @@ NVIDIA DLSS Frame Generation (Streamline / MFGUnlocker) ile tam uyumludur.
   F5 / Backspace / Numpad 0 / Gamepad B                : Menuyu Kapat
 
 ------------------------------------------------------------------------
-  UCMA MODU (F6) KONTROLLERI
+  UCMA MODU (F2) KONTROLLERI
 ------------------------------------------------------------------------
   W / A / S / D                 : Kameranin baktigi yone uc
   Space / E / Page Up           : Dikey olarak YUKARI yuksel
@@ -54,7 +53,7 @@ NVIDIA DLSS Frame Generation (Streamline / MFGUnlocker) ile tam uyumludur.
     BuckMe Bankaya Yatirma), Silahlar (Sinirsiz Mermi, 106 Silah, Elimdeki
     Silahi Birak), Vucut, Kiyafet, Stil (Kisa/Orta/Uzun Sac, 28 Canli Sac
     Rengi, Sakal & Biyik, Gozluk, Saat, Sapka), Gorunum, Ucus (SadoVI
-    birebir dogal 360° fare kamerali Serbest Ucus Noclip [F6], 0.1x-10x
+    birebir dogal 360° fare kamerali Serbest Ucus Noclip [F2], 0.1x-10x
     hiz, %0-%100 saydamlik), Araclar, Harita, Hava, Gorevler ve Ayarlar.
   * 290+ araclik kategorili ve canli aramali Arac Cagir alt menusu.
   * 106 dogrulanmis silahlik Silahlar alt menusu: 14 kategori + canli A-Z
@@ -101,8 +100,7 @@ NVIDIA DLSS Frame Generation (Streamline / MFGUnlocker) ile tam uyumludur.
     kutu stilleri + %25 / %50 / %75 / %100 saydamlik ayari + 3D isik.
   * Her zaman acik veya sadece nisan alirken gorunen kalin dis cizgili
     yuksek kontrastli Nisangah (renk ve boyut ayarli).
-  * Cift kamera modlu Ucma Modu (F6: Dogal Kamera veya %10 hassasiyetli
-    360 derece Serbest Mouse kamerasi), olumsuzluk, sinirsiz sarjor/mermi,
+  * Serbest Ucma Modu (F2: Dogal 360° fare kamerali Noclip), olumsuzluk, sinirsiz sarjor/mermi,
     polis/aranma yok, can/zirh/arac tamir, silah seti ve Gunduz Kilidi.
   * Ayarlar otomatik olarak mods\SadoMOD_GTA6.ini dosyasina kaydedilir.
 ========================================================================

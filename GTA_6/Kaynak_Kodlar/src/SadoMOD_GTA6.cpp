@@ -191,7 +191,7 @@ namespace
     int  g_EnemyVisualStyle   = 0;      // 0=Insan Vucut (Dolgu), 1=Kalin Dolgu, 2=Koseli Kutu+Dolgu, 3=Duz Kutu, 4=Kafa+Isik
     int  g_EnemyColorIndex    = 0;      // 0=Parlak Kirmizi, 1=Sari, 2=Turkuaz, 3=Pembe, 4=Beyaz
     int  g_EnemyAlphaIndex    = 2;      // 0=%25, 1=%50, 2=%75, 3=%100
-    int  g_CrosshairStyle     = 0;      // F2: 0=Daire, 1=Arti, 2=Daire+Arti, 3=Nokta+Daire, 4=T, 5=Kapali
+    int  g_CrosshairStyle     = 0;      // 0=Daire, 1=Arti, 2=Daire+Arti, 3=Nokta+Daire, 4=T, 5=Kapali
     int  g_CrosshairSize      = 1;      // 0=Normal, 1=Buyuk, 2=Cok Buyuk, 3=Dev
     int  g_CrosshairColor     = 0;      // 0=Parlak Yesil, 1=Sari, 2=Turkuaz, 3=Beyaz, 4=Kirmizi
     bool g_CrosshairAlwaysOn  = true;   // true=Her Zaman Acik, false=Sadece Silah/Nisan
@@ -200,7 +200,7 @@ namespace
     bool g_FirstPersonEnabled = false;  // F4: 1. Sahis Kamera Modu (Yaya)
     bool g_InfiniteAmmoEnabled = true;  // Sinirsiz Sarjor / Mermi
     bool g_NeverWantedEnabled = true;   // Polis Aranmasi Kapali (true=Aranma Yok, false=Normal Aranma)
-    bool g_FlyModeEnabled     = false;  // F6: Serbest Ucma Modu (Noclip)
+    bool g_FlyModeEnabled     = false;  // F2: Serbest Ucma Modu (Noclip)
     int  g_FlySpeedIndex      = 1;      // 0=Yavas, 1=Normal, 2=Hizli, 3=Cok Hizli
     int  g_FlyCamMode         = 0;      // 0=Dogal Kamera, 1=Serbest Mouse (%10)
     bool g_DaylightLockEnabled = false; // F8: Aydinlik Gunduz Kilidi (12:00 + Gunesli)
@@ -866,7 +866,7 @@ namespace
     bool IsDebouncedToggleKey(DWORD key)
     {
         return key == VK_F1 || key == VK_F5 || key == VK_F2 || key == VK_F3 ||
-               key == VK_F4 || key == VK_F6 || key == VK_F7 || key == VK_F8;
+               key == VK_F4 || key == VK_F7 || key == VK_F8;
     }
 
     void OnKeyboardMessage(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow)
@@ -917,7 +917,7 @@ namespace
         if (!gameInView())
             return;
         const int watchKeys[] = {
-            VK_F1, VK_F2, VK_F3, VK_F4, VK_F5, VK_F6, VK_F7, VK_F8,
+            VK_F1, VK_F2, VK_F3, VK_F4, VK_F5, VK_F7, VK_F8,
             VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT, VK_RETURN, VK_BACK, VK_ESCAPE,
             VK_NUMPAD8, VK_NUMPAD2, VK_NUMPAD4, VK_NUMPAD6, VK_NUMPAD5, VK_NUMPAD0
         };
@@ -4764,7 +4764,7 @@ namespace
                     g_BlockCloseKeysUntil = NowSeconds() + 0.25;
                 }
                 ShowToast(wantOn
-                    ? "[SadoMOD] SERBEST UÇUŞ (NOCLIP): AÇIK • Fare + WASD / Space / Ctrl • F6: Kapat"
+                    ? "[SadoMOD] SERBEST UÇUŞ (NOCLIP): AÇIK • Fare + WASD / Space / Ctrl • F2: Kapat"
                     : "[SadoMOD] SERBEST UÇUŞ (NOCLIP): KAPALI",
                     wantOn ? 0x2EE88AFFu : 0xFBBF24FFu, 3.6);
             }
@@ -4820,13 +4820,13 @@ namespace
             break;
         case 5:
             *outLabel = "Görünüm (Düşman & Nişangah)";
-            *outDesc = "Düşman işaretçi (F3), vücut dolgusu, renkler ve nişangah (F2) ayarları.";
+            *outDesc = "Düşman işaretçi (F3), vücut dolgusu, renkler ve nişangah ayarları.";
             std::snprintf(outVal, valCap, "AÇ ▸");
             *outCol = 0x38BDF8FFu;
             break;
         case 6:
-            *outLabel = "Uçma Modu (F6)";
-            *outDesc = "Klasik Uçma Modu, Serbest Uçuş (Noclip), hız, saydamlık ve F6 kısayol ayarları.";
+            *outLabel = "Uçma Modu (F2)";
+            *outDesc = "Serbest Uçuş (Noclip), hız, saydamlık ve F2 kısayol ayarları.";
             std::snprintf(outVal, valCap, "%s", (g_FlyModeEnabled || g_SadoNoclip.Enabled()) ? "● AÇIK ▸" : "AÇ ▸");
             *outCol = (g_FlyModeEnabled || g_SadoNoclip.Enabled()) ? 0x2EE88AFFu : 0x38BDF8FFu;
             break;
@@ -5036,8 +5036,8 @@ namespace
         }
         case 4: {
             static const char* const v[] = { "‹ Daire ›", "‹ Artı (+) ›", "‹ Daire+Artı ›", "‹ Nokta ›", "‹ T-Stil ›", "‹ Kapalı ›" };
-            *outLabel = "Nişangah (F2)";
-            *outDesc = "Ekran ortası nişangah stili (F2 ile hızlı değiştir).";
+            *outLabel = "Nişangah";
+            *outDesc = "Ekran ortası nişangah stili (Sol / Sağ ok ile değiştir).";
             std::snprintf(outVal, valCap, "%s", v[std::clamp(g_CrosshairStyle, 0, 5)]);
             *outCol = 0x38BDF8FFu;
             break;
@@ -5082,8 +5082,8 @@ namespace
         switch (index)
         {
         case 0:
-            *outLabel = "Serbest Uçuş (Noclip) (F6)";
-            *outDesc = "Yaya veya araçla duvarlardan geçerek fare/WASD ile uçun (Space/Ctrl yukarı-aşağı, Shift hızlı, Alt yavaş, F6 ile aç/kapat).";
+            *outLabel = "Serbest Uçuş (Noclip) (F2)";
+            *outDesc = "Yaya veya araçla duvarlardan geçerek fare/WASD ile uçun (Space/Ctrl yukarı-aşağı, Shift hızlı, Alt yavaş, F2 ile aç/kapat).";
             setBool(g_SadoNoclip.Enabled());
             break;
         case 1:
@@ -7475,7 +7475,7 @@ namespace
         { "Kıyafet",  "KIYAFET (TAKIM, DEKOLTE, BİKİNİ, CROP & ÇIPLAK)", SUB_SUITS_MENU },
         { "Stil",     "STİL (SAÇ, RENK, SAKAL & AKSESUAR)", SUB_STYLE_MENU      },
         { "Görünüm",  "GÖRÜNÜM (DÜŞMAN & NİŞANGAH)",     SUB_VISUAL_ASSIST      },
-        { "Uçuş",     "UÇMA MODU (F6)",                  SUB_FLY_MODE           },
+        { "Uçuş",     "UÇMA MODU (F2)",                  SUB_FLY_MODE           },
         { "Araçlar",  "ARAÇ ÇAĞIR (290+ ARAÇ)",          SUB_VEHICLE_SPAWNER    },
         { "Harita",   "HARİTA, IŞINLANMA & SERBEST UÇUŞ",SUB_TELEPORT_PLACES    },
         { "Hava",     "HAVA DURUMU & ATMOSFER",          SUB_WEATHER_CONDITIONS },
@@ -8123,14 +8123,14 @@ namespace
         if (g_SadoNoclip.Enabled())
         {
             std::snprintf(hud, sizeof(hud),
-                "SERBEST UÇUŞ [%.1fx • Saydamlık %%%d]   |   WASD: Hareket   •   Space/Ctrl: Yukarı/Aşağı   •   Shift: 4x   •   F6: Kapat",
+                "SERBEST UÇUŞ [%.1fx • Saydamlık %%%d]   |   WASD: Hareket   •   Space/Ctrl: Yukarı/Aşağı   •   Shift: 4x   •   F2: Kapat",
                 g_SadoNoclip.SpeedFactor(), g_SadoNoclip.Transparency());
         }
         else
         {
             static const char* const kSpeedLabels[] = { "Yavaş", "Normal", "Hızlı", "Çok Hızlı" };
             std::snprintf(hud, sizeof(hud),
-                "UÇMA MODU [%s • %s]   |   SPACE/E: Yukarı   •   CTRL/Q/C: Aşağı   •   Tekerlek: Hız   •   SHIFT: Boost   •   F6: Kapat",
+                "UÇMA MODU [%s • %s]   |   SPACE/E: Yukarı   •   CTRL/Q/C: Aşağı   •   Tekerlek: Hız   •   SHIFT: Boost   •   F2: Kapat",
                 kSpeedLabels[std::clamp(g_FlySpeedIndex, 0, 3)],
                 (g_FlyCamMode == 1) ? "Serbest %10" : "Doğal");
         }
@@ -9527,13 +9527,11 @@ namespace
         int menuVk = CurrentMenuToggleVk();
 
         // SadoMOD kisayol tuslarini her karede Vodka'dan koru!
-        // KRITIK: Vodka'da F6 = cursor lock (fare kamerasini kilitler/acar), F5 = on-foot, F7 = gorunum, F8 = auto-center!
-        // blockGameKey her karede cagrilmazsa F6'ya basinca Vodka imlec kilidini acar ve Noclip'te fare kamerasi donmez!
+        // NOT: Vodka'da F6 cursor lock (fareyi kilitler) oldugu icin Ucma Modu F2'ye alindi; F6'ya dokunulmuyor.
         blockGameKey(menuVk);
         blockGameKey(VK_F2);
         blockGameKey(VK_F3);
         blockGameKey(VK_F4);
-        blockGameKey(VK_F6);
         blockGameKey(VK_F7);
         blockGameKey(VK_F8);
 
@@ -9560,13 +9558,25 @@ namespace
         }
         if (ConsumeKeyJustPressed(VK_F2))
         {
-            g_CrosshairStyle = (g_CrosshairStyle + 1) % 6;
-            SaveSettings();
-            PlayMenuSfx((g_CrosshairStyle == 5) ? sado_sfx::SFX_OFF : sado_sfx::SFX_INC);
-            static const char* const st[] = { "DAİRE", "ARTI (+)", "DAİRE + ARTI", "NOKTA + DAİRE", "T-NİŞANGAH", "KAPALI" };
-            char msg[96] = {};
-            std::snprintf(msg, sizeof(msg), "[SadoMOD] NİŞANGAH: %s", st[g_CrosshairStyle]);
-            ShowToast(msg, 0x00FF5FFFu);
+            if (g_FlyModeEnabled)
+            {
+                g_FlyModeEnabled = false;
+                ReleaseFlyEntity(me);
+            }
+            bool wantOn = !g_SadoNoclip.Enabled();
+            if (g_SadoNoclip.SetEnabled(wantOn))
+            {
+                PlayMenuSfx(wantOn ? sado_sfx::SFX_ON : sado_sfx::SFX_OFF);
+                ShowToast(wantOn
+                    ? "[SadoMOD] SERBEST UÇUŞ (NOCLIP): AÇIK • WASD / Space / Ctrl • F2: Kapat"
+                    : "[SadoMOD] SERBEST UÇUŞ (NOCLIP): KAPALI",
+                    wantOn ? 0x2EE88AFFu : 0xFBBF24FFu, 3.8);
+            }
+            else
+            {
+                PlayMenuSfx(sado_sfx::SFX_OFF);
+                ShowToast("[SadoMOD] SERBEST UÇUŞ AÇILAMADI!", 0xFF5A5AFFu);
+            }
         }
         if (ConsumeKeyJustPressed(VK_F3))
         {
@@ -9583,28 +9593,6 @@ namespace
                 PlayMenuSfx(wantOn ? sado_sfx::SFX_ON : sado_sfx::SFX_OFF);
             else
                 PlayMenuSfx(sado_sfx::SFX_OFF);
-        }
-        if (ConsumeKeyJustPressed(VK_F6))
-        {
-            if (g_FlyModeEnabled)
-            {
-                g_FlyModeEnabled = false;
-                ReleaseFlyEntity(me);
-            }
-            bool wantOn = !g_SadoNoclip.Enabled();
-            if (g_SadoNoclip.SetEnabled(wantOn))
-            {
-                PlayMenuSfx(wantOn ? sado_sfx::SFX_ON : sado_sfx::SFX_OFF);
-                ShowToast(wantOn
-                    ? "[SadoMOD] SERBEST UÇUŞ (NOCLIP): AÇIK • WASD / Space / Ctrl • F6: Kapat"
-                    : "[SadoMOD] SERBEST UÇUŞ (NOCLIP): KAPALI",
-                    wantOn ? 0x2EE88AFFu : 0xFBBF24FFu, 3.8);
-            }
-            else
-            {
-                PlayMenuSfx(sado_sfx::SFX_OFF);
-                ShowToast("[SadoMOD] SERBEST UÇUŞ AÇILAMADI!", 0xFF5A5AFFu);
-            }
         }
         if (ConsumeKeyJustPressed(VK_F7))
         {
@@ -10014,7 +10002,7 @@ namespace
             g_WelcomeShown = true;
             char welcomeBuf[160] = {};
             std::snprintf(welcomeBuf, sizeof(welcomeBuf),
-                "SADOMOD v2 AKTİF! MENÜ: %s  |  NİŞANGAH: F2  |  UÇMA: F6  |  GÜNDÜZ: F8",
+                "SADOMOD v2 AKTİF! MENÜ: %s  |  UÇMA: F2  |  DÜŞMAN: F3  |  GÜNDÜZ: F8",
                 CurrentMenuToggleKeyName());
             ShowToast(welcomeBuf, 0x00FF5FFFu, 4.5);
         }
