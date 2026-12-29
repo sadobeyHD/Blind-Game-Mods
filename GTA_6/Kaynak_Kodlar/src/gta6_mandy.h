@@ -66,6 +66,20 @@ namespace sado_mandy
         return -2;
     }
 
+    inline int FindFreePassengerSeat(const Vehicle& veh)
+    {
+        if (!veh.valid() || ENTITY::DOES_ENTITY_EXIST(veh) == FALSE) return -2;
+        int maxPass = VEHICLE::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(veh);
+        if (maxPass <= 0) return -2;
+        if (maxPass > 12) maxPass = 12;
+        for (int s = 0; s < maxPass; ++s)
+        {
+            if (VEHICLE::IS_VEHICLE_SEAT_FREE(veh, s) != FALSE)
+                return s;
+        }
+        return -2;
+    }
+
     inline void SetHiddenPed(const Ped& p, bool hideIt)
     {
         if (!PedExists(p)) return;
@@ -256,6 +270,9 @@ namespace sado_mandy
     public:
         Ped companionPed{};
         double lastCompanionFollow = 0.0;
+        double lastCompanionVehOrder = 0.0;
+        double companionVehWaitStart = 0.0;
+        Vehicle lastTargetVeh{};
 
         Ped hiddenOriginalPed{};
         uint32_t hiddenOriginalChar = 0u; // kPersCharLucia veya kPersCharJason
@@ -306,10 +323,21 @@ namespace sado_mandy
             if (IsCompanionAlive())
             {
                 TASK::CLEAR_PED_TASKS_IMMEDIATELY(companionPed, FALSE, FALSE);
-                ENTITY::SET_ENTITY_COORDS_NO_OFFSET(companionPed, sp, FALSE, FALSE, FALSE, -1.0f);
-                ENTITY::SET_ENTITY_HEADING(companionPed, faceHeading);
+                Vehicle myVeh = PED::GET_VEHICLE_PED_IS_USING(me, FALSE);
+                int freeSeat = (myVeh.valid() && ENTITY::DOES_ENTITY_EXIST(myVeh) != FALSE) ? FindFreePassengerSeat(myVeh) : -2;
+                if (freeSeat >= 0)
+                {
+                    PED::SET_PED_INTO_VEHICLE(companionPed, myVeh, freeSeat);
+                }
+                else
+                {
+                    ENTITY::SET_ENTITY_COORDS_NO_OFFSET(companionPed, sp, FALSE, FALSE, FALSE, -1.0f);
+                    ENTITY::SET_ENTITY_HEADING(companionPed, faceHeading);
+                }
                 ENTITY::SET_ENTITY_VISIBLE(companionPed, TRUE);
                 lastCompanionFollow = 0.0;
+                lastCompanionVehOrder = 0.0;
+                companionVehWaitStart = 0.0;
                 return 2;
             }
 
@@ -347,8 +375,17 @@ namespace sado_mandy
             PED::SET_PED_KEEP_TASK(spawned, FALSE);
             EnableSocialInteraction(spawned, true, me);
 
+            // Eger oyuncu cagirirken zaten aractaysa dogrudan yan koltuga oturt
+            Vehicle myVeh = PED::GET_VEHICLE_PED_IS_USING(me, FALSE);
+            int freeSeat = (myVeh.valid() && ENTITY::DOES_ENTITY_EXIST(myVeh) != FALSE) ? FindFreePassengerSeat(myVeh) : -2;
+            if (freeSeat >= 0)
+                PED::SET_PED_INTO_VEHICLE(spawned, myVeh, freeSeat);
+
             companionPed = spawned;
             lastCompanionFollow = 0.0;
+            lastCompanionVehOrder = 0.0;
+            companionVehWaitStart = 0.0;
+            lastTargetVeh = Vehicle{};
             return 1;
         }
 
@@ -619,45 +656,128 @@ namespace sado_mandy
                 }
             }
 
-            // Yanina cagirilan Mandy arkadasinin takip bakimi
+            // Yanina cagirilan Mandy arkadasinin takip & araca binme/inme bakimi
             if (companionPed.valid())
             {
                 if (!PedExists(companionPed) || PedDead(companionPed))
                 {
                     companionPed = Ped{};
+                    lastTargetVeh = Vehicle{};
+                    companionVehWaitStart = 0.0;
                 }
-                else if ((now - lastCompanionFollow) >= 1.5)
+                else if ((now - lastCompanionFollow) >= 0.8)
                 {
                     // Iletisimi (GREET / TAUNT) asla bloklama!
                     PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(companionPed, FALSE);
-                    bool meInVeh = (PED::IS_PED_IN_ANY_VEHICLE(me, FALSE, FALSE, FALSE) != FALSE);
-                    Entity interactTarget{};
-                    bool interactingWithHer = (PLAYER::GET_PLAYER_INTERACTION_TARGET_ENTITY(0, reinterpret_cast<Any>(&interactTarget), FALSE, FALSE) != FALSE && interactTarget == companionPed);
-                    if (!meInVeh && !interactingWithHer)
+
+                    Vehicle myVeh = PED::GET_VEHICLE_PED_IS_USING(me, FALSE);
+                    bool meInVeh = (myVeh.valid() && ENTITY::DOES_ENTITY_EXIST(myVeh) != FALSE &&
+                                    PED::IS_PED_IN_ANY_VEHICLE(me, FALSE, FALSE, FALSE) != FALSE);
+                    Vehicle herVeh = PED::GET_VEHICLE_PED_IS_USING(companionPed, FALSE);
+                    bool herInVeh = (herVeh.valid() && ENTITY::DOES_ENTITY_EXIST(herVeh) != FALSE &&
+                                     PED::IS_PED_IN_ANY_VEHICLE(companionPed, FALSE, FALSE, FALSE) != FALSE);
+
+                    if (meInVeh)
                     {
-                        Vector3 mp = ENTITY::GET_ENTITY_COORDS(me, TRUE);
-                        Vector3 cp = ENTITY::GET_ENTITY_COORDS(companionPed, TRUE);
-                        float dx = mp.x - cp.x, dy = mp.y - cp.y, dz = mp.z - cp.z;
-                        float distSq = dx * dx + dy * dy + dz * dz;
-                        if (distSq > 2304.0f) // >48m -> yanina isinla
+                        bool inSameVeh = (PED::IS_PED_IN_VEHICLE(companionPed, myVeh, FALSE, FALSE, FALSE) != FALSE);
+                        if (inSameVeh)
                         {
-                            float hdg = ENTITY::GET_ENTITY_HEADING(me);
-                            float rad = hdg * 0.01745329252f;
-                            Vector3 tp{
-                                mp.x + std::sin(rad) * 2.2f + std::cos(rad) * 1.2f,
-                                mp.y - std::cos(rad) * 2.2f + std::sin(rad) * 1.2f,
-                                mp.z + 0.10f,
-                                0.0f
-                            };
-                            ENTITY::SET_ENTITY_COORDS_NO_OFFSET(companionPed, tp, FALSE, FALSE, FALSE, -1.0f);
+                            companionVehWaitStart = 0.0;
+                            lastTargetVeh = myVeh;
                             lastCompanionFollow = now;
                         }
-                        else if (distSq > 49.0f) // >7m -> takip et (yakindayken diyalogu bolme)
+                        else
                         {
-                            TASK::TASK_FOLLOW_TO_OFFSET_OF_ENTITY(
-                                companionPed, me, Vector3{ 1.4f, -1.5f, 0.0f, 0.0f },
-                                2.4f, -1, 2.0f, TRUE, TRUE, FALSE, FALSE, FALSE);
+                            int freeSeat = FindFreePassengerSeat(myVeh);
+                            if (freeSeat >= 0)
+                            {
+                                if (lastTargetVeh != myVeh)
+                                {
+                                    lastTargetVeh = myVeh;
+                                    companionVehWaitStart = now;
+                                    lastCompanionVehOrder = 0.0;
+                                }
+                                else if (companionVehWaitStart <= 0.0)
+                                {
+                                    companionVehWaitStart = now;
+                                }
+
+                                Vector3 vp = ENTITY::GET_ENTITY_COORDS(myVeh, TRUE);
+                                Vector3 cp = ENTITY::GET_ENTITY_COORDS(companionPed, TRUE);
+                                float dx = vp.x - cp.x, dy = vp.y - cp.y, dz = vp.z - cp.z;
+                                float distSq = dx * dx + dy * dy + dz * dz;
+                                float vehSpeed = ENTITY::GET_ENTITY_SPEED(myVeh);
+
+                                // Uzaklastiysa, arac hizlandiysa veya 9 sn icinde binemediyse direkt yan koltuga oturt
+                                bool shouldWarp = (distSq > 784.0f) ||
+                                                  (vehSpeed > 6.5f && distSq > 49.0f) ||
+                                                  ((now - companionVehWaitStart) >= 9.0);
+                                if (shouldWarp)
+                                {
+                                    TASK::CLEAR_PED_TASKS_IMMEDIATELY(companionPed, FALSE, FALSE);
+                                    PED::SET_PED_INTO_VEHICLE(companionPed, myVeh, freeSeat);
+                                    companionVehWaitStart = 0.0;
+                                    lastCompanionVehOrder = now;
+                                }
+                                else if ((now - lastCompanionVehOrder) >= 3.2)
+                                {
+                                    // Yakin mesafede normal kosup on yolcu koltuguna binsin
+                                    if (herInVeh && herVeh != myVeh)
+                                        TASK::TASK_LEAVE_VEHICLE(companionPed, herVeh, 0, Entity{}, 0, 0);
+                                    else
+                                        TASK::TASK_ENTER_VEHICLE(companionPed, myVeh, 10000, freeSeat, 2.0f, 1);
+                                    lastCompanionVehOrder = now;
+                                }
+                            }
                             lastCompanionFollow = now;
+                        }
+                    }
+                    else
+                    {
+                        lastTargetVeh = Vehicle{};
+                        companionVehWaitStart = 0.0;
+
+                        if (herInVeh)
+                        {
+                            // Oyuncu aractan indi -> Mandy de aractan insin
+                            if ((now - lastCompanionVehOrder) >= 2.2)
+                            {
+                                TASK::TASK_LEAVE_VEHICLE(companionPed, herVeh, 0, Entity{}, 0, 0);
+                                lastCompanionVehOrder = now;
+                            }
+                            lastCompanionFollow = now;
+                        }
+                        else
+                        {
+                            Entity interactTarget{};
+                            bool interactingWithHer = (PLAYER::GET_PLAYER_INTERACTION_TARGET_ENTITY(0, reinterpret_cast<Any>(&interactTarget), FALSE, FALSE) != FALSE && interactTarget == companionPed);
+                            if (!interactingWithHer)
+                            {
+                                Vector3 mp = ENTITY::GET_ENTITY_COORDS(me, TRUE);
+                                Vector3 cp = ENTITY::GET_ENTITY_COORDS(companionPed, TRUE);
+                                float dx = mp.x - cp.x, dy = mp.y - cp.y, dz = mp.z - cp.z;
+                                float distSq = dx * dx + dy * dy + dz * dz;
+                                if (distSq > 2304.0f) // >48m -> yanina isinla
+                                {
+                                    float hdg = ENTITY::GET_ENTITY_HEADING(me);
+                                    float rad = hdg * 0.01745329252f;
+                                    Vector3 tp{
+                                        mp.x + std::sin(rad) * 2.2f + std::cos(rad) * 1.2f,
+                                        mp.y - std::cos(rad) * 2.2f + std::sin(rad) * 1.2f,
+                                        mp.z + 0.10f,
+                                        0.0f
+                                    };
+                                    ENTITY::SET_ENTITY_COORDS_NO_OFFSET(companionPed, tp, FALSE, FALSE, FALSE, -1.0f);
+                                    lastCompanionFollow = now;
+                                }
+                                else if (distSq > 49.0f && (now - lastCompanionFollow) >= 1.5) // >7m -> takip et
+                                {
+                                    TASK::TASK_FOLLOW_TO_OFFSET_OF_ENTITY(
+                                        companionPed, me, Vector3{ 1.4f, -1.5f, 0.0f, 0.0f },
+                                        2.4f, -1, 2.0f, TRUE, TRUE, FALSE, FALSE, FALSE);
+                                    lastCompanionFollow = now;
+                                }
+                            }
                         }
                     }
                 }
