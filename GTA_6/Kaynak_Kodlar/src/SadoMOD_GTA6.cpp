@@ -23,6 +23,7 @@
 #include "gta6_noclip.h"
 #include "gta6_super_jump.h"
 #include "gta6_style.h"
+#include "gta6_mandy.h"
 #include "gta6_menu_sounds.h"
 
 namespace
@@ -75,8 +76,8 @@ namespace
     constexpr ULONGLONG kScanIntervalMs = 350;
     constexpr double kHostileMemorySec = 4.0;
     constexpr int kMenuItemCount = 12;
-    constexpr int kPlayerMenuItemCount = 13;
-    constexpr int kVisualMenuItemCount = 8;
+    constexpr int kPlayerMenuItemCount = 14;
+    constexpr int kVisualMenuItemCount = 11;
     constexpr int kFlyMenuItemCount = 3;
     constexpr int kWeatherMenuItemCount = 15;
     constexpr int kBodyShapeMenuItemCount = 16;
@@ -198,9 +199,6 @@ namespace
     bool g_GodModeEnabled     = true;   // Karakter Olumsuzlugu + Dusmeme + Sinirsiz Dayaniklilik
     bool g_VehicleGodRepairEnabled = false; // Arac Tamiri & Hasarsizlik (Acik=hasar almaz, Kapali=hasar alir)
     bool g_FirstPersonEnabled = false;  // F4: 1. Sahis Kamera Modu (Yaya)
-    int  g_WeaponHandIndex    = 0;      // 0=Sag El, 1=Sol El
-    bool g_PendingApplyWeaponHand = false;
-    uint32_t g_LastAutoHandWep = 0;
     bool g_InfiniteAmmoEnabled = true;  // Sinirsiz Sarjor / Mermi
     bool g_NeverWantedEnabled = true;   // Polis Aranmasi Kapali (true=Aranma Yok, false=Normal Aranma)
     bool g_FlyModeEnabled     = false;  // F2: Serbest Ucma Modu (Noclip)
@@ -385,6 +383,14 @@ namespace
     bool g_PendingClearBodyguards = false;
     bool g_PendingReequipBodyguards = false;
     double g_LastBodyguardMaintTime = 0.0;
+
+    // Mandy (cs_mandy): Yanina Cagirma (Oyuncu) + Karaktere Donusum (Gorunum)
+    sado_mandy::Engine g_MandyEngine;
+    bool g_PendingSpawnMandy = false;
+    bool g_PendingDismissMandy = false;
+    int  g_PendingMandyTransform = 0; // 0=Yok, 1=Mandy'ye Donus, 2=Lucia/Jason/Onceki'ye Don
+    int  g_MandyReturnCharMode = 0;   // 0=Onceki (Otomatik), 1=Lucia, 2=Jason
+    bool g_CachedIsMandy = false;
 
     // Para Cekme / Banka Islemleri (ViceHook Build 1.0.2.1 moneyGet / moneyAdd / addStoryCash)
     int  g_MoneyAmountIdx = 3; // Varsayilan: $50.000
@@ -731,7 +737,6 @@ namespace
         std::fprintf(f, "super_jump=%d\n", g_SuperJumpIndex);
         std::fprintf(f, "super_jump_explosive=%d\n", g_SuperJumpExplosive ? 1 : 0);
         std::fprintf(f, "guard_weapon=%d\n", g_BodyguardWeaponIdx);
-        std::fprintf(f, "weapon_hand=%d\n", g_WeaponHandIndex);
         std::fclose(f);
     }
 
@@ -805,7 +810,6 @@ namespace
                 else if (std::strcmp(key, "super_jump") == 0) g_SuperJumpIndex = std::clamp(val, 0, 6);
                 else if (std::strcmp(key, "super_jump_explosive") == 0) g_SuperJumpExplosive = (val != 0);
                 else if (std::strcmp(key, "guard_weapon") == 0) g_BodyguardWeaponIdx = std::clamp(val, 0, 4);
-                else if (std::strcmp(key, "weapon_hand") == 0) g_WeaponHandIndex = std::clamp(val, 0, 1);
             }
         }
         std::fclose(f);
@@ -867,7 +871,7 @@ namespace
     bool IsDebouncedToggleKey(DWORD key)
     {
         return key == VK_F1 || key == VK_F5 || key == VK_F2 || key == VK_F3 ||
-               key == VK_F4 || key == VK_F8;
+               key == VK_F4 || key == VK_F7 || key == VK_F8;
     }
 
     void OnKeyboardMessage(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow)
@@ -918,7 +922,7 @@ namespace
         if (!gameInView())
             return;
         const int watchKeys[] = {
-            VK_F1, VK_F2, VK_F3, VK_F4, VK_F5, VK_F8,
+            VK_F1, VK_F2, VK_F3, VK_F4, VK_F5, VK_F7, VK_F8,
             VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT, VK_RETURN, VK_BACK, VK_ESCAPE,
             VK_NUMPAD8, VK_NUMPAD2, VK_NUMPAD4, VK_NUMPAD6, VK_NUMPAD5, VK_NUMPAD0
         };
@@ -1094,36 +1098,9 @@ namespace
         return static_cast<uint32_t>(out[0]);
     }
 
-    uint32_t GetAnyHeldWeaponSafe(const Ped& p, int* outAttachPoint = nullptr)
-    {
-        const uint32_t unarmed = Joaat("WEAPON_UNARMED");
-        int primaryFirst = (g_WeaponHandIndex == 1) ? 1 : 0;
-        int secondTry    = 1 - primaryFirst;
-        uint32_t w = GetCurrentWeaponSafe(p, primaryFirst);
-        if (w != 0 && w != unarmed)
-        {
-            if (outAttachPoint) *outAttachPoint = primaryFirst;
-            return w;
-        }
-        w = GetCurrentWeaponSafe(p, secondTry);
-        if (w != 0 && w != unarmed)
-        {
-            if (outAttachPoint) *outAttachPoint = secondTry;
-            return w;
-        }
-        w = WEAPON::_GET_PED_CURRENT_HELD_WEAPON(p);
-        if (w != 0 && w != unarmed)
-        {
-            if (outAttachPoint) *outAttachPoint = 0;
-            return w;
-        }
-        if (outAttachPoint) *outAttachPoint = 0;
-        return 0;
-    }
-
     void FillCurrentAmmoSafe(const Ped& p)
     {
-        uint32_t w = GetAnyHeldWeaponSafe(p);
+        uint32_t w = GetCurrentWeaponSafe(p);
         if (w == 0 || w == Joaat("WEAPON_UNARMED"))
             return;
         uint32_t ammoType = WEAPON::GET_PED_AMMO_TYPE_FROM_WEAPON(p, w);
@@ -3472,6 +3449,8 @@ namespace
                 continue;
             if (IsOwnBodyguard(p))
                 continue;
+            if (g_MandyEngine.IsCompanionPed(p) || g_MandyEngine.IsHiddenOriginalPed(p))
+                continue;
 
             if (IsHostileEnemy(p, me, wanted, now))
                 g_CachedEnemies.push_back(CachedEnemy{ p, d });
@@ -3588,7 +3567,7 @@ namespace
         if (PLAYER::IS_PLAYER_FREE_AIMING(playerIdx) != FALSE ||
             PLAYER::IS_PLAYER_TARGETTING_ANYTHING(playerIdx) != FALSE)
             return true;
-        uint32_t w = GetAnyHeldWeaponSafe(me);
+        uint32_t w = GetCurrentWeaponSafe(me);
         return (w != 0 && w != Joaat("WEAPON_UNARMED"));
     }
 
@@ -4626,39 +4605,42 @@ namespace
             SetFirstPersonCamera(me, !g_FirstPersonEnabled, true);
             return;
         case 4:
-            g_WeaponHandIndex = (g_WeaponHandIndex + dir + 2) % 2;
-            g_PendingApplyWeaponHand = true;
-            g_LastAutoHandWep = 0;
-            break;
-        case 5:
             g_SuperJumpIndex = (g_SuperJumpIndex + dir + 7) % 7;
             if (g_SuperJumpIndex == 0)
                 g_SuperJumpEngine.Shutdown(g_GodModeEnabled);
             break;
-        case 6:
+        case 5:
             g_SuperJumpExplosive = !g_SuperJumpExplosive;
             break;
-        case 7:
+        case 6:
             g_BodyguardWeaponIdx = (g_BodyguardWeaponIdx + dir + kGuardWeaponCount) % kGuardWeaponCount;
             if (!g_Bodyguards.empty())
                 g_PendingReequipBodyguards = true;
             break;
-        case 8:
+        case 7:
             if (dir > 0)
                 g_PendingSpawnBodyguard = true;
             return;
-        case 9:
+        case 8:
             if (dir > 0)
                 g_PendingClearBodyguards = true;
             return;
+        case 9:
+            if (dir > 0)
+                g_PendingSpawnMandy = true;
+            return;
         case 10:
-            g_MoneyAmountIdx = (g_MoneyAmountIdx + dir + 8) % 8;
+            if (dir > 0)
+                g_PendingDismissMandy = true;
             return;
         case 11:
+            g_MoneyAmountIdx = (g_MoneyAmountIdx + dir + 8) % 8;
+            return;
+        case 12:
             if (dir > 0)
                 g_PendingMoneyOp = 1;
             return;
-        case 12:
+        case 13:
             if (dir > 0)
                 g_PendingMoneyOp = 2;
             return;
@@ -4673,27 +4655,37 @@ namespace
         switch (index)
         {
         case 0:
+            g_PendingMandyTransform = g_CachedIsMandy ? 2 : 1;
+            return;
+        case 1:
+            g_MandyReturnCharMode = (g_MandyReturnCharMode + dir + 3) % 3;
+            return;
+        case 2:
+            if (dir > 0)
+                g_PendingMandyTransform = 2;
+            return;
+        case 3:
             g_EspEnabled = !g_EspEnabled;
             break;
-        case 1:
+        case 4:
             g_EnemyVisualStyle = (g_EnemyVisualStyle + dir + 5) % 5;
             break;
-        case 2:
+        case 5:
             g_EnemyColorIndex = (g_EnemyColorIndex + dir + 5) % 5;
             break;
-        case 3:
+        case 6:
             g_EnemyAlphaIndex = (g_EnemyAlphaIndex + dir + 4) % 4;
             break;
-        case 4:
+        case 7:
             g_CrosshairStyle = (g_CrosshairStyle + dir + 6) % 6;
             break;
-        case 5:
+        case 8:
             g_CrosshairSize = (g_CrosshairSize + dir + 4) % 4;
             break;
-        case 6:
+        case 9:
             g_CrosshairColor = (g_CrosshairColor + dir + 5) % 5;
             break;
-        case 7:
+        case 10:
             g_CrosshairAlwaysOn = !g_CrosshairAlwaysOn;
             break;
         default:
@@ -4860,13 +4852,7 @@ namespace
             *outDesc = "Yaya iken birinci şahıs (FPS) kamera açısını açar veya kapatır. Oyun içinde F4 ile de geçiş yapabilirsiniz.";
             setBool(g_FirstPersonEnabled);
             break;
-        case 4:
-            *outLabel = "Silah Eli (Sağ / Sol)";
-            *outDesc = "Tek elli silahları sağ veya sol elde tutar (1. ve 3. şahıs). Çift elli silahlarda omuz/taraf değiştirir (X).";
-            std::snprintf(outVal, valCap, "%s", (g_WeaponHandIndex == 1) ? "‹ Sol El ›" : "‹ Sağ El ›");
-            *outCol = (g_WeaponHandIndex == 1) ? 0x2EE88AFFu : 0x38BDF8FFu;
-            break;
-        case 5: {
+        case 4: {
             static const char* const kJumps[7] = { "‹ Kapalı ›", "‹ 3m ›", "‹ 5m ›", "‹ 8m ›", "‹ 12m ›", "‹ 20m ›", "‹ 30m ›" };
             *outLabel = "Yüksek Zıplama";
             *outDesc = "Süper zıplama yüksekliğini seçin (3m – 30m). İnişte düşme hasarı ve ragdoll korumalıdır.";
@@ -4874,12 +4860,12 @@ namespace
             *outCol = (g_SuperJumpIndex > 0) ? 0x2EE88AFFu : 0x94A3B8FFu;
             break;
         }
-        case 6:
+        case 5:
             *outLabel = "Patlayıcı İniş (Zıplama)";
             *outDesc = "Yüksek zıplamadan yere indiğinizde etrafta şok patlaması oluşturur (size zarar vermez).";
             setBool(g_SuperJumpExplosive);
             break;
-        case 7: {
+        case 6: {
             static const char* const kWeps[5] = {
                 "‹ Taarruz Tüfeği ›",
                 "‹ Hafif Makineli ›",
@@ -4893,7 +4879,7 @@ namespace
             *outCol = 0xFBBF24FFu;
             break;
         }
-        case 8: {
+        case 7: {
             int alive = CountAliveBodyguards();
             *outLabel = "Silahlı Koruma Çağır";
             *outDesc = "Sizi takip eden ve düşmanlara ateş eden silahlı koruma çağırır (en fazla 3 koruma).";
@@ -4901,13 +4887,27 @@ namespace
             *outCol = (alive < kMaxBodyguards) ? 0x00E599FFu : 0xFBBF24FFu;
             break;
         }
-        case 9:
+        case 8:
             *outLabel = "Korumaları Gönder";
             *outDesc = "Çağrılmış tüm silahlı korumaları gruptan çıkarır ve sahneden kaldırır.";
             std::snprintf(outVal, valCap, "⏎ GÖNDER");
             *outCol = 0xFF7B7BFFu;
             break;
-        case 10: {
+        case 9: {
+            bool alive = g_MandyEngine.IsCompanionAlive();
+            *outLabel = "Mandy'yi Yanına Çağır";
+            *outDesc = "Mandy karakterini (cs_mandy) hemen yanınıza çağırır; sizi takip eder ve araçlara biner.";
+            std::snprintf(outVal, valCap, "%s", alive ? "⏎ YANINA GETİR" : "+ ÇAĞIR");
+            *outCol = alive ? 0xF472B6FFu : 0x00E599FFu;
+            break;
+        }
+        case 10:
+            *outLabel = "Mandy'yi Gönder";
+            *outDesc = "Yanınıza çağırdığınız Mandy karakterini sahneden kaldırır.";
+            std::snprintf(outVal, valCap, "⏎ GÖNDER");
+            *outCol = g_MandyEngine.IsCompanionAlive() ? 0xFF7B7BFFu : 0x94A3B8FFu;
+            break;
+        case 11: {
             static char sMoneyDesc[192] = {};
             char wBuf[32] = {}, bBuf[32] = {}, sBuf[32] = {};
             FormatMoneyTr(g_CachedWalletMoney, wBuf, sizeof(wBuf));
@@ -4926,13 +4926,13 @@ namespace
             *outCol = 0xFBBF24FFu;
             break;
         }
-        case 11:
+        case 12:
             *outLabel = "Cüzdana Para Çek (Nakit)";
             *outDesc = "ATM'ye gitmeden seçili tutarı anında elindeki nakit cüzdana aktarır (gerçek oyun işlemi).";
             std::snprintf(outVal, valCap, "⏎ NAKİT ÇEK");
             *outCol = 0x2EE88AFFu;
             break;
-        case 12:
+        case 13:
             *outLabel = "Bankaya Para Yatır (BuckMe)";
             *outDesc = "Seçili tutarı doğrudan BuckMe banka hesabına yatırır.";
             std::snprintf(outVal, valCap, "⏎ YATIR");
@@ -4956,11 +4956,32 @@ namespace
         switch (index)
         {
         case 0:
+            *outLabel = "Mandy'ye Dönüş";
+            *outDesc = "Açıkken Mandy olarak oynarsınız (Kıyafet, Stil ve Vücut ayarları uygulanabilir); kapalıyken seçili ana karaktere döner.";
+            setBool(g_CachedIsMandy);
+            break;
+        case 1: {
+            static const char* const v[] = { "‹ Önceki Karakter ›", "‹ Lucia ›", "‹ Jason ›" };
+            *outLabel = "Dönüş Karakteri";
+            *outDesc = "Mandy'yi kapattığınızda veya geçiş yaptığınızda dönülecek ana karakteri seçin (Sol / Sağ).";
+            std::snprintf(outVal, valCap, "%s", v[std::clamp(g_MandyReturnCharMode, 0, 2)]);
+            *outCol = (g_MandyReturnCharMode == 1) ? 0xF472B6FFu : (g_MandyReturnCharMode == 2 ? 0x60A5FAFFu : 0x38BDF8FFu);
+            break;
+        }
+        case 2: {
+            static const char* const kGo[] = { "⏎ ÖNCEKİNE DÖN", "⏎ LUCIA'YA GEÇ", "⏎ JASON'A GEÇ" };
+            *outLabel = "Ana Karaktere Geç";
+            *outDesc = "Seçili ana karaktere (Lucia veya Jason) anında geri döner / geçiş yapar.";
+            std::snprintf(outVal, valCap, "%s", kGo[std::clamp(g_MandyReturnCharMode, 0, 2)]);
+            *outCol = 0x2EE88AFFu;
+            break;
+        }
+        case 3:
             *outLabel = "Düşman İşaretçi (F3)";
             *outDesc = "Sadece saldıran düşmanları işaretler (sivil ve hayvanları atlar).";
             setBool(g_EspEnabled);
             break;
-        case 1: {
+        case 4: {
             static const char* const v[] = {
                 "‹ Vücut Dolgu ›",
                 "‹ Kalın + Ok ›",
@@ -4974,7 +4995,7 @@ namespace
             *outCol = 0x38BDF8FFu;
             break;
         }
-        case 2: {
+        case 5: {
             static const char* const v[] = { "‹ Kırmızı ›", "‹ Sarı ›", "‹ Turkuaz ›", "‹ Pembe ›", "‹ Beyaz ›" };
             *outLabel = "İşaret Rengi";
             *outDesc = "Düşman işaretçi ve 3D ışık rengini değiştirir.";
@@ -4982,7 +5003,7 @@ namespace
             *outCol = 0x38BDF8FFu;
             break;
         }
-        case 3: {
+        case 6: {
             static const char* const v[] = { "‹ %25 ›", "‹ %50 ›", "‹ %75 ›", "‹ %100 ›" };
             *outLabel = "Dolgu Saydamlığı";
             *outDesc = "Düşman dolgusunun saydamlık oranını ayarlar.";
@@ -4990,15 +5011,15 @@ namespace
             *outCol = 0x38BDF8FFu;
             break;
         }
-        case 4: {
+        case 7: {
             static const char* const v[] = { "‹ Daire ›", "‹ Artı (+) ›", "‹ Daire+Artı ›", "‹ Nokta ›", "‹ T-Stil ›", "‹ Kapalı ›" };
-            *outLabel = "Nişangah";
-            *outDesc = "Ekran ortası nişangah stili (Sol / Sağ ok ile değiştir).";
+            *outLabel = "Nişangah (F7)";
+            *outDesc = "Ekran ortası nişangah stili (Oyun içinde F7'ye basarak stiller arasında gezip kapatabilirsiniz).";
             std::snprintf(outVal, valCap, "%s", v[std::clamp(g_CrosshairStyle, 0, 5)]);
-            *outCol = 0x38BDF8FFu;
+            *outCol = (g_CrosshairStyle == 5) ? 0x94A3B8FFu : 0x38BDF8FFu;
             break;
         }
-        case 5: {
+        case 8: {
             static const char* const v[] = { "‹ Normal ›", "‹ Büyük ›", "‹ Çok Büyük ›", "‹ Dev ›" };
             *outLabel = "Nişangah Boyutu";
             *outDesc = "Nişangah büyüklüğünü ve çizgi kalınlığını ayarlar.";
@@ -5006,7 +5027,7 @@ namespace
             *outCol = 0x38BDF8FFu;
             break;
         }
-        case 6: {
+        case 9: {
             static const char* const v[] = { "‹ Yeşil ›", "‹ Sarı ›", "‹ Turkuaz ›", "‹ Beyaz ›", "‹ Kırmızı ›" };
             *outLabel = "Nişangah Rengi";
             *outDesc = "Yüksek kontrastlı nişangah rengi seçer.";
@@ -5014,7 +5035,7 @@ namespace
             *outCol = 0x38BDF8FFu;
             break;
         }
-        case 7:
+        case 10:
             *outLabel = "Nişangah Modu";
             *outDesc = "Her zaman görünür veya sadece silah elde/nişan alırken.";
             std::snprintf(outVal, valCap, "%s", g_CrosshairAlwaysOn ? "‹ Her Zaman ›" : "‹ Sadece Silah ›");
@@ -6402,95 +6423,8 @@ namespace
             ShowToast("[SadoMOD] SİLAH BIRAKMA BU OYUN SÜRÜMÜNDE DESTEKLENMİYOR!", 0xFF5A5AFFu);
             return;
         }
-        int heldPt = 0;
-        GetAnyHeldWeaponSafe(me, &heldPt);
-        vh::invoke<Entity>(kNidMakePedDropWeapon, me, TRUE, heldPt, FALSE, FALSE);
-        g_LastAutoHandWep = 0;
+        vh::invoke<Entity>(kNidMakePedDropWeapon, me, TRUE, 0, FALSE, FALSE);
         ShowToast("[SadoMOD] ELİNİZDEKİ SİLAH BIRAKILDI! ARTIK YENİ SİLAH ALABİLİRSİNİZ.", 0x2EE88AFFu, 3.6);
-    }
-
-    void ApplyWeaponHandFiber(const Ped& me, bool showToast)
-    {
-        if (!SafeExists(me) || IsPedDeadOrDown(me))
-            return;
-        const bool wantLeft = (g_WeaponHandIndex == 1);
-        const uint32_t unarmed = Joaat("WEAPON_UNARMED");
-        int curPt = 0;
-        uint32_t curWep = GetAnyHeldWeaponSafe(me, &curPt);
-        if (curWep == 0 || curWep == unarmed)
-        {
-            if (showToast)
-            {
-                ShowToast(wantLeft
-                    ? "[SadoMOD v2] SİLAH ELİ: SOL EL (Silah çekince otomatik uygulanır)"
-                    : "[SadoMOD v2] SİLAH ELİ: SAĞ EL",
-                    wantLeft ? 0x2EE88AFFu : 0x38BDF8FFu);
-            }
-            return;
-        }
-
-        const bool isTwoHanded = (WEAPON::_IS_WEAPON_TWO_HANDED(curWep) != FALSE);
-        const int targetPt = wantLeft ? 1 : 0;
-        const int otherPt  = 1 - targetPt;
-
-        if (!isTwoHanded)
-        {
-            if (curPt != targetPt)
-            {
-                WEAPON::SET_CURRENT_PED_WEAPON(me, unarmed, TRUE, otherPt, FALSE, FALSE, 4);
-                WEAPON::SET_CURRENT_PED_WEAPON(me, curWep, TRUE, targetPt, FALSE, FALSE, 4);
-                WEAPON::_SET_PED_WEAPON_ATTACH_POINT_VISIBILITY(me, targetPt, TRUE);
-                WAIT(45);
-                uint32_t checkWep = GetCurrentWeaponSafe(me, targetPt);
-                if (checkWep == 0 || checkWep == unarmed)
-                {
-                    // Bu silah sol el slotunu kabul etmiyorsa kaybolmasin: sag elde tut + omuz degistir
-                    WEAPON::SET_CURRENT_PED_WEAPON(me, curWep, TRUE, 0, FALSE, FALSE, 4);
-                    WEAPON::_SET_PED_WEAPON_ATTACH_POINT_VISIBILITY(me, 0, TRUE);
-                    for (int i = 0; i < 3; ++i)
-                    {
-                        PAD::SET_CONTROL_VALUE_NEXT_FRAME(0, Joaat("INPUT_SWITCH_SHOULDER"), 1.0f);
-                        WAIT(0);
-                    }
-                    g_LastAutoHandWep = curWep;
-                    if (showToast)
-                        ShowToast("[SadoMOD v2] BU SİLAHTA OMUZ TARAFINA GEÇİLDİ (Nişan alırken X ile de değişir)", 0xFBBF24FFu, 3.6);
-                    return;
-                }
-            }
-            FillCurrentAmmoSafe(me);
-            g_LastAutoHandWep = curWep;
-            if (showToast)
-            {
-                ShowToast(wantLeft
-                    ? "[SadoMOD v2] SİLAH ELİ: SOL EL"
-                    : "[SadoMOD v2] SİLAH ELİ: SAĞ EL",
-                    wantLeft ? 0x2EE88AFFu : 0x38BDF8FFu);
-            }
-        }
-        else
-        {
-            // Cift elli silahlarda (tufek/pompali/keskin nisanci) RAGE 9 sol el slotunu desteklemez;
-            // silahi dusurmeden omuz/taraf degisimi (INPUT_SWITCH_SHOULDER) tetikle
-            if (curPt != 0)
-            {
-                WEAPON::SET_CURRENT_PED_WEAPON(me, unarmed, TRUE, 1, FALSE, FALSE, 4);
-                WEAPON::SET_CURRENT_PED_WEAPON(me, curWep, TRUE, 0, FALSE, FALSE, 4);
-            }
-            for (int i = 0; i < 3; ++i)
-            {
-                PAD::SET_CONTROL_VALUE_NEXT_FRAME(0, Joaat("INPUT_SWITCH_SHOULDER"), 1.0f);
-                WAIT(0);
-            }
-            g_LastAutoHandWep = curWep;
-            if (showToast)
-            {
-                ShowToast(wantLeft
-                    ? "[SadoMOD v2] SİLAH ELİ: SOL (Çift elli silahta omuz değiştirildi; nişanda X ile de değişir)"
-                    : "[SadoMOD v2] SİLAH ELİ: SAĞ (Çift elli silahta omuz değiştirildi; nişanda X ile de değişir)",
-                    wantLeft ? 0x2EE88AFFu : 0x38BDF8FFu, 3.8);
-            }
-        }
     }
 
     void GiveOrEquipWeaponFiber(int wepIdx, const Ped& me)
@@ -6500,26 +6434,10 @@ namespace
         if (!SafeExists(me) || IsPedDeadOrDown(me))
             return;
         const auto& w = kGta6Weapons[wepIdx];
-        auto equipPreferredHand = [&](uint32_t h) {
-            int pt = (g_WeaponHandIndex == 1 && WEAPON::_IS_WEAPON_TWO_HANDED(h) == FALSE) ? 1 : 0;
-            if (pt == 1)
-                WEAPON::SET_CURRENT_PED_WEAPON(me, Joaat("WEAPON_UNARMED"), TRUE, 0, FALSE, FALSE, 4);
-            else
-                WEAPON::SET_CURRENT_PED_WEAPON(me, Joaat("WEAPON_UNARMED"), TRUE, 1, FALSE, FALSE, 4);
-            WEAPON::SET_CURRENT_PED_WEAPON(me, h, TRUE, pt, FALSE, FALSE, 4);
-            if (pt == 1)
-            {
-                WAIT(40);
-                uint32_t chk = GetCurrentWeaponSafe(me, 1);
-                if (chk == 0 || chk == Joaat("WEAPON_UNARMED"))
-                    WEAPON::SET_CURRENT_PED_WEAPON(me, h, TRUE, 0, FALSE, FALSE, 4);
-            }
-            g_LastAutoHandWep = h;
-        };
         bool alreadyOwned = (WEAPON::HAS_PED_GOT_WEAPON(me, w.hash, 0, FALSE) != FALSE);
         if (alreadyOwned)
         {
-            equipPreferredHand(w.hash);
+            WEAPON::SET_CURRENT_PED_WEAPON(me, w.hash, TRUE, 0, FALSE, FALSE, 4);
             FillCurrentAmmoSafe(me);
             char msg[160] = {};
             std::snprintf(msg, sizeof(msg), "[SadoMOD] KUŞANILDI: %s", w.name);
@@ -6531,7 +6449,7 @@ namespace
         if (ok)
         {
             if (g_AutoEquipWeapon)
-                equipPreferredHand(w.hash);
+                WEAPON::SET_CURRENT_PED_WEAPON(me, w.hash, TRUE, 0, FALSE, FALSE, 4);
             FillCurrentAmmoSafe(me);
             char msg[160] = {};
             std::snprintf(msg, sizeof(msg), "[SadoMOD] SİLAH ALINDI: %s", w.name);
@@ -6804,8 +6722,8 @@ namespace
             break;
         case 1:
             *outLabel = "Hedef Karakter";
-            *outDesc = "Düzenlemek istediğiniz karakteri seçin (Lucia ve Jason ayrı ayrı ayarlanıp aynı anda uygulanır).";
-            std::snprintf(outVal, valCap, "%s", (c == 0) ? "‹ Lucia ›" : "‹ Jason ›");
+            *outDesc = "Düzenlemek istediğiniz karakteri seçin (Mandy açıkken Lucia/Mandy slotu doğrudan Mandy'ye uygulanır).";
+            std::snprintf(outVal, valCap, "%s", (c == 0) ? (g_CachedIsMandy ? "‹ Mandy (Lucia Slotu) ›" : "‹ Lucia ›") : "‹ Jason ›");
             *outCol = (c == 0) ? 0xF472B6FFu : 0x60A5FAFFu;
             break;
         case 2:
@@ -6995,13 +6913,14 @@ namespace
         if (index == 1)
         {
             *outLabel = "Karakter Filtresi";
-            *outDesc = "Mevcut karakteri otomatik algılar veya Jason / Lucia kıyafetlerini manuel seçtirir.";
+            *outDesc = "Mevcut karakteri (Mandy, Lucia, Jason) otomatik algılar veya kıyafet kataloğunu manuel seçtirir.";
             if (g_SuitGenderMode == 0)
-                std::snprintf(outVal, valCap, "‹ Otomatik (%s) ›", (g_SuitDetectedGender == sado_suits::GENDER_FEMALE) ? "Lucia" : "Jason");
+                std::snprintf(outVal, valCap, "‹ Otomatik (%s) ›",
+                    g_CachedIsMandy ? "Mandy" : ((g_SuitDetectedGender == sado_suits::GENDER_FEMALE) ? "Lucia" : "Jason"));
             else if (g_SuitGenderMode == 1)
                 std::snprintf(outVal, valCap, "‹ Jason (Erkek) ›");
             else
-                std::snprintf(outVal, valCap, "‹ Lucia (Kadın) ›");
+                std::snprintf(outVal, valCap, "‹ Lucia / Mandy (Kadın) ›");
             *outCol = (ResolveActiveSuitGender() == sado_suits::GENDER_FEMALE) ? 0xF472B6FFu : 0x60A5FAFFu;
             return;
         }
@@ -7144,13 +7063,14 @@ namespace
         if (index == 1)
         {
             *outLabel = "Karakter Filtresi";
-            *outDesc = "Oynadığınız karakteri otomatik algılar veya Jason / Lucia stillerini manuel seçtirir.";
+            *outDesc = "Oynadığınız karakteri (Mandy, Lucia, Jason) otomatik algılar veya stil kataloğunu manuel seçtirir.";
             if (g_StyleGenderMode == 0)
-                std::snprintf(outVal, valCap, "‹ Otomatik (%s) ›", (g_SuitDetectedGender == sado_suits::GENDER_FEMALE) ? "Lucia" : "Jason");
+                std::snprintf(outVal, valCap, "‹ Otomatik (%s) ›",
+                    g_CachedIsMandy ? "Mandy" : ((g_SuitDetectedGender == sado_suits::GENDER_FEMALE) ? "Lucia" : "Jason"));
             else if (g_StyleGenderMode == 1)
                 std::snprintf(outVal, valCap, "‹ Jason (Erkek) ›");
             else
-                std::snprintf(outVal, valCap, "‹ Lucia (Kadın) ›");
+                std::snprintf(outVal, valCap, "‹ Lucia / Mandy (Kadın) ›");
             *outCol = (ResolveActiveStyleGender() == sado_suits::GENDER_FEMALE) ? 0xF472B6FFu : 0x60A5FAFFu;
             return;
         }
@@ -7840,7 +7760,7 @@ namespace
         switch (catIdx)
         {
         case 0: return g_GodModeEnabled || g_VehicleGodRepairEnabled || g_NeverWantedEnabled ||
-                       g_FirstPersonEnabled || g_WeaponHandIndex == 1 || g_SuperJumpIndex > 0 || !g_Bodyguards.empty();
+                       g_FirstPersonEnabled || g_SuperJumpIndex > 0 || !g_Bodyguards.empty();
         case 1: return g_InfiniteAmmoEnabled;
         case 2: return g_BodyShapeEnabled;
         case 4: return g_ActiveHairColorHash != 0;
@@ -9591,6 +9511,7 @@ namespace
         blockGameKey(VK_F2);
         blockGameKey(VK_F3);
         blockGameKey(VK_F4);
+        blockGameKey(VK_F7);
         blockGameKey(VK_F8);
 
         if (ConsumeKeyJustPressed(menuVk))
@@ -9651,6 +9572,16 @@ namespace
                 PlayMenuSfx(wantOn ? sado_sfx::SFX_ON : sado_sfx::SFX_OFF);
             else
                 PlayMenuSfx(sado_sfx::SFX_OFF);
+        }
+        if (ConsumeKeyJustPressed(VK_F7))
+        {
+            g_CrosshairStyle = (g_CrosshairStyle + 1) % 6;
+            SaveSettings();
+            PlayMenuSfx((g_CrosshairStyle == 5) ? sado_sfx::SFX_OFF : sado_sfx::SFX_INC);
+            static const char* const st[] = { "DAİRE", "ARTI (+)", "DAİRE + ARTI", "NOKTA + DAİRE", "T-NİŞANGAH", "KAPALI" };
+            char msg[112] = {};
+            std::snprintf(msg, sizeof(msg), "[SadoMOD] NİŞANGAH: %s  (F7: Değiştir)", st[g_CrosshairStyle]);
+            ShowToast(msg, (g_CrosshairStyle == 5) ? 0xFBBF24FFu : 0x00FF5FFFu);
         }
         if (ConsumeKeyJustPressed(VK_F8))
         {
@@ -10116,27 +10047,6 @@ namespace
             g_PendingGiveWeaponIdx = -1;
             GiveOrEquipWeaponFiber(wIdx, me);
         }
-        if (g_PendingApplyWeaponHand)
-        {
-            g_PendingApplyWeaponHand = false;
-            ApplyWeaponHandFiber(me, true);
-        }
-        else if (g_WeaponHandIndex == 1 && !g_MenuOpen && !g_MeDeadCached)
-        {
-            uint32_t w0 = GetCurrentWeaponSafe(me, 0);
-            uint32_t unarmed = Joaat("WEAPON_UNARMED");
-            if (w0 != 0 && w0 != unarmed && w0 != g_LastAutoHandWep &&
-                WEAPON::_IS_WEAPON_TWO_HANDED(w0) == FALSE)
-            {
-                ApplyWeaponHandFiber(me, false);
-            }
-            else if (w0 == 0 || w0 == unarmed)
-            {
-                uint32_t w1 = GetCurrentWeaponSafe(me, 1);
-                if (w1 == 0 || w1 == unarmed)
-                    g_LastAutoHandWep = 0;
-            }
-        }
 
         if (g_PendingClearBodyguards)
         {
@@ -10154,6 +10064,89 @@ namespace
             ReequipAllBodyguardsFiber();
         }
         MaintainBodyguardsTick(playerIdx, me, now);
+
+        if (g_PendingDismissMandy)
+        {
+            g_PendingDismissMandy = false;
+            if (g_MandyEngine.DismissCompanion())
+                ShowToast("[SadoMOD v2] MANDY GÖNDERİLDİ.", 0xFBBF24FFu);
+            else
+                ShowToast("[SadoMOD v2] YANINIZDA ÇAĞRILMIŞ MANDY YOK.", 0x94A3B8FFu);
+        }
+        if (g_PendingSpawnMandy)
+        {
+            g_PendingSpawnMandy = false;
+            uint64_t mBase = 0;
+            size_t mSize = 0;
+            GetBuild1021GameImageCached(mBase, mSize);
+            int res = g_MandyEngine.SpawnOrSummonCompanionFiber(me, mBase, mSize);
+            if (res == 1)
+                ShowToast("[SadoMOD v2] MANDY YANINIZA ÇAĞRILDI!", 0xF472B6FFu, 3.0);
+            else if (res == 2)
+                ShowToast("[SadoMOD v2] MANDY YANINIZA GETİRİLDİ!", 0xF472B6FFu, 2.5);
+            else
+                ShowToast("[SadoMOD v2] MANDY ÇAĞRILAMADI (Model yüklenemedi).", 0xFF5A5AFFu);
+        }
+        if (g_PendingMandyTransform != 0)
+        {
+            int act = g_PendingMandyTransform;
+            g_PendingMandyTransform = 0;
+            uint64_t mBase = 0;
+            size_t mSize = 0;
+            GetBuild1021GameImageCached(mBase, mSize);
+            if (act == 1)
+            {
+                std::vector<uint32_t> wepHashes;
+                wepHashes.reserve(sizeof(kGta6Weapons) / sizeof(kGta6Weapons[0]));
+                for (const auto& w : kGta6Weapons) wepHashes.push_back(w.hash);
+                if (g_MandyEngine.TransformToMandyFiber(playerIdx, mBase, mSize, wepHashes.data(), wepHashes.size(), now))
+                {
+                    me = PLAYER::PLAYER_PED_ID();
+                    g_CachedIsMandy = true;
+                    g_SuitDetectedGender = sado_suits::GENDER_FEMALE;
+                    g_BodyEditChar = 0;
+                    RebuildSuitList(me);
+                    RebuildStyleList(me);
+                    if (g_GodModeEnabled)
+                        ApplyGodModeTick(me, true, true, now);
+                    if (g_BodyShapeEnabled)
+                        g_BodyShapeEngine.ForceMetaResync();
+                    ShowToast("[SadoMOD v2] MANDY'YE DÖNÜŞÜLDÜ! (Kıyafet, Stil ve Vücut ayarları aktif)", 0xF472B6FFu, 3.5);
+                }
+                else
+                {
+                    ShowToast("[SadoMOD v2] MANDY'YE DÖNÜŞÜLEMEDİ!", 0xFF5A5AFFu);
+                }
+            }
+            else if (act == 2)
+            {
+                int mode = std::clamp(g_MandyReturnCharMode, 0, 2);
+                if (g_MandyEngine.RestoreOrSwitchStoryCharFiber(playerIdx, mode, now))
+                {
+                    me = PLAYER::PLAYER_PED_ID();
+                    g_CachedIsMandy = g_MandyEngine.IsPlayingAsMandy(me);
+                    int det = (mBase && mSize) ? sado_suits::DetectPlayerGenderSeh(mBase, mSize, me) : -1;
+                    if (det >= 0) g_SuitDetectedGender = det;
+                    g_BodyEditChar = (g_SuitDetectedGender == sado_suits::GENDER_FEMALE) ? 0 : 1;
+                    RebuildSuitList(me);
+                    RebuildStyleList(me);
+                    if (g_GodModeEnabled)
+                        ApplyGodModeTick(me, true, true, now);
+                    if (g_BodyShapeEnabled)
+                        g_BodyShapeEngine.ForceMetaResync();
+                    const char* chName = (g_SuitDetectedGender == sado_suits::GENDER_FEMALE) ? "LUCIA" : "JASON";
+                    char msg[128] = {};
+                    std::snprintf(msg, sizeof(msg), "[SadoMOD v2] %s KARAKTERİNE DÖNÜLDÜ!", chName);
+                    ShowToast(msg, 0x2EE88AFFu, 3.0);
+                }
+                else
+                {
+                    ShowToast("[SadoMOD v2] ANA KARAKTERE DÖNÜLEMEDİ!", 0xFF5A5AFFu);
+                }
+            }
+        }
+        g_MandyEngine.Tick(me, now);
+        g_CachedIsMandy = g_MandyEngine.IsPlayingAsMandy(me);
 
         if (g_PendingMoneyOp != 0)
         {
@@ -10411,6 +10404,7 @@ namespace
             g_FirstPersonEnabled = false;
         }
         DismissAllBodyguards(false);
+        g_MandyEngine.Shutdown(playerIdx);
         if (g_GodModeEnabled)
             DisableGodMode(me);
         if (g_VehicleGodRepairEnabled)

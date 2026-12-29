@@ -618,14 +618,20 @@ namespace sado_body
             return p.valid() && ENTITY::DOES_ENTITY_EXIST(p) != FALSE;
         }
 
+        static constexpr uint64_t kModelMandy = 0x95460BFDB3907738ull; // cs_mandy (kadin/Lucia slotu)
+
         static bool IsCharModel(const Ped& p, int idx)
         {
-            return PedExists(p) && GetModel64(p) == kModels[idx];
+            if (!PedExists(p)) return false;
+            uint64_t mdl = GetModel64(p);
+            if (mdl == kModels[idx]) return true;
+            return (idx == 0 && mdl == kModelMandy);
         }
 
         static int CharOf(const Ped& p)
         {
             uint64_t mdl = GetModel64(p);
+            if (mdl == kModelMandy) return 0; // Mandy -> kadin/Lucia vucut sekillendirme slotu
             for (int i = 0; i < kCharCount; ++i)
                 if (mdl == kModels[i]) return i;
             return -1;

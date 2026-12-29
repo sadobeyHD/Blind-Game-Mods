@@ -286,8 +286,18 @@ namespace sado_style
             uint32_t pri = isValidPreset(colorItemHash) ? colorItemHash : 0u;
             uint32_t sec = 0u;
 
-            uint8_t types[2] = { mpType, 0u };
-            int typeLen = (mpType != 0u) ? 2 : 1;
+            uint8_t types[3] = { mpType, 1u, 0u };
+            int typeLen = 0;
+            {
+                uint8_t uniq[3] = {};
+                for (int ti = 0; ti < 3; ++ti)
+                {
+                    bool dup = false;
+                    for (int tj = 0; tj < typeLen; ++tj) if (uniq[tj] == types[ti]) { dup = true; break; }
+                    if (!dup) uniq[typeLen++] = types[ti];
+                }
+                for (int ti = 0; ti < typeLen; ++ti) types[ti] = uniq[ti];
+            }
 
             auto scanTagMap = [&](uint64_t data, uint16_t cnt) {
                 if (!sado_suits::IsPtrOk(data) || cnt == 0) return;

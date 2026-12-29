@@ -648,7 +648,7 @@ namespace sado_suits
             uint64_t mi = *reinterpret_cast<const uint64_t*>(ped + kOffPedModelInfo);
             if (!IsPtrOk(mi)) return -1;
             uint64_t h64 = *reinterpret_cast<const uint64_t*>(mi + kOffModelInfoHash64);
-            if (h64 == 0x6B13B6B43F959856ull) return GENDER_FEMALE; // Lucia
+            if (h64 == 0x6B13B6B43F959856ull || h64 == 0x95460BFDB3907738ull) return GENDER_FEMALE; // Lucia & Mandy
             if (h64 == 0xFBF1DAE41545B75Dull) return GENDER_MALE;   // Jason
             if (h64 != 0)
             {
@@ -691,14 +691,23 @@ namespace sado_suits
             auto getType = reinterpret_cast<GetMpTypeFn>(base + kRvaGetMetapedType);
             uint8_t mpType = getType(h64);
 
-            // Katalog dogrulama (once pedin kendi katalogu, sonra simetrik fallback)
+            // Katalog dogrulama (once pedin kendi katalogu, sonra cinsiyet/simetrik fallback — cs_mandy dahil)
             using LookupItemFn = uint64_t(__fastcall*)(uint8_t, uint32_t);
             auto lookupItem = reinterpret_cast<LookupItemFn>(base + kRvaMetapedLookupItem);
-            uint8_t cands[3] = { mpType, (uint8_t)(mpType == 0u ? 1u : 0u), 2u };
+            bool isFemModel = (h64 == 0x6B13B6B43F959856ull || h64 == 0x95460BFDB3907738ull || mpType == 1u);
+            uint8_t cands[4] = {
+                mpType,
+                isFemModel ? static_cast<uint8_t>(1u) : static_cast<uint8_t>(0u),
+                isFemModel ? static_cast<uint8_t>(0u) : static_cast<uint8_t>(1u),
+                static_cast<uint8_t>(2u)
+            };
             uint8_t effMpType = mpType;
             bool found = false;
-            for (int ci = 0; ci < 3; ++ci)
+            for (int ci = 0; ci < 4; ++ci)
             {
+                bool seen = false;
+                for (int prev = 0; prev < ci; ++prev) { if (cands[prev] == cands[ci]) { seen = true; break; } }
+                if (seen) continue;
                 if (IsPtrOk(lookupItem(cands[ci], itemHash)))
                 {
                     effMpType = cands[ci];
@@ -1210,6 +1219,7 @@ namespace sado_suits
                 uint64_t info = lookupItem(0u, dh);
                 uint32_t dCat = IsPtrOk(info) ? *reinterpret_cast<const uint32_t*>(info + 0x18ull) : 0u;
                 uint32_t dv = ResolveValidVarSeh(base, mpType, dh);
+                if (dv == 0u || dv == kHiddenWearVarHash) dv = ResolveValidVarSeh(base, isFemale ? 1u : 0u, dh);
                 if (dv == 0u || dv == kHiddenWearVarHash) dv = ResolveValidVarSeh(base, 0u, dh);
                 if (dv == 0u || dv == kHiddenWearVarHash) dv = (skinVar != 0u ? skinVar : kDefaultVarHash);
 
@@ -1527,6 +1537,12 @@ namespace sado_suits
             using LookupOutfitFn = MetaPedOutfitHandle*(__fastcall*)(MetaPedOutfitHandle*, uint32_t, uint32_t);
             auto lookupOutfit = reinterpret_cast<LookupOutfitFn>(base + kRvaLookupMetapedOutfit);
             lookupOutfit(&oh, modelId, kDefaultOutfitHash);
+            if (oh.outfitHash == 0)
+            {
+                // NPC / cutscene modelleri (cs_mandy vb.) icin kendi varsayilan kiyafetini sec
+                using PickFn = MetaPedOutfitHandle*(__fastcall*)(MetaPedOutfitHandle*, uint32_t, const uint8_t*);
+                reinterpret_cast<PickFn>(base + 0x019D6A90ull)(&oh, modelId, nullptr);
+            }
             if (oh.outfitHash == 0) return false;
 
             // HD LOD0..LOD3 aktif et
