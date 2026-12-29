@@ -22,6 +22,7 @@
 #include "gta6_suits.h"
 #include "gta6_noclip.h"
 #include "gta6_super_jump.h"
+#include "gta6_combat_moves.h"
 #include "gta6_style.h"
 #include "gta6_mandy.h"
 #include "gta6_menu_sounds.h"
@@ -208,7 +209,7 @@ namespace
     int  g_WeaponSetIndex     = 2;      // 0=Temel, 1=Silahsor, 2=Agir Silahlar, 3=Gizli
     int  g_UiScaleIndex       = 1;      // 0=Kompakt, 1=Orta, 2=Buyuk, 3=Cok Buyuk
     int  g_UiThemeMode        = 1;      // 0=Klasik, 1=Modern (Yan Menu), 2=Ust Sekmeli (Yatay), 3=Sag Kenar (Kompakt)
-    int  g_UiBgColorIndex     = 0;      // 0..6 Arka Plan Rengi
+    int  g_UiBgColorIndex     = 0;      // 0..8 Arka Plan Rengi (7: Okyanus Degrade, 8: Visne Degrade)
     int  g_UiBgOpacityIndex   = 7;      // 0..7 (%30..%96) Arka Plan Opakligi
     int  g_UiCursorSizeIndex  = 2;      // 0=Normal, 1=Orta, 2=Buyuk, 3=Cok Buyuk, 4=Dev
     int  g_UiCursorColorIndex = 1;      // 0=Beyaz, 1=Sari, 2=Yesil, 3=Turkuaz, 4=Kirmizi, 5=Pembe, 6=Turuncu
@@ -368,6 +369,8 @@ namespace
     int  g_SwimSpeedIndex = 0;           // 0=1.0x, 1=1.2x, 2=1.4x, 3=1.6x, 4=2.0x, 5=2.5x
     int  g_SuperJumpIndex = 0;           // 0=Kapali, 1=3m, 2=5m, 3=8m, 4=12m, 5=20m, 6=30m
     bool g_SuperJumpExplosive = false;   // Yuksek ziplama patlayici inis
+    bool g_CombatMovesEnabled = false;   // 1..5 tuslariyla ozel dovus / akrobasi hareketleri
+    sado_combat::Engine g_CombatEngine;
     int  g_BodyguardWeaponIdx = 0;       // 0=Taarruz, 1=Hafif Makineli, 2=Pompali, 3=Tabanca, 4=Makineli Tufek
     sado_jump::Engine g_SuperJumpEngine;
     struct ActiveBodyguard
@@ -747,6 +750,7 @@ namespace
         std::fprintf(f, "swim_speed=%d\n", g_SwimSpeedIndex);
         std::fprintf(f, "super_jump=%d\n", g_SuperJumpIndex);
         std::fprintf(f, "super_jump_explosive=%d\n", g_SuperJumpExplosive ? 1 : 0);
+        std::fprintf(f, "combat_moves=%d\n", g_CombatMovesEnabled ? 1 : 0);
         std::fprintf(f, "guard_weapon=%d\n", g_BodyguardWeaponIdx);
         std::fprintf(f, "mandy_weapon=%d\n", g_MandyWeaponIdx);
         std::fclose(f);
@@ -785,7 +789,7 @@ namespace
                 else if (std::strcmp(key, "weapon_set") == 0) g_WeaponSetIndex = std::clamp(val, 0, 3);
                 else if (std::strcmp(key, "ui_scale") == 0) g_UiScaleIndex = std::clamp(val, 0, 3);
                 else if (std::strcmp(key, "ui_theme") == 0) g_UiThemeMode = std::clamp(val, 0, 3);
-                else if (std::strcmp(key, "ui_bg_color") == 0) g_UiBgColorIndex = std::clamp(val, 0, 6);
+                else if (std::strcmp(key, "ui_bg_color") == 0) g_UiBgColorIndex = std::clamp(val, 0, 8);
                 else if (std::strcmp(key, "ui_bg_opacity") == 0) g_UiBgOpacityIndex = std::clamp(val, 0, 7);
                 else if (std::strcmp(key, "ui_cursor_size") == 0) g_UiCursorSizeIndex = std::clamp(val, 0, 4);
                 else if (std::strcmp(key, "ui_cursor_color") == 0) g_UiCursorColorIndex = std::clamp(val, 0, 6);
@@ -821,6 +825,7 @@ namespace
                 else if (std::strcmp(key, "swim_speed") == 0) g_SwimSpeedIndex = std::clamp(val, 0, 5);
                 else if (std::strcmp(key, "super_jump") == 0) g_SuperJumpIndex = std::clamp(val, 0, 6);
                 else if (std::strcmp(key, "super_jump_explosive") == 0) g_SuperJumpExplosive = (val != 0);
+                else if (std::strcmp(key, "combat_moves") == 0) g_CombatMovesEnabled = (val != 0);
                 else if (std::strcmp(key, "guard_weapon") == 0) g_BodyguardWeaponIdx = std::clamp(val, 0, 4);
                 else if (std::strcmp(key, "mandy_weapon") == 0) g_MandyWeaponIdx = std::clamp(val, 0, 5);
             }
@@ -936,6 +941,7 @@ namespace
             return;
         const int watchKeys[] = {
             VK_F1, VK_F2, VK_F3, VK_F4, VK_F5, VK_F7, VK_F8,
+            '1', '2', '3', '4', '5',
             VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT, VK_RETURN, VK_BACK, VK_ESCAPE,
             VK_NUMPAD8, VK_NUMPAD2, VK_NUMPAD4, VK_NUMPAD6, VK_NUMPAD5, VK_NUMPAD0
         };
@@ -4847,27 +4853,37 @@ namespace
             g_SuperJumpExplosive = !g_SuperJumpExplosive;
             break;
         case 6:
+            g_CombatMovesEnabled = !g_CombatMovesEnabled;
+            for (int k = '1'; k <= '5'; ++k)
+                ConsumeKeyJustPressed(k);
+            if (!g_CombatMovesEnabled)
+            {
+                g_CombatEngine.Shutdown(g_GodModeEnabled);
+                ShowToast("[SadoMOD v2] ÖZEL DÖVÜŞ HAREKETLERİ: KAPALI", 0xFBBF24FFu, 2.2);
+            }
+            else
+            {
+                ShowToast("[SadoMOD v2] ÖZEL DÖVÜŞ AÇIK • 1:Ağır Darbe • 2:Boğuşma • 3:Yere Çalma • 4:3'lü Kombo • 5:Ters Takla", 0x2EE88AFFu, 4.2);
+            }
+            break;
+        case 7:
             g_BodyguardWeaponIdx = (g_BodyguardWeaponIdx + dir + kGuardWeaponCount) % kGuardWeaponCount;
             if (!g_Bodyguards.empty())
                 g_PendingReequipBodyguards = true;
             break;
-        case 7:
+        case 8:
             if (dir > 0)
                 g_PendingSpawnBodyguard = true;
             return;
-        case 8:
+        case 9:
             if (dir > 0)
                 g_PendingClearBodyguards = true;
             return;
-        case 9:
+        case 10:
             g_PendingMandyTransform = g_CachedIsMandy ? 2 : 1;
             return;
-        case 10:
-            g_MandyReturnCharMode = (g_MandyReturnCharMode + dir + 3) % 3;
-            return;
         case 11:
-            if (dir > 0)
-                g_PendingMandyTransform = 2;
+            g_MandyReturnCharMode = (g_MandyReturnCharMode + dir + 3) % 3;
             return;
         case 12:
             g_MandyWeaponIdx = (g_MandyWeaponIdx + dir + (kGuardWeaponCount + 1)) % (kGuardWeaponCount + 1);
@@ -5104,7 +5120,12 @@ namespace
             *outDesc = "Yüksek zıplamadan yere indiğinizde etrafta şok patlaması oluşturur (size zarar vermez).";
             setBool(g_SuperJumpExplosive);
             break;
-        case 6: {
+        case 6:
+            *outLabel = "Özel Dövüş Hareketleri (1–5)";
+            *outDesc = "1:Ağır Darbe, 2:Yakalama & Boğuşma, 3:Koşarak Yere Çalma (Tackle), 4:3'lü Kombo, 5:Geriye Ters Takla.";
+            setBool(g_CombatMovesEnabled);
+            break;
+        case 7: {
             static const char* const kWeps[5] = {
                 "‹ Taarruz Tüfeği ›",
                 "‹ Hafif Makineli ›",
@@ -5118,7 +5139,7 @@ namespace
             *outCol = 0xFBBF24FFu;
             break;
         }
-        case 7: {
+        case 8: {
             int alive = CountAliveBodyguards();
             *outLabel = "Silahlı Koruma Çağır";
             *outDesc = "Sizi takip eden ve düşmanlara ateş eden silahlı koruma çağırır (en fazla 3 koruma).";
@@ -5126,31 +5147,23 @@ namespace
             *outCol = (alive < kMaxBodyguards) ? 0x00E599FFu : 0xFBBF24FFu;
             break;
         }
-        case 8:
+        case 9:
             *outLabel = "Korumaları Gönder";
             *outDesc = "Çağrılmış tüm silahlı korumaları gruptan çıkarır ve sahneden kaldırır.";
             std::snprintf(outVal, valCap, "⏎ GÖNDER");
             *outCol = 0xFF7B7BFFu;
             break;
-        case 9:
+        case 10:
             *outLabel = "Mandy'ye Dönüş";
             *outDesc = "Açıkken Mandy olarak oynarsınız (Kıyafet, Stil ve Vücut ayarları uygulanabilir); kapalıyken seçili ana karaktere döner.";
             setBool(g_CachedIsMandy);
             break;
-        case 10: {
+        case 11: {
             static const char* const v[] = { "‹ Önceki Karakter ›", "‹ Lucia ›", "‹ Jason ›" };
-            *outLabel = "Dönüş Karakteri";
-            *outDesc = "Mandy'yi kapattığınızda veya geçiş yaptığınızda dönülecek ana karakteri seçin (Sol / Sağ).";
+            *outLabel = "Seçili Karakter";
+            *outDesc = "Mandy'ye Dönüş'ü kapattığınızda dönülecek ana karakteri seçin (Sol / Sağ).";
             std::snprintf(outVal, valCap, "%s", v[std::clamp(g_MandyReturnCharMode, 0, 2)]);
             *outCol = (g_MandyReturnCharMode == 1) ? 0xF472B6FFu : (g_MandyReturnCharMode == 2 ? 0x60A5FAFFu : 0x38BDF8FFu);
-            break;
-        }
-        case 11: {
-            static const char* const kGo[] = { "⏎ ÖNCEKİNE DÖN", "⏎ LUCIA'YA GEÇ", "⏎ JASON'A GEÇ" };
-            *outLabel = "Ana Karaktere Geç";
-            *outDesc = "Seçili ana karaktere (Lucia veya Jason) anında geri döner / geçiş yapar.";
-            std::snprintf(outVal, valCap, "%s", kGo[std::clamp(g_MandyReturnCharMode, 0, 2)]);
-            *outCol = 0x2EE88AFFu;
             break;
         }
         case 12: {
@@ -5162,7 +5175,7 @@ namespace
                 "‹ Tabanca ›",
                 "‹ Makineli Tüfek ›"
             };
-            *outLabel = "Mandy Silahı";
+            *outLabel = "Mandy'nin Silahı";
             *outDesc = "Yanınıza çağırdığınız Mandy'nin eline silah verin (silahlıyken düşmanlara ateş edip sizi korur).";
             std::snprintf(outVal, valCap, "%s", kMandyWeps[std::clamp(g_MandyWeaponIdx, 0, 5)]);
             *outCol = (g_MandyWeaponIdx > 0) ? 0xF472B6FFu : 0x94A3B8FFu;
@@ -7437,6 +7450,11 @@ namespace
         uint32_t textPrimary;
         uint32_t textSecondary;
         uint32_t textMuted;
+        int      gradientId;   // 0=duz renk, 1=Okyanus Degrade, 2=Visne Degrade
+        uint32_t gradTopRgb;
+        uint32_t gradMidRgb;
+        uint32_t gradBotRgb;
+        uint8_t  winAlpha;
     };
 
     inline uint32_t RgbaWithAlpha(uint32_t rgb24, uint8_t alpha)
@@ -7448,6 +7466,142 @@ namespace
     {
         static constexpr uint8_t kOpacities[8] = { 30, 40, 50, 60, 70, 80, 90, 96 };
         return kOpacities[std::clamp(g_UiBgOpacityIndex, 0, 7)];
+    }
+
+    int EnsureUiGradientTexture(int gradId, uint32_t topRgb, uint32_t midRgb, uint32_t botRgb, uint32_t glowRgb)
+    {
+        if (gradId < 1 || gradId > 2)
+            return -1;
+        static int s_GradTex[2] = { -2, -2 }; // -2 = henuz denenmedi, -1 = yok, >=0 = hazir
+        int& cached = s_GradTex[gradId - 1];
+        if (cached != -2)
+            return cached;
+
+        using CreateTexPixelsFn = int(*)(const uint32_t*, int, int);
+        static bool s_Resolved = false;
+        static CreateTexPixelsFn s_CreateTexPixels = nullptr;
+        if (!s_Resolved)
+        {
+            s_Resolved = true;
+            HMODULE vh = GetModuleHandleA("ViceHook.dll");
+            if (vh)
+                s_CreateTexPixels = reinterpret_cast<CreateTexPixelsFn>(GetProcAddress(vh, "createTextureFromPixels"));
+        }
+        if (!s_CreateTexPixels)
+        {
+            cached = -1;
+            return -1;
+        }
+
+        constexpr int W = 128;
+        constexpr int H = 128;
+        std::vector<uint32_t> pixels(W * H);
+
+        auto unpack = [](uint32_t rgb, float& r, float& g, float& b) {
+            r = static_cast<float>((rgb >> 16) & 0xFFu);
+            g = static_cast<float>((rgb >> 8) & 0xFFu);
+            b = static_cast<float>(rgb & 0xFFu);
+        };
+        float r0, g0, b0, r1, g1, b1, r2, g2, b2, rg, gg, bg;
+        unpack(topRgb,  r0, g0, b0);
+        unpack(midRgb,  r1, g1, b1);
+        unpack(botRgb,  r2, g2, b2);
+        unpack(glowRgb, rg, gg, bg);
+
+        for (int py = 0; py < H; ++py)
+        {
+            float v = static_cast<float>(py) / static_cast<float>(H - 1);
+            for (int px = 0; px < W; ++px)
+            {
+                float u = static_cast<float>(px) / static_cast<float>(W - 1);
+                float t = std::clamp(0.68f * v + 0.32f * u, 0.0f, 1.0f);
+                float r, g, b;
+                if (t < 0.5f)
+                {
+                    float s = t * 2.0f;
+                    r = r0 + (r1 - r0) * s;
+                    g = g0 + (g1 - g0) * s;
+                    b = b0 + (b1 - b0) * s;
+                }
+                else
+                {
+                    float s = (t - 0.5f) * 2.0f;
+                    r = r1 + (r2 - r1) * s;
+                    g = g1 + (g2 - g1) * s;
+                    b = b1 + (b2 - b1) * s;
+                }
+                // Yumusak ust-sol cam pariltisi
+                float dx = (u - 0.16f) * 1.15f;
+                float dy = (v - 0.10f) * 1.35f;
+                float dist = std::sqrt(dx * dx + dy * dy);
+                float glow = std::max(0.0f, 1.0f - dist);
+                glow = glow * glow * 0.18f;
+                r = std::clamp(r + (rg - r) * glow, 0.0f, 255.0f);
+                g = std::clamp(g + (gg - g) * glow, 0.0f, 255.0f);
+                b = std::clamp(b + (bg - b) * glow, 0.0f, 255.0f);
+
+                uint32_t R = static_cast<uint32_t>(r + 0.5f);
+                uint32_t G = static_cast<uint32_t>(g + 0.5f);
+                uint32_t B = static_cast<uint32_t>(b + 0.5f);
+                // Premultiplied BGRA (0xAARRGGBB as uint32, A=0xFF)
+                pixels[py * W + px] = (0xFFu << 24) | (R << 16) | (G << 8) | B;
+            }
+        }
+        cached = s_CreateTexPixels(pixels.data(), W, H);
+        return cached;
+    }
+
+    void DrawUiPanelBg(float x, float y, float w, float h, const UiPalette& P)
+    {
+        if (P.gradientId <= 0)
+        {
+            drawRect(x, y, w, h, P.winBg);
+            return;
+        }
+        uint32_t glowRgb = (P.gradientId == 1) ? 0x22E5FFu : 0xFF5C8Au;
+        int tex = EnsureUiGradientTexture(P.gradientId, P.gradTopRgb, P.gradMidRgb, P.gradBotRgb, glowRgb);
+        if (tex >= 0)
+        {
+            float op = std::clamp(static_cast<float>(P.winAlpha) / 255.0f, 0.0f, 1.0f);
+            drawImage(tex, x, y, w, h, op);
+            return;
+        }
+        // Yedek (eski ViceHook): 48 kesintisiz yatay degrade seridi
+        constexpr int kBands = 48;
+        auto unpack = [](uint32_t rgb, float& r, float& g, float& b) {
+            r = static_cast<float>((rgb >> 16) & 0xFFu);
+            g = static_cast<float>((rgb >> 8) & 0xFFu);
+            b = static_cast<float>(rgb & 0xFFu);
+        };
+        float r0, g0, b0, r1, g1, b1, r2, g2, b2;
+        unpack(P.gradTopRgb, r0, g0, b0);
+        unpack(P.gradMidRgb, r1, g1, b1);
+        unpack(P.gradBotRgb, r2, g2, b2);
+        for (int i = 0; i < kBands; ++i)
+        {
+            float y0 = y + h * (static_cast<float>(i) / static_cast<float>(kBands));
+            float y1 = y + h * (static_cast<float>(i + 1) / static_cast<float>(kBands));
+            float t = (static_cast<float>(i) + 0.5f) / static_cast<float>(kBands);
+            float r, g, b;
+            if (t < 0.5f)
+            {
+                float s = t * 2.0f;
+                r = r0 + (r1 - r0) * s;
+                g = g0 + (g1 - g0) * s;
+                b = b0 + (b1 - b0) * s;
+            }
+            else
+            {
+                float s = (t - 0.5f) * 2.0f;
+                r = r1 + (r2 - r1) * s;
+                g = g1 + (g2 - g1) * s;
+                b = b1 + (b2 - b1) * s;
+            }
+            uint32_t rgb = (static_cast<uint32_t>(r + 0.5f) << 16)
+                         | (static_cast<uint32_t>(g + 0.5f) << 8)
+                         | static_cast<uint32_t>(b + 0.5f);
+            drawRect(x, y0, w, y1 - y0, RgbaWithAlpha(rgb, P.winAlpha));
+        }
     }
 
     UiPalette ComputeUiPalette()
@@ -7463,24 +7617,32 @@ namespace
             uint32_t selRgb;
             uint32_t hoverRgb;
             uint32_t pillRgb;
+            int      gradientId;
+            uint32_t gradTopRgb;
+            uint32_t gradMidRgb;
+            uint32_t gradBotRgb;
         };
-        static constexpr BaseTheme kThemes[7] = {
+        static constexpr BaseTheme kThemes[9] = {
             // 0: Gece Laciverti
-            { 0x0B1018u, 0x0D131Eu, 0x0A0F17u, 0x0F1724u, 0x223349u, 0x00E5A3u, 0x0C3A34u, 0x152234u, 0x142031u },
+            { 0x0B1018u, 0x0D131Eu, 0x0A0F17u, 0x0F1724u, 0x223349u, 0x00E5A3u, 0x0C3A34u, 0x152234u, 0x142031u, 0, 0, 0, 0 },
             // 1: Saf Siyah
-            { 0x050608u, 0x090A0Du, 0x06070Au, 0x0E1015u, 0x262B35u, 0x00E5A3u, 0x0B382Eu, 0x171B22u, 0x141820u },
+            { 0x050608u, 0x090A0Du, 0x06070Au, 0x0E1015u, 0x262B35u, 0x00E5A3u, 0x0B382Eu, 0x171B22u, 0x141820u, 0, 0, 0, 0 },
             // 2: Koyu Zumrut
-            { 0x071412u, 0x091A17u, 0x06110Fu, 0x0B1F1Cu, 0x1D4039u, 0x2EE88Au, 0x0E4639u, 0x132E28u, 0x102823u },
+            { 0x071412u, 0x091A17u, 0x06110Fu, 0x0B1F1Cu, 0x1D4039u, 0x2EE88Au, 0x0E4639u, 0x132E28u, 0x102823u, 0, 0, 0, 0 },
             // 3: Gece Moru
-            { 0x110B1Cu, 0x160F24u, 0x0D0817u, 0x19122Au, 0x352554u, 0xC084FCu, 0x341E59u, 0x23173Cu, 0x1E1533u },
+            { 0x110B1Cu, 0x160F24u, 0x0D0817u, 0x19122Au, 0x352554u, 0xC084FCu, 0x341E59u, 0x23173Cu, 0x1E1533u, 0, 0, 0, 0 },
             // 4: Bordo Komur
-            { 0x180B10u, 0x1F0F16u, 0x13080Cu, 0x24121Au, 0x4A2231u, 0xFB7185u, 0x4E1B2Du, 0x311521u, 0x29131Cu },
+            { 0x180B10u, 0x1F0F16u, 0x13080Cu, 0x24121Au, 0x4A2231u, 0xFB7185u, 0x4E1B2Du, 0x311521u, 0x29131Cu, 0, 0, 0, 0 },
             // 5: Celik Grisi
-            { 0x141922u, 0x191F2Au, 0x11151Du, 0x1D2432u, 0x364255u, 0x38BDF8u, 0x143A52u, 0x222B3Bu, 0x1E2635u },
+            { 0x141922u, 0x191F2Au, 0x11151Du, 0x1D2432u, 0x364255u, 0x38BDF8u, 0x143A52u, 0x222B3Bu, 0x1E2635u, 0, 0, 0, 0 },
             // 6: Okyanus Mavisi
-            { 0x081524u, 0x0B1C2Fu, 0x06111Eu, 0x0E2238u, 0x1F4266u, 0x38BDF8u, 0x0F3E61u, 0x142E4Bu, 0x112840u },
+            { 0x081524u, 0x0B1C2Fu, 0x06111Eu, 0x0E2238u, 0x1F4266u, 0x38BDF8u, 0x0F3E61u, 0x142E4Bu, 0x112840u, 0, 0, 0, 0 },
+            // 7: Okyanus Degrade (Turkuaz -> Safir -> Derin Okyanus)
+            { 0x07345Au, 0x04182Au, 0x031324u, 0x0E5274u, 0x2994BDu, 0x22E5FFu, 0x0E617Du, 0x0B4463u, 0x06253Bu, 1, 0x0C5F7Au, 0x07345Au, 0x041226u },
+            // 8: Visne Degrade (Visne Kirmizisi -> Kadife Bordo -> Koyu Visne)
+            { 0x4A0B22u, 0x200510u, 0x19040Cu, 0x6E1535u, 0xB8325Bu, 0xFF5C8Au, 0x8C1940u, 0x61132Eu, 0x38091Au, 2, 0x781332u, 0x4A0B22u, 0x17040Cu },
         };
-        const auto& t = kThemes[std::clamp(g_UiBgColorIndex, 0, 6)];
+        const auto& t = kThemes[std::clamp(g_UiBgColorIndex, 0, 8)];
         int pct = CurrentUiBgOpacityPct();
         uint8_t aWin  = static_cast<uint8_t>(std::clamp((pct * 255) / 100, 64, 248));
         uint8_t aCard = static_cast<uint8_t>(std::clamp(((pct - 4) * 255) / 100, 56, 245));
@@ -7489,16 +7651,26 @@ namespace
         uint8_t aHov  = static_cast<uint8_t>(std::clamp((pct * 205) / 100, 95, 215));
         uint8_t aPill = static_cast<uint8_t>(std::clamp((pct * 235) / 100, 145, 240));
 
+        // Degrade temalarda ic kartlar yari saydam cam gibi cizilsin ki degrade butun menude gorunsun
+        uint8_t aSideEff = (t.gradientId != 0) ? static_cast<uint8_t>(std::clamp((pct * 76) / 100, 22, 74)) : aCard;
+        uint8_t aCardEff = (t.gradientId != 0) ? static_cast<uint8_t>(std::clamp((pct * 56) / 100, 16, 56)) : aCard;
+        uint8_t aAltEff  = (t.gradientId != 0) ? static_cast<uint8_t>(std::clamp((pct * 52) / 100, 16, 52)) : aAlt;
+
         UiPalette p{};
-        p.winBg     = RgbaWithAlpha(t.winRgb, aWin);
-        p.sideBg    = RgbaWithAlpha(t.sideRgb, aCard);
-        p.cardBg    = RgbaWithAlpha(t.cardRgb, aCard);
-        p.rowAltBg  = RgbaWithAlpha(t.altRgb, aAlt);
-        p.borderCol = RgbaWithAlpha(t.borderRgb, 0xEEu);
-        p.accentCol = RgbaWithAlpha(t.accentRgb, 0xFFu);
-        p.selBg     = RgbaWithAlpha(t.selRgb, aSel);
-        p.hoverBg   = RgbaWithAlpha(t.hoverRgb, aHov);
-        p.pillBg    = RgbaWithAlpha(t.pillRgb, aPill);
+        p.winBg      = RgbaWithAlpha(t.winRgb, aWin);
+        p.sideBg     = RgbaWithAlpha(t.sideRgb, aSideEff);
+        p.cardBg     = RgbaWithAlpha(t.cardRgb, aCardEff);
+        p.rowAltBg   = RgbaWithAlpha(t.altRgb, aAltEff);
+        p.borderCol  = RgbaWithAlpha(t.borderRgb, 0xEEu);
+        p.accentCol  = RgbaWithAlpha(t.accentRgb, 0xFFu);
+        p.selBg      = RgbaWithAlpha(t.selRgb, aSel);
+        p.hoverBg    = RgbaWithAlpha(t.hoverRgb, aHov);
+        p.pillBg     = RgbaWithAlpha(t.pillRgb, aPill);
+        p.gradientId = t.gradientId;
+        p.gradTopRgb = t.gradTopRgb;
+        p.gradMidRgb = t.gradMidRgb;
+        p.gradBotRgb = t.gradBotRgb;
+        p.winAlpha   = aWin;
 
         struct TextTheme { uint32_t pri, sec, mut; };
         static constexpr TextTheme kTextThemes[5] = {
@@ -7543,7 +7715,7 @@ namespace
             SaveSettings();
             break;
         case 2:
-            g_UiBgColorIndex = (g_UiBgColorIndex + dir + 7) % 7;
+            g_UiBgColorIndex = (g_UiBgColorIndex + dir + 9) % 9;
             SaveSettings();
             break;
         case 3:
@@ -7628,18 +7800,20 @@ namespace
             break;
         }
         case 2: {
-            static const char* const kColors[7] = {
+            static const char* const kColors[9] = {
                 "‹ Gece Laciverti ›",
                 "‹ Saf Siyah ›",
                 "‹ Koyu Zümrüt ›",
                 "‹ Gece Moru ›",
                 "‹ Bordo Kömür ›",
                 "‹ Çelik Grisi ›",
-                "‹ Okyanus Mavisi ›"
+                "‹ Okyanus Mavisi ›",
+                "‹ Okyanus Degrade ›",
+                "‹ Vişne Degrade ›"
             };
             *outLabel = "Arka Plan Rengi";
-            *outDesc = "Tüm arayüz stillerinin arka plan rengini ve vurgu tonunu değiştirir.";
-            std::snprintf(outVal, valCap, "%s", kColors[std::clamp(g_UiBgColorIndex, 0, 6)]);
+            *outDesc = "Tüm arayüz stillerinin arka plan rengini, degrade temasını ve vurgu tonunu değiştirir.";
+            std::snprintf(outVal, valCap, "%s", kColors[std::clamp(g_UiBgColorIndex, 0, 8)]);
             *outCol = ComputeUiPalette().accentCol;
             break;
         }
@@ -8039,7 +8213,7 @@ namespace
         switch (catIdx)
         {
         case 0: return g_GodModeEnabled || g_VehicleGodRepairEnabled || g_NeverWantedEnabled ||
-                       g_FirstPersonEnabled || g_SuperJumpIndex > 0 || !g_Bodyguards.empty();
+                       g_FirstPersonEnabled || g_SuperJumpIndex > 0 || g_CombatMovesEnabled || !g_Bodyguards.empty();
         case 1: return g_InfiniteAmmoEnabled;
         case 2: return g_BodyShapeEnabled;
         case 4: return g_ActiveHairColorHash != 0;
@@ -8101,9 +8275,9 @@ namespace
         ms.size = sizeof(VhMouse);
         bool hasMouse = (getMouseState(&ms) != FALSE && ms.inside != FALSE);
 
-        // Dis golge + modern koyu cam pencere cercevesi (renk & opaklik ayarli)
+        // Dis golge + modern koyu cam pencere cercevesi (renk, degrade & opaklik ayarli)
         drawRect(L.winX + PxX(6.0f), L.winY + PxY(6.0f), L.winW, L.winH, 0x00000066u);
-        drawRect(L.winX, L.winY, L.winW, L.winH, P.winBg);
+        DrawUiPanelBg(L.winX, L.winY, L.winW, L.winH, P);
         DrawOutlineBox(L.winX, L.winY, L.winW, L.winH, 1.5f, P.borderCol);
 
         // Ust baslik cubugu
@@ -8501,7 +8675,7 @@ namespace
         UiPalette P = ComputeUiPalette();
         drawRect(xLeft + PxX(4.0f), headerY + PxY(4.0f), panelW, totalH, 0x00000066u);
         drawRect(xLeft - PxX(1.5f), headerY - PxY(1.5f), panelW + PxX(3.0f), totalH + PxY(3.0f), P.borderCol);
-        drawRect(xLeft, headerY, panelW, totalH, P.winBg);
+        DrawUiPanelBg(xLeft, headerY, panelW, totalH, P);
 
         drawRect(xLeft, headerY, panelW, headerH, P.sideBg);
         drawRect(xLeft, headerY + headerH - PxY(2.5f), panelW, PxY(2.5f), P.accentCol);
@@ -10694,8 +10868,42 @@ namespace
         g_SuperJumpEngine.Tick(me, dt,
             kSuperJumpHeights[std::clamp(g_SuperJumpIndex, 0, 6)],
             g_SuperJumpExplosive,
-            g_FlyModeEnabled || g_SadoNoclip.Enabled() || g_TeleportBusy,
+            g_FlyModeEnabled || g_SadoNoclip.Enabled() || g_TeleportBusy || g_CombatEngine.IsBackflipping(),
             g_GodModeEnabled);
+        {
+            auto isAllyPed = [&](const Ped& p) -> bool {
+                if (p == me) return true;
+                if (g_MandyEngine.companionPed.valid() && p == g_MandyEngine.companionPed) return true;
+                for (const auto& g : g_Bodyguards)
+                    if (g.ped.valid() && p == g.ped) return true;
+                return false;
+            };
+            bool combatBlocked = g_FlyModeEnabled || g_SadoNoclip.Enabled() || g_TeleportBusy;
+            if (g_CombatMovesEnabled && !g_MenuOpen && !combatBlocked && !g_MeDeadCached)
+            {
+                sado_combat::MoveType req = sado_combat::MOVE_NONE;
+                if (ConsumeKeyJustPressed('1')) req = sado_combat::MOVE_HEAVY_HIT;
+                else if (ConsumeKeyJustPressed('2')) req = sado_combat::MOVE_GRAPPLE;
+                else if (ConsumeKeyJustPressed('3')) req = sado_combat::MOVE_TACKLE;
+                else if (ConsumeKeyJustPressed('4')) req = sado_combat::MOVE_COMBO;
+                else if (ConsumeKeyJustPressed('5')) req = sado_combat::MOVE_BACKFLIP;
+                if (req != sado_combat::MOVE_NONE)
+                {
+                    std::vector<Entity> nearPeds;
+                    if (req != sado_combat::MOVE_BACKFLIP)
+                        CollectNearbyFallback(me, nearPeds);
+                    int res = g_CombatEngine.Trigger(req, me, now, nearPeds, isAllyPed);
+                    if (res > 0)
+                    {
+                        PlayMenuSfx(sado_sfx::SFX_ON);
+                        char cmsg[96] = {};
+                        std::snprintf(cmsg, sizeof(cmsg), "[DÖVÜŞ] %s!", sado_combat::MoveName(req));
+                        ShowToast(cmsg, 0x22E5FFu, 1.3);
+                    }
+                }
+            }
+            g_CombatEngine.Tick(me, dt, now, g_GodModeEnabled, combatBlocked);
+        }
         TickAutoWaypointFiber(me);
 
         if ((now - g_LastMeAliveTick) >= 0.15)
@@ -10768,6 +10976,7 @@ namespace
         ReleaseFlyEntity(me);
         g_SadoNoclip.Shutdown(g_GodModeEnabled);
         g_SuperJumpEngine.Shutdown(g_GodModeEnabled);
+        g_CombatEngine.Shutdown(g_GodModeEnabled);
         if (g_FirstPersonEnabled && SafeNativeExists(kNidFirstPersonCameraMode))
         {
             vh::invoke<void>(kNidFirstPersonCameraMode, false);

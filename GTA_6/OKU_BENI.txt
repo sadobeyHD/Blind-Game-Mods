@@ -15,6 +15,9 @@ NVIDIA DLSS Frame Generation (Streamline / MFGUnlocker) ile tam uyumludur.
   F4          : 1. Sahis Kamera (FPS) Ac / Kapat (Yaya)
   F7          : Nisangah (Crosshair) Stilleri Arasi Hizli Gecis / Kapat
   F8          : Hava Durumu Degistir (24 GTA 6 hava durumu arasinda sirayla gecer)
+  1 - 5       : Ozel Dovus Hareketleri (Oyuncu sekmesinden acikken, yaya:
+                1=Agir Darbe, 2=Yakalama/Bogusma, 3=Yere Calma/Tackle,
+                4=3'lu Kombo, 5=Geriye Ters Takla)
   Insert      : ViceHook Hot-Reload (oyunu kapatmadan modu yeniler)
 
 ------------------------------------------------------------------------
@@ -38,7 +41,8 @@ NVIDIA DLSS Frame Generation (Streamline / MFGUnlocker) ile tam uyumludur.
 ------------------------------------------------------------------------
   * 4 farkli Arayuz Gorunum Stili: Modern (Sol Yan Menu), Ust Sekmeli
     (Yatay), Sag Kenar (Kompakt — oyun ortasini acik birakir) ve Klasik
-    (Eski tasarim) + 7 Arka Plan Rengi + %30-%96 Arka Plan Opakligi +
+    (Eski tasarim) + 9 Arka Plan Temasi (Okyanus Degrade ve Visne Degrade
+    cam degrade temalari dahil) + %30-%96 Arka Plan Opakligi +
     5 Yazi Rengi (Beyaz/Sari/Turuncu/Yesil/Mavi) + 4 kademeli Menu Boyutu
     + ozellestirilebilir Yuksek Kontrastli Fare Imleci (5 boyut: 22px-66px,
     7 renk; menu kapaliyken tamamen gizli) + 7 gomulu Ozel Menu Ses Efekti
@@ -47,10 +51,12 @@ NVIDIA DLSS Frame Generation (Streamline / MFGUnlocker) ile tam uyumludur.
     Acma Tusu secimi.
   * Kisa sekme basliklari (12 sekme): Oyuncu (Olumsuzluk, Polis Aranmasi,
     Hasarsiz Arac Tamiri, 1. Sahis Kamera [F4], 3m-30m Yuksek Ziplama +
-    Patlayici Inis, 5 silah secenekli / oyuncunun saldirdigi hedefe aninda
-    ates eden ve aracina otomatik binip inen 3'e kadar Silahli Koruma,
-    Mandy'ye Donus Acik/Kapali + Onceki/Lucia/Jason'a geri donus, Mandy
-    Silahi [Silahsiz + 5 silah] ve Mandy'yi Yanina Cagir/Gonder [cs_mandy,
+    Patlayici Inis, Ozel Dovus Hareketleri [1-5: Agir Darbe, Yakalama &
+    Bogusma, Kosarak Yere Calma/Tackle, 3'lu Kombo, Geriye Ters Takla],
+    5 silah secenekli / oyuncunun saldirdigi hedefe aninda ates eden ve
+    aracina otomatik binip inen 3'e kadar Silahli Koruma, Mandy'ye Donus
+    Acik/Kapali + Secili Karakter [Onceki/Lucia/Jason], Mandy'nin Silahi
+    [Silahsiz + 5 silah] ve Mandy'yi Yanina Cagir/Gonder [cs_mandy,
     GREET/TAUNT iletisimli, araca binen ve catisan takipci], Canli Bakiye
     ile Cuzdana Para Cekme & BuckMe Bankaya Yatirma), Silahlar (Sinirsiz
     Mermi, 106 Silah, Elimdeki Silahi Birak), Vucut (Lucia / Mandy / Jason),
