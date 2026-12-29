@@ -59,32 +59,36 @@ NVIDIA DLSS Frame Generation (Streamline / MFGUnlocker) ile tam uyumludur.
     [Silahsiz + 5 silah] ve Mandy'yi Yanina Cagir/Gonder [cs_mandy,
     GREET/TAUNT iletisimli, araca binen ve catisan takipci], Canli Bakiye
     ile Cuzdana Para Cekme & BuckMe Bankaya Yatirma), Silahlar (Sinirsiz
-    Mermi, 106 Silah, Elimdeki Silahi Birak), Vucut (Lucia / Mandy / Jason),
-    Kiyafet (En ustte "Mandy'ye Giydir (Yanindaki)" anahtari dahil), Stil
-    (Kisa/Orta/Uzun Sac, 28 Canli Sac Rengi, Sakal & Biyik, Gozluk, Saat,
-    Sapka), Gorunum (RAGE 9 Dusman Isaretci [F3] + Nisangah [F7]), Ucus
+    Mermi, 106 Silah, Elimdeki Silahi Birak), Vucut (En ustte "Mandy'ye
+    Uygula (Yanindaki)" anahtari ile Lucia / Mandy / Jason), Kiyafet (En
+    ustte "Mandy'ye Giydir (Yanindaki)" anahtari dahil), Stil (En ustte
+    "Mandy'ye Uygula (Yanindaki)" anahtari ile Kisa/Orta/Uzun Sac, 28
+    Canli Sac Rengi, Sakal & Biyik, Gozluk, Saat, Sapka), Gorunum (RAGE 9 Dusman Isaretci [F3] + Nisangah [F7]), Ucus
     (SadoVI birebir dogal 360° fare kamerali Serbest Ucus Noclip [F2],
     0.1x-10x hiz, %0-%100 saydamlik), Araclar, Harita, Hava (F8 ile 24 hava
     durumu gecisi), Gorevler ve Ayarlar.
   * Mandy (cs_mandy) Tam Destegi: Oyuncu sekmesinden Mandy'ye donusebilir
     (silahlar, dovus stili, saglik ve arac koltugu korunur; tek tusla Lucia
-    veya Jason'a geri donebilirsin), Mandy Silahi secebilir ve Mandy'yi
+    veya Jason'a geri donebilirsin), Mandy'nin Silahi secebilir ve Mandy'yi
     yanina cagirip gonderebilirsin (GREET/TAUNT iletisimli, aracina otomatik
-    binip iner, silah verildiginde dusmanlara ates eder). Kiyafet sekmesinin
-    en ustundeki "Mandy'ye Giydir (Yanindaki)" acikken tum kiyafetler ve
-    Ciplak secenegi dogrudan yanindaki Mandy'ye uygulanir; Mandy'ye donusumde
-    de Kiyafet, Stil ve Vucut sekmeleri otomatik calisir!
+    binip iner, silah verildiginde dusmanlara ates eder). Kiyafet, Stil ve
+    Vucut sekmelerinin en ustundeki "Mandy'ye Giydir / Uygula (Yanindaki)"
+    anahtarlari acikken tum kiyafetler (Ciplak dahil), sac stilleri, canli
+    sac renkleri, aksesuarlar, vucut sekillendirme ve terleme dogrudan
+    yanindaki Mandy'ye uygulanir; Mandy'ye donusumde de Kiyafet, Stil ve
+    Vucut sekmeleri otomatik calisir!
   * 290+ araclik kategorili ve canli aramali Arac Cagir alt menusu.
   * 106 dogrulanmis silahlik Silahlar alt menusu: 14 kategori + canli A-Z
     arama + "Elimdeki Silahi Birak" (2'li silah slotunda yer acma) +
     alinca otomatik kusanma + anlik mermi doldurma.
-  * Lucia & Jason Vucut Gelistirme alt menusu: 7 hazir profil (Atletik,
-    Kasli, Vucut Gelistirmeci, Fit & Belirgin, Zayif/Ince, Dolgun/Kivrimli,
-    Orijinal), genel Kas (-100%..+350%) / Yag, 7 bolgesel sekillendirme
-    (Gogus +350%, Kalca & Basen +350%, Kollar Biceps/Triceps +350%,
-    Omuzlar & Sirt +250%, Bacaklar +250%, Bel & Karin, Boyun), Kas
-    Belirginligi (Definisyon %0-%250) ve Terleme / Islaklik efekti (kayda
-    yazmaz, kapatinca orijinal vucuda doner).
+  * Lucia, Jason & Yanindaki Mandy Vucut Gelistirme alt menusu: En ustte
+    "Mandy'ye Uygula (Yanindaki)" anahtari (yanindaki Mandy icin bagimsiz
+    vucut slotu), 7 hazir profil (Atletik, Kasli, Vucut Gelistirmeci, Fit &
+    Belirgin, Zayif/Ince, Dolgun/Kivrimli, Orijinal), genel Kas (-100%..+200%)
+    / Yag, 7 bolgesel sekillendirme (Gogus +200%, Kalca & Basen +200%, Kollar
+    Biceps/Triceps +200%, Omuzlar & Sirt +250%, Bacaklar +250%, Bel & Karin,
+    Boyun), Kas Belirginligi (Definisyon %0-%250) ve Terleme / Islaklik
+    efekti (kayda yazmaz, kapatinca orijinal vucuda doner).
   * Kiyafet (Takim, Dekolte, Bikini, Crop & Ciplak) alt menusu: Jason (16)
     ve Lucia (14) icin 30 takim elbise + Lucia icin 24 sik dekolte gece
     elbisesi + 18 Bikini & Plaj kombini + 18 Crop & Sort kombini + tek

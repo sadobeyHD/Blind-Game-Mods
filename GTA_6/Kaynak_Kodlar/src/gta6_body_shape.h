@@ -41,12 +41,12 @@ namespace sado_body
     constexpr int kCharCount = 2; // 0 = Lucia, 1 = Jason
     constexpr int kPctMin = -100;
     constexpr int kPctMax = 100;
-    constexpr int kMuscleMax = 350;
+    constexpr int kMuscleMax = 200;
     constexpr int kRegMin = -100;
     constexpr int kRegMax = 150;
-    constexpr int kChestMax = 350;
-    constexpr int kGlutesMax = 350;
-    constexpr int kArmsMax = 350;
+    constexpr int kChestMax = 200;
+    constexpr int kGlutesMax = 200;
+    constexpr int kArmsMax = 200;
     constexpr int kShouldersMax = 250;
     constexpr int kLegsMax = 250;
     constexpr int kDefMax = 250;
@@ -329,9 +329,9 @@ namespace sado_body
         }
         else if (reg == REG_CHEST || reg == REG_GLUTES || reg == REG_ARMS)
         {
-            // Gogus, Kalca & Kollar: genis +350% MetaPed + +250% iskelet araligi
-            outFatPct = std::clamp(s.fat + (reg == REG_ARMS ? (r * 2) / 3 : r), -100, 250);
-            outMusPct = std::clamp(s.muscle + r, -100, 250);
+            // Gogus, Kalca & Kollar: +200% MetaPed + iskelet araligi
+            outFatPct = std::clamp(s.fat + (reg == REG_ARMS ? (r * 2) / 3 : r), -100, 200);
+            outMusPct = std::clamp(s.muscle + r, -100, 200);
         }
         else
         {
@@ -518,23 +518,23 @@ namespace sado_body
                     {
                         if (e.kind == 2)
                         {
-                            // Lucia Breasts Size (0x70B0D600) & Cleavage (0x046FC973): genis +350% araligi
-                            val = std::clamp(static_cast<float>(shape->region[REG_CHEST]) / 100.0f, -1.0f, 3.5f);
+                            // Lucia / Mandy Breasts Size (0x70B0D600) & Cleavage (0x046FC973): +200% ust sinir
+                            val = std::clamp(static_cast<float>(shape->region[REG_CHEST]) / 100.0f, -1.0f, 2.0f);
                         }
                         else if (e.kind == 1)
                         {
-                            // Tum kas ifadeleri (Genel Kas + Bolgesel Kol/Kalca/Gogus/Omuz/Bacak + Definisyon): +350%
+                            // Tum kas ifadeleri (Genel Kas + Bolgesel + Definisyon)
                             float regBoost = static_cast<float>(shape->region[e.region]) / 100.0f;
                             float musBoost = static_cast<float>(shape->muscle) / 100.0f;
                             float defBoost = static_cast<float>(shape->muscleDef) / 100.0f;
                             float combined = std::max(defBoost, musBoost + regBoost);
-                            float hi = (e.region == REG_ARMS || e.region == REG_GLUTES || e.region == REG_CHEST) ? 3.5f : 3.0f;
+                            float hi = (e.region == REG_ARMS || e.region == REG_GLUTES || e.region == REG_CHEST) ? 2.0f : 2.5f;
                             val = std::clamp(combined, -0.5f, hi);
                         }
                         else
                         {
-                            // Bolgesel hacim ifadeleri (Kalca, Kollar, Gogus +350%; Omuz/Bacak +250%)
-                            float hi = (e.region == REG_CHEST || e.region == REG_GLUTES || e.region == REG_ARMS) ? 3.5f
+                            // Bolgesel hacim ifadeleri (Kalca, Kollar, Gogus +200%; Omuz/Bacak +250%)
+                            float hi = (e.region == REG_CHEST || e.region == REG_GLUTES || e.region == REG_ARMS) ? 2.0f
                                      : (e.region == REG_SHOULDERS || e.region == REG_LEGS) ? 2.5f : 1.5f;
                             val = std::clamp(static_cast<float>(shape->region[e.region]) / 100.0f, -1.0f, hi);
                         }
@@ -574,6 +574,20 @@ namespace sado_body
         int codeState = 0; // 0=unchecked, 1=ok, -1=mismatch
         bool faulted = false;
         CharacterSlot chars[kCharCount] = {};
+        CharacterSlot companionMandy = {};
+
+        bool HasCompanionWork() const
+        {
+            return companionMandy.holder.Holding() || companionMandy.metaApplied;
+        }
+
+        bool HasAnyWork() const
+        {
+            for (int i = 0; i < kCharCount; ++i)
+                if (chars[i].holder.Holding() || chars[i].metaApplied)
+                    return true;
+            return HasCompanionWork();
+        }
 
         bool CheckCodeBytes(uint64_t base, size_t imgSize)
         {
@@ -712,6 +726,7 @@ namespace sado_body
                 if (wanted[i].Own()) continue;
                 Ped target = (i == played) ? me : FindCompanion(i);
                 if (!target.valid()) continue;
+                if (i != played && companionMandy.ped.valid() && target == companionMandy.ped) continue;
                 CharacterSlot& slot = chars[i];
                 bool pedChanged = (target != slot.ped);
                 if (pedChanged)
@@ -761,6 +776,110 @@ namespace sado_body
             }
         }
 
+        void GiveBackCompanion(uint64_t base)
+        {
+            CharacterSlot& c = companionMandy;
+            if (!PedExists(c.ped))
+            {
+                c.holder.NewBody();
+                c.ped = {};
+                c.metaApplied = false;
+                c.lastMetaShape = Shape{};
+                return;
+            }
+            DWORD exc = 0;
+            Shape dummy{};
+            SafeApplyBodyStore(base, c.ped, &c.holder, &dummy, true, 0, &faulted, &exc);
+            if (c.metaApplied)
+            {
+                SafeApplyMetaPedMorphs(base, c.ped, 0, nullptr, true);
+                c.metaApplied = false;
+                c.lastMetaShape = Shape{};
+            }
+            if (faulted)
+            {
+                char msg[128] = {};
+                std::snprintf(msg, sizeof(msg), "[SadoMOD] Mandy vucut sekli restore SEH hatasi: 0x%08lX", exc);
+                logLine(msg);
+            }
+        }
+
+        void TickCompanion(uint64_t base, size_t imgSize, bool enabled, const Shape& wantedIn, const Ped& compPed)
+        {
+            if (faulted || !CheckCodeBytes(base, imgSize))
+                return;
+
+            if (!PedExists(compPed))
+            {
+                if (companionMandy.ped.valid() || companionMandy.holder.Holding() || companionMandy.metaApplied)
+                {
+                    companionMandy.holder.NewBody();
+                    companionMandy.ped = {};
+                    companionMandy.metaApplied = false;
+                    companionMandy.lastMetaShape = Shape{};
+                }
+                return;
+            }
+
+            Shape wanted = enabled ? wantedIn : Shape{};
+            if (wanted.Own())
+            {
+                if (companionMandy.holder.Holding() || companionMandy.metaApplied)
+                    GiveBackCompanion(base);
+                return;
+            }
+
+            CharacterSlot& slot = companionMandy;
+            bool pedChanged = (compPed != slot.ped);
+            if (pedChanged)
+            {
+                slot.ped = compPed;
+                slot.holder.NewBody();
+                slot.metaApplied = false;
+                slot.lastMetaShape = Shape{};
+                slot.nextMetaSyncMs = 0;
+                slot.nextFastExprMs = 0;
+            }
+
+            uint64_t now = GetTickCount64();
+            DWORD exc = 0;
+            SafeApplyBodyStore(base, compPed, &slot.holder, &wanted, false, now, &faulted, &exc);
+            if (faulted)
+            {
+                char msg[128] = {};
+                std::snprintf(msg, sizeof(msg), "[SadoMOD] Mandy vucut sekli SEH hatasi (0x%08lX) — devre disi birakildi.", exc);
+                logLine(msg);
+                return;
+            }
+
+            bool wantMeta = wanted.HasMetaPedExtras();
+            if (wantMeta)
+            {
+                bool needFullRebind = pedChanged || !slot.metaApplied || (wanted != slot.lastMetaShape) || now >= slot.nextMetaSyncMs;
+                if (needFullRebind)
+                {
+                    if (SafeApplyMetaPedMorphs(base, compPed, 0, &wanted, false, true))
+                    {
+                        slot.metaApplied = true;
+                        slot.lastMetaShape = wanted;
+                        slot.nextMetaSyncMs = now + 2000;
+                        slot.nextFastExprMs = now + 120;
+                    }
+                }
+                else if (now >= slot.nextFastExprMs)
+                {
+                    SafeApplyMetaPedMorphs(base, compPed, 0, &wanted, false, false);
+                    slot.nextFastExprMs = now + 120;
+                }
+            }
+            else if (slot.metaApplied)
+            {
+                SafeApplyMetaPedMorphs(base, compPed, 0, nullptr, true, true);
+                slot.metaApplied = false;
+                slot.lastMetaShape = Shape{};
+            }
+        }
+
         void ForceMetaResync()
         {
             for (int i = 0; i < kCharCount; ++i)
@@ -770,6 +889,12 @@ namespace sado_body
             }
         }
 
+        void ForceCompanionMetaResync()
+        {
+            companionMandy.nextMetaSyncMs = 0;
+            companionMandy.nextFastExprMs = 0;
+        }
+
         void Shutdown(uint64_t base, size_t imgSize)
         {
             if (faulted || !CheckCodeBytes(base, imgSize))
@@ -777,6 +902,8 @@ namespace sado_body
             for (int i = 0; i < kCharCount; ++i)
                 if (chars[i].holder.Holding() || chars[i].metaApplied)
                     GiveBack(base, i);
+            if (HasCompanionWork())
+                GiveBackCompanion(base);
         }
     };
 } // namespace sado_body

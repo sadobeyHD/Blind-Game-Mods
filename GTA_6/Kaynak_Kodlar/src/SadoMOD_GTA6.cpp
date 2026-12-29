@@ -81,11 +81,11 @@ namespace
     constexpr int kVisualMenuItemCount = 8;
     constexpr int kFlyMenuItemCount = 3;
     constexpr int kWeatherMenuItemCount = 15;
-    constexpr int kBodyShapeMenuItemCount = 16;
+    constexpr int kBodyShapeMenuItemCount = 17;
     constexpr int kSettingsMenuItemCount = 11;
     constexpr int kWeaponHeaderRows = 6;
     constexpr int kSuitHeaderRows = 5;
-    constexpr int kStyleHeaderRows = 3;
+    constexpr int kStyleHeaderRows = 4;
     constexpr int kLocHeaderRows = 6;
     constexpr int kVisibleRows = 10;
 
@@ -343,15 +343,21 @@ namespace
     int  g_PendingGiveWeaponIdx = -1;
     bool g_PendingDropWeapon = false;
 
-    // Lucia & Jason Vucut Gelistirme / Bolgesel Sekillendirme (Build 1.0.2.1)
+    // Lucia & Jason (+ Yanindaki Mandy) Vucut Gelistirme / Bolgesel Sekillendirme (Build 1.0.2.1)
     int  g_BodyMenuIndex = 0;
     int  g_BodyMenuScroll = 0;
+    bool g_BodyTargetMandy = false; // Acikken Vucut sekmesindeki tum ayarlar yanindaki Mandy'ye uygulanir
     bool g_BodyShapeEnabled = false;
     int  g_BodyEditChar = 0; // 0=Lucia, 1=Jason
     int  g_BodyPreset[sado_body::kCharCount] = { 0, 0 }; // 0=Ozel, 1=Atletik, 2=Kasli, 3=Vucut Gelistirmeci, 4=Fit/Belirgin, 5=Zayif/Ince, 6=Dolgun/Kivrimli, 7=Orijinal
     sado_body::Shape g_BodyWanted[sado_body::kCharCount] = {};
     int  g_BodySweatLevel = 0; // 0=Normal, 1=Hafif Terli, 2=Spor Terli, 3=Sirilsiklam
     bool g_BodySweatWasSet = false;
+    bool g_MandyBodyShapeEnabled = false;
+    int  g_MandyBodyPreset = 0;
+    sado_body::Shape g_MandyBodyWanted = {};
+    int  g_MandyBodySweatLevel = 0;
+    bool g_MandyBodySweatWasSet = false;
     sado_body::Engine g_BodyShapeEngine = {};
 
     // Kiyafet Alt Menusu (Takim Elbiseler & Sik Dekolte Gece Kombinleri, Build 1.0.2.1 MetaPed)
@@ -419,11 +425,15 @@ namespace
     int  g_StyleMenuScroll = 0;
     int  g_StyleCatIndex = 0;            // sado_style::StyleCategory (0..6)
     int  g_StyleGenderMode = 0;          // 0=Otomatik, 1=Jason, 2=Lucia
+    bool g_StyleTargetMandy = false;     // Acikken Stil sekmesindeki tum sac/renk/aksesuar secimleri yanindaki Mandy'ye uygulanir
     std::vector<int> g_StyleVisibleIndices;
     uint32_t g_ActiveHairColorHash = 0;
     bool g_HairColorApplyNow = false;
+    uint32_t g_MandyActiveHairColorHash = 0;
+    bool g_MandyHairColorApplyNow = false;
     uint32_t g_PendingRemoveCatHash = 0;
     bool g_PendingRemoveAccessories = false;
+    Ped  g_PendingRemoveCatTargetPed{};
 
     // SadoVI Mod birebir Serbest Ucus (Noclip) + Isaret Degisince Otomatik Isinlanma
     sado_noclip::Engine g_SadoNoclip;
@@ -743,6 +753,13 @@ namespace
         for (int r = 0; r < sado_body::REG_COUNT; ++r)
             std::fprintf(f, "jason_reg_%d=%d\n", r, g_BodyWanted[1].region[r]);
         std::fprintf(f, "body_sweat=%d\n", g_BodySweatLevel);
+        std::fprintf(f, "mandy_body_on=%d\n", g_MandyBodyShapeEnabled ? 1 : 0);
+        std::fprintf(f, "mandy_muscle=%d\n", g_MandyBodyWanted.muscle);
+        std::fprintf(f, "mandy_fat=%d\n", g_MandyBodyWanted.fat);
+        std::fprintf(f, "mandy_def=%d\n", g_MandyBodyWanted.muscleDef);
+        for (int r = 0; r < sado_body::REG_COUNT; ++r)
+            std::fprintf(f, "mandy_reg_%d=%d\n", r, g_MandyBodyWanted.region[r]);
+        std::fprintf(f, "mandy_sweat=%d\n", g_MandyBodySweatLevel);
         std::fprintf(f, "auto_waypoint=%d\n", g_AutoWaypointEnabled ? 1 : 0);
         std::fprintf(f, "noclip_speed_tenths=%d\n", g_SadoNoclip.SpeedTenths());
         std::fprintf(f, "noclip_transparency=%d\n", g_SadoNoclip.Transparency());
@@ -818,6 +835,12 @@ namespace
                 else if (std::strcmp(key, "jason_def") == 0) g_BodyWanted[1].muscleDef = std::clamp(val, 0, sado_body::kDefMax);
                 else if (std::strncmp(key, "jason_reg_", 10) == 0) { int r = std::atoi(key + 10); if (r >= 0 && r < sado_body::REG_COUNT) g_BodyWanted[1].region[r] = std::clamp(val, sado_body::kRegMin, sado_body::MaxForRegion(r)); }
                 else if (std::strcmp(key, "body_sweat") == 0) g_BodySweatLevel = std::clamp(val, 0, 3);
+                else if (std::strcmp(key, "mandy_body_on") == 0) g_MandyBodyShapeEnabled = (val != 0);
+                else if (std::strcmp(key, "mandy_muscle") == 0) g_MandyBodyWanted.muscle = std::clamp(val, -100, sado_body::kMuscleMax);
+                else if (std::strcmp(key, "mandy_fat") == 0) g_MandyBodyWanted.fat = std::clamp(val, -100, 100);
+                else if (std::strcmp(key, "mandy_def") == 0) g_MandyBodyWanted.muscleDef = std::clamp(val, 0, sado_body::kDefMax);
+                else if (std::strncmp(key, "mandy_reg_", 10) == 0) { int r = std::atoi(key + 10); if (r >= 0 && r < sado_body::REG_COUNT) g_MandyBodyWanted.region[r] = std::clamp(val, sado_body::kRegMin, sado_body::MaxForRegion(r)); }
+                else if (std::strcmp(key, "mandy_sweat") == 0) g_MandyBodySweatLevel = std::clamp(val, 0, 3);
                 else if (std::strcmp(key, "auto_waypoint") == 0) g_AutoWaypointEnabled = (val != 0);
                 else if (std::strcmp(key, "noclip_speed_tenths") == 0) g_SadoNoclip.SetSpeedTenths(val);
                 else if (std::strcmp(key, "noclip_transparency") == 0) g_SadoNoclip.SetTransparency(val);
@@ -6819,20 +6842,19 @@ namespace
         }
     }
 
-    // ---- Lucia & Jason Vucut Gelistirme / Bolgesel Sekillendirme Alt Menusu ----
-    void ApplyBodyPresetForChar(int cIdx, int presetIdx)
+    // ---- Lucia, Jason & Yanindaki Mandy Vucut Gelistirme / Bolgesel Sekillendirme Alt Menusu ----
+    void ApplyBodyPresetToTarget(sado_body::Shape& outShape, int& outPreset, bool& outEnabled, int presetIdx)
     {
-        cIdx = std::clamp(cIdx, 0, 1);
-        g_BodyPreset[cIdx] = std::clamp(presetIdx, 0, 7);
+        outPreset = std::clamp(presetIdx, 0, 7);
         sado_body::Shape s{};
-        switch (g_BodyPreset[cIdx])
+        switch (outPreset)
         {
         case 1: // Atletik
             s.muscle = 45; s.fat = -15; s.muscleDef = 50;
             s.region[sado_body::REG_SHOULDERS] = 20;
             s.region[sado_body::REG_ARMS] = 20;
             s.region[sado_body::REG_LEGS] = 20;
-            g_BodyShapeEnabled = true;
+            outEnabled = true;
             break;
         case 2: // Kasli
             s.muscle = 80; s.fat = -25; s.muscleDef = 100;
@@ -6840,7 +6862,7 @@ namespace
             s.region[sado_body::REG_ARMS] = 40;
             s.region[sado_body::REG_SHOULDERS] = 40;
             s.region[sado_body::REG_LEGS] = 30;
-            g_BodyShapeEnabled = true;
+            outEnabled = true;
             break;
         case 3: // Vucut Gelistirmeci
             s.muscle = 100; s.fat = -40; s.muscleDef = 150;
@@ -6850,18 +6872,18 @@ namespace
             s.region[sado_body::REG_LEGS] = 60;
             s.region[sado_body::REG_NECK] = 40;
             s.region[sado_body::REG_WAIST] = -30;
-            g_BodyShapeEnabled = true;
+            outEnabled = true;
             break;
         case 4: // Fit & Belirgin
             s.muscle = 30; s.fat = -35; s.muscleDef = 120;
             s.region[sado_body::REG_WAIST] = -40;
             s.region[sado_body::REG_GLUTES] = 30;
-            g_BodyShapeEnabled = true;
+            outEnabled = true;
             break;
         case 5: // Zayif / Ince
             s.muscle = -20; s.fat = -70; s.muscleDef = 20;
             s.region[sado_body::REG_WAIST] = -50;
-            g_BodyShapeEnabled = true;
+            outEnabled = true;
             break;
         case 6: // Dolgun / Kivrimli
             s.muscle = 10; s.fat = 35; s.muscleDef = 20;
@@ -6869,91 +6891,130 @@ namespace
             s.region[sado_body::REG_GLUTES] = 80;
             s.region[sado_body::REG_WAIST] = -30;
             s.region[sado_body::REG_LEGS] = 30;
-            g_BodyShapeEnabled = true;
+            outEnabled = true;
             break;
         case 7: // Orijinal
         default:
             break;
         }
-        g_BodyWanted[cIdx] = s;
+        outShape = s;
     }
 
     void ActivateBodyShapeMenuItem(int index, int dir)
     {
+        if (index == 0)
+        {
+            if (g_BodyTargetMandy)
+            {
+                g_BodyTargetMandy = false;
+                ShowToast("[SadoMOD v2] VÜCUT HEDEFİ: KENDİ KARAKTERİNİZ", 0x38BDF8FFu);
+            }
+            else if (g_MandyEngine.IsCompanionAlive())
+            {
+                g_BodyTargetMandy = true;
+                ShowToast("[SadoMOD v2] VÜCUT HEDEFİ: YANINDAKİ MANDY (Tüm vücut ayarları ona uygulanır)", 0xF472B6FFu, 3.2);
+            }
+            else
+            {
+                ShowToast("[SadoMOD v2] Önce Oyuncu sekmesinden Mandy'yi yanınıza çağırın!", 0xFBBF24FFu, 3.0);
+            }
+            return;
+        }
+
+        bool toMandy = g_BodyTargetMandy && g_MandyEngine.IsCompanionAlive();
         int c = std::clamp(g_BodyEditChar, 0, 1);
-        auto& s = g_BodyWanted[c];
+        auto& s = toMandy ? g_MandyBodyWanted : g_BodyWanted[c];
+        int& presetRef = toMandy ? g_MandyBodyPreset : g_BodyPreset[c];
+        bool& enabledRef = toMandy ? g_MandyBodyShapeEnabled : g_BodyShapeEnabled;
+        int& sweatRef = toMandy ? g_MandyBodySweatLevel : g_BodySweatLevel;
+
         switch (index)
         {
-        case 0:
-            g_BodyShapeEnabled = !g_BodyShapeEnabled;
-            ShowToast(g_BodyShapeEnabled ? "[SadoMOD] VÜCUT GELİŞTİRME: AÇIK (Anında uygulanır)"
-                                         : "[SadoMOD] VÜCUT GELİŞTİRME: KAPALI (Orijinal vücuda dönüldü)",
-                      g_BodyShapeEnabled ? 0x2EE88AFFu : 0xFBBF24FFu);
-            break;
         case 1:
-            g_BodyEditChar = (g_BodyEditChar + 1) % 2;
+            enabledRef = !enabledRef;
+            if (toMandy)
+                ShowToast(enabledRef ? "[SadoMOD] YANINDAKİ MANDY VÜCUT GELİŞTİRME: AÇIK (Anında uygulanır)"
+                                     : "[SadoMOD] YANINDAKİ MANDY VÜCUT GELİŞTİRME: KAPALI (Orijinal vücuda dönüldü)",
+                          enabledRef ? 0xF472B6FFu : 0xFBBF24FFu);
+            else
+                ShowToast(enabledRef ? "[SadoMOD] VÜCUT GELİŞTİRME: AÇIK (Anında uygulanır)"
+                                     : "[SadoMOD] VÜCUT GELİŞTİRME: KAPALI (Orijinal vücuda dönüldü)",
+                          enabledRef ? 0x2EE88AFFu : 0xFBBF24FFu);
             break;
         case 2:
+            if (toMandy)
+                ShowToast("[SadoMOD v2] Yanındaki Mandy modu açık — Lucia/Jason için üstteki ayarı kapatın.", 0xF472B6FFu, 2.8);
+            else
+                g_BodyEditChar = (g_BodyEditChar + 1) % 2;
+            break;
+        case 3:
         {
-            int next = (g_BodyPreset[c] + dir + 8) % 8;
+            int next = (presetRef + dir + 8) % 8;
             if (next == 0) next = (dir > 0) ? 1 : 7;
-            ApplyBodyPresetForChar(c, next);
+            ApplyBodyPresetToTarget(s, presetRef, enabledRef, next);
             static const char* const kPNames[] = { "Özel", "Atletik", "Kaslı", "Vücut Geliştirmeci", "Fit & Belirgin", "Zayıf / İnce", "Dolgun / Kıvrımlı", "Orijinal" };
             char msg[160] = {};
             std::snprintf(msg, sizeof(msg), "[SadoMOD] %s PROFİL: %s (Kas %+d%%, Yağ %+d%%)",
-                (c == 0) ? "LUCIA" : "JASON", kPNames[g_BodyPreset[c]], s.muscle, s.fat);
-            ShowToast(msg, (c == 0) ? 0xF472B6FFu : 0x60A5FAFFu);
-            break;
-        }
-        case 3:
-        {
-            int step = (s.muscle >= 100 && !(s.muscle == 100 && dir < 0)) ? 25 : 10;
-            s.muscle = std::clamp(s.muscle + dir * step, -100, sado_body::kMuscleMax);
-            g_BodyPreset[c] = 0;
-            if (s.muscle != 0) g_BodyShapeEnabled = true;
+                toMandy ? "YANINDAKİ MANDY" : ((c == 0) ? "LUCIA" : "JASON"), kPNames[presetRef], s.muscle, s.fat);
+            ShowToast(msg, (toMandy || c == 0) ? 0xF472B6FFu : 0x60A5FAFFu);
             break;
         }
         case 4:
-            s.fat = std::clamp(s.fat + dir * 10, -100, 100);
-            g_BodyPreset[c] = 0;
-            if (s.fat != 0) g_BodyShapeEnabled = true;
+        {
+            s.muscle = std::clamp(s.muscle + dir * 10, -100, sado_body::kMuscleMax);
+            presetRef = 0;
+            if (s.muscle != 0) enabledRef = true;
             break;
+        }
         case 5:
+            s.fat = std::clamp(s.fat + dir * 10, -100, 100);
+            presetRef = 0;
+            if (s.fat != 0) enabledRef = true;
+            break;
         case 6:
         case 7:
         case 8:
         case 9:
         case 10:
         case 11:
+        case 12:
         {
-            int reg = index - 5; // 0..6 = REG_CHEST..REG_NECK
+            int reg = index - 6; // 0..6 = REG_CHEST..REG_NECK
             bool superReg = (sado_body::MaxForRegion(reg) >= 250);
             int step = (superReg && s.region[reg] >= 100 && !(s.region[reg] == 100 && dir < 0)) ? 25 : 10;
             s.region[reg] = std::clamp(s.region[reg] + dir * step, sado_body::kRegMin, sado_body::MaxForRegion(reg));
-            g_BodyPreset[c] = 0;
-            if (s.region[reg] != 0) g_BodyShapeEnabled = true;
-            break;
-        }
-        case 12:
-        {
-            int step = (s.muscleDef >= 100 && !(s.muscleDef == 100 && dir < 0)) ? 25 : 10;
-            s.muscleDef = std::clamp(s.muscleDef + dir * step, 0, sado_body::kDefMax);
-            g_BodyPreset[c] = 0;
-            if (s.muscleDef != 0) g_BodyShapeEnabled = true;
+            presetRef = 0;
+            if (s.region[reg] != 0) enabledRef = true;
             break;
         }
         case 13:
-            g_BodySweatLevel = (g_BodySweatLevel + dir + 4) % 4;
+        {
+            int step = (s.muscleDef >= 100 && !(s.muscleDef == 100 && dir < 0)) ? 25 : 10;
+            s.muscleDef = std::clamp(s.muscleDef + dir * step, 0, sado_body::kDefMax);
+            presetRef = 0;
+            if (s.muscleDef != 0) enabledRef = true;
             break;
+        }
         case 14:
-            if (dir > 0)
-            {
-                g_BodyWanted[c] = sado_body::Shape{};
-                g_BodyPreset[c] = 7;
-                ShowToast((c == 0) ? "[SadoMOD] LUCIA ORİJİNAL VÜCUDUNA SIFIRLANDI!" : "[SadoMOD] JASON ORİJİNAL VÜCUDUNA SIFIRLANDI!", 0x38BDF8FFu);
-            }
+            sweatRef = (sweatRef + dir + 4) % 4;
             break;
         case 15:
+            if (dir > 0)
+            {
+                s = sado_body::Shape{};
+                presetRef = 7;
+                if (toMandy)
+                {
+                    g_MandyBodySweatLevel = 0;
+                    ShowToast("[SadoMOD] YANINDAKİ MANDY ORİJİNAL VÜCUDUNA SIFIRLANDI!", 0xF472B6FFu);
+                }
+                else
+                {
+                    ShowToast((c == 0) ? "[SadoMOD] LUCIA ORİJİNAL VÜCUDUNA SIFIRLANDI!" : "[SadoMOD] JASON ORİJİNAL VÜCUDUNA SIFIRLANDI!", 0x38BDF8FFu);
+                }
+            }
+            break;
+        case 16:
             if (dir > 0)
             {
                 g_BodyWanted[0] = sado_body::Shape{};
@@ -6962,7 +7023,11 @@ namespace
                 g_BodyPreset[1] = 7;
                 g_BodySweatLevel = 0;
                 g_BodyShapeEnabled = false;
-                ShowToast("[SadoMOD] LUCIA VE JASON ORİJİNAL VÜCUTLARINA DÖNDÜ!", 0x2EE88AFFu);
+                g_MandyBodyWanted = sado_body::Shape{};
+                g_MandyBodyPreset = 7;
+                g_MandyBodySweatLevel = 0;
+                g_MandyBodyShapeEnabled = false;
+                ShowToast("[SadoMOD] LUCIA, JASON VE MANDY ORİJİNAL VÜCUTLARINA DÖNDÜ!", 0x2EE88AFFu);
             }
             break;
         default:
@@ -6973,8 +7038,14 @@ namespace
 
     void GetBodyShapeMenuItemDisplay(int index, const char** outLabel, char* outVal, size_t valCap, uint32_t* outCol, const char** outDesc)
     {
+        bool toMandy = g_BodyTargetMandy && g_MandyEngine.IsCompanionAlive();
         int c = std::clamp(g_BodyEditChar, 0, 1);
-        const auto& s = g_BodyWanted[c];
+        const auto& s = toMandy ? g_MandyBodyWanted : g_BodyWanted[c];
+        int curPreset = toMandy ? g_MandyBodyPreset : g_BodyPreset[c];
+        bool curEnabled = toMandy ? g_MandyBodyShapeEnabled : g_BodyShapeEnabled;
+        int curSweat = toMandy ? g_MandyBodySweatLevel : g_BodySweatLevel;
+        bool isFem = toMandy || (c == 0);
+
         auto fmtPct = [&](int pct, uint32_t posCol) {
             std::snprintf(outVal, valCap, "‹ %+d%% ›", pct);
             *outCol = (pct > 0) ? posCol : (pct < 0) ? 0x38BDF8FFu : 0x94A3B8FFu;
@@ -6982,18 +7053,30 @@ namespace
         switch (index)
         {
         case 0:
-            *outLabel = "Vücut Geliştirme";
-            *outDesc = "Açıkken Lucia ve Jason vücut ayarları anında uygulanır. Kayda yazmaz; kapatınca orijinale döner.";
-            std::snprintf(outVal, valCap, "%s", g_BodyShapeEnabled ? "● AÇIK" : "○ KAPALI");
-            *outCol = g_BodyShapeEnabled ? 0x2EE88AFFu : 0x94A3B8FFu;
+            *outLabel = "Mandy'ye Uygula (Yanındaki)";
+            *outDesc = "Açıkken hazır profiller, kas/yağ, göğüs/kalça/bel ve terleme dahil tüm vücut ayarları yanınızdaki Mandy'ye uygulanır.";
+            std::snprintf(outVal, valCap, "%s", toMandy ? "● AÇIK" : "○ KAPALI");
+            *outCol = toMandy ? 0xF472B6FFu : 0x94A3B8FFu;
             break;
         case 1:
-            *outLabel = "Hedef Karakter";
-            *outDesc = "Düzenlemek istediğiniz karakteri seçin (Mandy açıkken Lucia/Mandy slotu doğrudan Mandy'ye uygulanır).";
-            std::snprintf(outVal, valCap, "%s", (c == 0) ? (g_CachedIsMandy ? "‹ Mandy (Lucia Slotu) ›" : "‹ Lucia ›") : "‹ Jason ›");
-            *outCol = (c == 0) ? 0xF472B6FFu : 0x60A5FAFFu;
+            *outLabel = toMandy ? "Mandy Vücut Geliştirme" : "Vücut Geliştirme";
+            *outDesc = toMandy
+                ? "Açıkken yanınızdaki Mandy'nin vücut ayarları anında uygulanır. Kayda yazmaz; kapatınca orijinale döner."
+                : "Açıkken Lucia ve Jason vücut ayarları anında uygulanır. Kayda yazmaz; kapatınca orijinale döner.";
+            std::snprintf(outVal, valCap, "%s", curEnabled ? "● AÇIK" : "○ KAPALI");
+            *outCol = curEnabled ? (toMandy ? 0xF472B6FFu : 0x2EE88AFFu) : 0x94A3B8FFu;
             break;
         case 2:
+            *outLabel = "Hedef Karakter";
+            *outDesc = toMandy
+                ? "Mandy'ye Uygula (Yanındaki) açık — şu an yanınızdaki Mandy'nin vücudunu düzenliyorsunuz."
+                : "Düzenlemek istediğiniz karakteri seçin (Mandy açıkken Lucia/Mandy slotu doğrudan Mandy'ye uygulanır).";
+            std::snprintf(outVal, valCap, "%s",
+                toMandy ? "‹ Yanındaki Mandy ›"
+                        : ((c == 0) ? (g_CachedIsMandy ? "‹ Mandy (Lucia Slotu) ›" : "‹ Lucia ›") : "‹ Jason ›"));
+            *outCol = isFem ? 0xF472B6FFu : 0x60A5FAFFu;
+            break;
+        case 3:
         {
             static const char* const kPresets[] = {
                 "‹ Özel ›",
@@ -7007,79 +7090,82 @@ namespace
             };
             *outLabel = "Hazır Vücut Profili";
             *outDesc = "Seçili karakter için tek tıkla hazır vücut geliştirme/fit/kıvrımlı profil uygular.";
-            std::snprintf(outVal, valCap, "%s", kPresets[std::clamp(g_BodyPreset[c], 0, 7)]);
-            *outCol = (c == 0) ? 0xF472B6FFu : 0x60A5FAFFu;
+            std::snprintf(outVal, valCap, "%s", kPresets[std::clamp(curPreset, 0, 7)]);
+            *outCol = isFem ? 0xF472B6FFu : 0x60A5FAFFu;
             break;
         }
-        case 3:
+        case 4:
             *outLabel = "Genel Kas Oranı";
-            *outDesc = "Tüm vücut kas kütlesini ve kas ifadelerini büyütür (-100% .. +350% geniş aralık!).";
+            *outDesc = "Tüm vücut kas kütlesini ve kas ifadelerini büyütür (-100% .. +200%).";
             fmtPct(s.muscle, 0x2EE88AFFu);
             break;
-        case 4:
+        case 5:
             *outLabel = "Genel Yağ / Kilo";
             *outDesc = "Tüm vücut yağ oranını ayarlar (-100% ince, 0% orijinal, +100% kilolu).";
             fmtPct(s.fat, 0xFBBF24FFu);
             break;
-        case 5:
-            *outLabel = (c == 0) ? "Göğüs / Üst Gövde" : "Göğüs Kası (Pecs)";
-            *outDesc = (c == 0) ? "Lucia göğüs boyutu, dekolte dolgunluğu ve üst gövde hacmi (-100% .. +350% geniş aralık!)."
-                                : "Jason göğüs kası ve üst gövde hacmi (-100% .. +350%).";
+        case 6:
+            *outLabel = isFem ? "Göğüs / Üst Gövde" : "Göğüs Kası (Pecs)";
+            *outDesc = isFem ? "Göğüs boyutu, dekolte dolgunluğu ve üst gövde hacmi (-100% .. +200%)."
+                             : "Jason göğüs kası ve üst gövde hacmi (-100% .. +200%).";
             fmtPct(s.region[sado_body::REG_CHEST], 0xF472B6FFu);
             break;
-        case 6:
+        case 7:
             *outLabel = "Kalça & Basen";
-            *outDesc = "Kalça, basen ve glute kas/hacim şekillendirmesi (-100% .. +350% geniş aralık!).";
+            *outDesc = "Kalça, basen ve glute kas/hacim şekillendirmesi (-100% .. +200%).";
             fmtPct(s.region[sado_body::REG_GLUTES], 0xF472B6FFu);
             break;
-        case 7:
+        case 8:
             *outLabel = "Bel & Karın";
             *outDesc = "Negatif değer beli inceltir, pozitif değer karın/gövde hacmi ekler (-100% .. +150%).";
             fmtPct(s.region[sado_body::REG_WAIST], 0xFBBF24FFu);
             break;
-        case 8:
+        case 9:
             *outLabel = "Kollar (Biceps & Triceps)";
-            *outDesc = "Üst kol, biceps, triceps ve ön kol kas/hacim ayarı (-100% .. +350% geniş aralık!).";
+            *outDesc = "Üst kol, biceps, triceps ve ön kol kas/hacim ayarı (-100% .. +200%).";
             fmtPct(s.region[sado_body::REG_ARMS], 0x2EE88AFFu);
             break;
-        case 9:
+        case 10:
             *outLabel = "Omuzlar & Sırt";
             *outDesc = "Omuz genişliği (Delts) ve sırt (Lats) kas/hacim ayarı (-100% .. +250%).";
             fmtPct(s.region[sado_body::REG_SHOULDERS], 0x2EE88AFFu);
             break;
-        case 10:
+        case 11:
             *outLabel = "Bacaklar (Uyluk & Baldır)";
             *outDesc = "Uyluk (Quads) ve baldır kas/hacim şekillendirmesi (-100% .. +250%).";
             fmtPct(s.region[sado_body::REG_LEGS], 0x2EE88AFFu);
             break;
-        case 11:
+        case 12:
             *outLabel = "Boyun Kalınlığı";
             *outDesc = "Boyun kalınlığı ve trapez kası ayarı (-100% .. +150%).";
             fmtPct(s.region[sado_body::REG_NECK], 0x2EE88AFFu);
             break;
-        case 12:
+        case 13:
             *outLabel = "Kas Belirginliği (Definisyon)";
             *outDesc = "Karın, kol, sırt ve bacak kas çizgilerini çok belirginleştirir (%0 .. %250).";
             std::snprintf(outVal, valCap, "‹ +%d%% ›", s.muscleDef);
             *outCol = (s.muscleDef > 0) ? 0x00E5A3FFu : 0x94A3B8FFu;
             break;
-        case 13: {
+        case 14: {
             static const char* const kSw[] = { "‹ Normal ›", "‹ Hafif Terli ›", "‹ Spor Terli ›", "‹ Sırılsıklam ›" };
             *outLabel = "Terleme / Islaklık";
-            *outDesc = "Karakterin cildinde spor sonrası canlı terli parlaklık ve ıslaklık oluşturur.";
-            std::snprintf(outVal, valCap, "%s", kSw[std::clamp(g_BodySweatLevel, 0, 3)]);
-            *outCol = (g_BodySweatLevel > 0) ? 0x38BDF8FFu : 0x94A3B8FFu;
+            *outDesc = toMandy
+                ? "Yanınızdaki Mandy'nin cildinde spor sonrası canlı terli parlaklık ve ıslaklık oluşturur."
+                : "Karakterin cildinde spor sonrası canlı terli parlaklık ve ıslaklık oluşturur.";
+            std::snprintf(outVal, valCap, "%s", kSw[std::clamp(curSweat, 0, 3)]);
+            *outCol = (curSweat > 0) ? 0x38BDF8FFu : 0x94A3B8FFu;
             break;
         }
-        case 14:
-            *outLabel = (c == 0) ? "Lucia'yı Orijinale Sıfırla" : "Jason'ı Orijinale Sıfırla";
+        case 15:
+            *outLabel = toMandy ? "Yanındaki Mandy'yi Orijinale Sıfırla"
+                                : ((c == 0) ? "Lucia'yı Orijinale Sıfırla" : "Jason'ı Orijinale Sıfırla");
             *outDesc = "Sadece seçili karakterin tüm kas, yağ ve bölgesel ayarlarını orijinale döndürür.";
             std::snprintf(outVal, valCap, "⏎ SIFIRLA");
             *outCol = 0x38BDF8FFu;
             break;
-        case 15:
+        case 16:
             *outLabel = "Tümünü Orijinale Sıfırla";
-            *outDesc = "Hem Lucia hem Jason'ın vücudunu orijinale döndürür ve vücut modunu kapatır.";
+            *outDesc = "Lucia, Jason ve yanındaki Mandy'nin vücudunu orijinale döndürür ve vücut modunu kapatır.";
             std::snprintf(outVal, valCap, "⏎ SIFIRLA");
             *outCol = 0xFF7B7BFFu;
             break;
@@ -7295,7 +7381,16 @@ namespace
     {
         if (g_StyleGenderMode == 1) return sado_suits::GENDER_MALE;
         if (g_StyleGenderMode == 2) return sado_suits::GENDER_FEMALE;
+        if (g_StyleTargetMandy && g_MandyEngine.IsCompanionAlive())
+            return sado_suits::GENDER_FEMALE;
         return g_SuitDetectedGender;
+    }
+
+    Ped ResolveStyleTargetPed(const Ped& me)
+    {
+        if (g_StyleTargetMandy && g_MandyEngine.IsCompanionAlive())
+            return g_MandyEngine.companionPed;
+        return me;
     }
 
     void RebuildStyleList(const Ped& me)
@@ -7334,8 +7429,17 @@ namespace
 
     void GetStyleMenuItemDisplay(int index, const char** outLabel, char* outVal, size_t valCap, uint32_t* outCol, const char** outDesc)
     {
+        bool toMandy = g_StyleTargetMandy && g_MandyEngine.IsCompanionAlive();
         int cat = std::clamp(g_StyleCatIndex, 0, static_cast<int>(sado_style::SCAT_COUNT) - 1);
         if (index == 0)
+        {
+            *outLabel = "Mandy'ye Uygula (Yanındaki)";
+            *outDesc = "Açıkken seçtiğiniz tüm saç stilleri, canlı saç renkleri, gözlük, saat ve şapkalar yanınızdaki Mandy'ye uygulanır.";
+            std::snprintf(outVal, valCap, "%s", toMandy ? "● AÇIK" : "○ KAPALI");
+            *outCol = toMandy ? 0xF472B6FFu : 0x94A3B8FFu;
+            return;
+        }
+        if (index == 1)
         {
             static const char* const kCats[sado_style::SCAT_COUNT] = {
                 "‹ Kısa Saçlar ›",
@@ -7352,13 +7456,14 @@ namespace
             *outCol = (cat == sado_style::SCAT_HAIR_COLOR) ? 0xF472B6FFu : 0x38BDF8FFu;
             return;
         }
-        if (index == 1)
+        if (index == 2)
         {
             *outLabel = "Karakter Filtresi";
-            *outDesc = "Oynadığınız karakteri (Mandy, Lucia, Jason) otomatik algılar veya stil kataloğunu manuel seçtirir.";
+            *outDesc = "Mevcut karakteri (Mandy, Lucia, Jason) otomatik algılar veya stil kataloğunu manuel seçtirir.";
             if (g_StyleGenderMode == 0)
                 std::snprintf(outVal, valCap, "‹ Otomatik (%s) ›",
-                    g_CachedIsMandy ? "Mandy" : ((g_SuitDetectedGender == sado_suits::GENDER_FEMALE) ? "Lucia" : "Jason"));
+                    toMandy ? "Yanındaki Mandy"
+                    : (g_CachedIsMandy ? "Mandy" : ((g_SuitDetectedGender == sado_suits::GENDER_FEMALE) ? "Lucia" : "Jason")));
             else if (g_StyleGenderMode == 1)
                 std::snprintf(outVal, valCap, "‹ Jason (Erkek) ›");
             else
@@ -7366,12 +7471,14 @@ namespace
             *outCol = (ResolveActiveStyleGender() == sado_suits::GENDER_FEMALE) ? 0xF472B6FFu : 0x60A5FAFFu;
             return;
         }
-        if (index == 2)
+        if (index == 3)
         {
             if (cat == sado_style::SCAT_HAIR_COLOR)
             {
-                *outLabel = "Canlı Saç Boyasını Kaldır";
-                *outDesc = "Uygulanan özel saç rengi kilidini temizler ve karakterin orijinal saç rengine dönmesine izin verir.";
+                *outLabel = toMandy ? "Mandy Saç Boyasını Kaldır" : "Canlı Saç Boyasını Kaldır";
+                *outDesc = toMandy
+                    ? "Yanınızdaki Mandy'nin özel saç rengi kilidini temizler ve orijinal saç rengine dönmesine izin verir."
+                    : "Uygulanan özel saç rengi kilidini temizler ve karakterin orijinal saç rengine dönmesine izin verir.";
                 std::snprintf(outVal, valCap, "⏎ SIFIRLA");
                 *outCol = 0xFF7B7BFFu;
             }
@@ -7384,22 +7491,24 @@ namespace
             }
             else if (cat == sado_style::SCAT_SHADES)
             {
-                *outLabel = "Güneş Gözlüğünü Çıkar";
-                *outDesc = "Takılı olan güneş gözlüğünü anında çıkarır.";
+                *outLabel = toMandy ? "Mandy'nin Gözlüğünü Çıkar" : "Güneş Gözlüğünü Çıkar";
+                *outDesc = toMandy ? "Yanınızdaki Mandy'nin takılı güneş gözlüğünü anında çıkarır." : "Takılı olan güneş gözlüğünü anında çıkarır.";
                 std::snprintf(outVal, valCap, "⏎ ÇIKAR");
                 *outCol = 0xFF7B7BFFu;
             }
             else if (cat == sado_style::SCAT_ACCESSORY)
             {
-                *outLabel = "Şapka & Saati Çıkar";
-                *outDesc = "Takılı olan şapkayı ve kol saatini anında çıkarır.";
+                *outLabel = toMandy ? "Mandy Şapka & Saatini Çıkar" : "Şapka & Saati Çıkar";
+                *outDesc = toMandy ? "Yanınızdaki Mandy'nin takılı şapka ve kol saatini anında çıkarır." : "Takılı olan şapkayı ve kol saatini anında çıkarır.";
                 std::snprintf(outVal, valCap, "⏎ ÇIKAR");
                 *outCol = 0xFF7B7BFFu;
             }
             else
             {
-                *outLabel = "Orijinal Görünüme Dön";
-                *outDesc = "Karakterin saçını ve görünümünü varsayılan haline sıfırlar.";
+                *outLabel = toMandy ? "Mandy Orijinal Görünüme Dön" : "Orijinal Görünüme Dön";
+                *outDesc = toMandy
+                    ? "Yanınızdaki Mandy'nin saçını ve görünümünü varsayılan haline sıfırlar."
+                    : "Karakterin saçını ve görünümünü varsayılan haline sıfırlar.";
                 std::snprintf(outVal, valCap, "⏎ SIFIRLA");
                 *outCol = 0xFF7B7BFFu;
             }
@@ -7417,7 +7526,8 @@ namespace
                 *outDesc = it.trDesc;
                 if (cat == sado_style::SCAT_HAIR_COLOR)
                 {
-                    bool active = (g_ActiveHairColorHash == it.itemHash);
+                    uint32_t activeHash = toMandy ? g_MandyActiveHairColorHash : g_ActiveHairColorHash;
+                    bool active = (activeHash == it.itemHash);
                     std::snprintf(outVal, valCap, "%s", active ? "● SEÇİLİ" : "⏎ BOYA");
                     *outCol = active ? 0x2EE88AFFu : 0xF472B6FFu;
                 }
@@ -8215,8 +8325,8 @@ namespace
         case 0: return g_GodModeEnabled || g_VehicleGodRepairEnabled || g_NeverWantedEnabled ||
                        g_FirstPersonEnabled || g_SuperJumpIndex > 0 || g_CombatMovesEnabled || !g_Bodyguards.empty();
         case 1: return g_InfiniteAmmoEnabled;
-        case 2: return g_BodyShapeEnabled;
-        case 4: return g_ActiveHairColorHash != 0;
+        case 2: return g_BodyShapeEnabled || (g_MandyBodyShapeEnabled && g_MandyEngine.IsCompanionAlive()) || g_BodyTargetMandy;
+        case 4: return g_ActiveHairColorHash != 0 || g_MandyActiveHairColorHash != 0 || g_StyleTargetMandy;
         case 5: return g_EspEnabled;
         case 6: return g_FlyModeEnabled || g_SadoNoclip.Enabled();
         case 8: return g_AutoWaypointEnabled;
@@ -9917,11 +10027,33 @@ namespace
         {
             if (g_StyleMenuIndex == 0)
             {
+                if (g_StyleTargetMandy)
+                {
+                    g_StyleTargetMandy = false;
+                    RebuildStyleList(me);
+                    PlayMenuSfx(sado_sfx::SFX_OFF);
+                    ShowToast("[SadoMOD v2] STİL HEDEFİ: KENDİ KARAKTERİNİZ", 0x38BDF8FFu);
+                }
+                else if (g_MandyEngine.IsCompanionAlive())
+                {
+                    g_StyleTargetMandy = true;
+                    RebuildStyleList(me);
+                    PlayMenuSfx(sado_sfx::SFX_ON);
+                    ShowToast("[SadoMOD v2] STİL HEDEFİ: YANINDAKİ MANDY (Saç, renk ve aksesuarlar ona uygulanır)", 0xF472B6FFu, 3.2);
+                }
+                else
+                {
+                    PlayMenuSfx(sado_sfx::SFX_OFF);
+                    ShowToast("[SadoMOD v2] Önce Oyuncu sekmesinden Mandy'yi yanınıza çağırın!", 0xFBBF24FFu, 3.0);
+                }
+            }
+            else if (g_StyleMenuIndex == 1)
+            {
                 g_StyleCatIndex = (g_StyleCatIndex + static_cast<int>(sado_style::SCAT_COUNT) - 1) % static_cast<int>(sado_style::SCAT_COUNT);
                 RebuildStyleList(me);
                 PlayMenuSfx(sado_sfx::SFX_DEC);
             }
-            else if (g_StyleMenuIndex == 1)
+            else if (g_StyleMenuIndex == 2)
             {
                 g_StyleGenderMode = (g_StyleGenderMode + 2) % 3;
                 RebuildStyleList(me);
@@ -9933,47 +10065,91 @@ namespace
         {
             if (g_StyleMenuIndex == 0)
             {
-                g_StyleCatIndex = (g_StyleCatIndex + 1) % static_cast<int>(sado_style::SCAT_COUNT);
-                RebuildStyleList(me);
-                PlayMenuSfx(sado_sfx::SFX_INC);
+                if (g_StyleTargetMandy)
+                {
+                    g_StyleTargetMandy = false;
+                    RebuildStyleList(me);
+                    PlayMenuSfx(sado_sfx::SFX_OFF);
+                    ShowToast("[SadoMOD v2] STİL HEDEFİ: KENDİ KARAKTERİNİZ", 0x38BDF8FFu);
+                }
+                else if (g_MandyEngine.IsCompanionAlive())
+                {
+                    g_StyleTargetMandy = true;
+                    RebuildStyleList(me);
+                    PlayMenuSfx(sado_sfx::SFX_ON);
+                    ShowToast("[SadoMOD v2] STİL HEDEFİ: YANINDAKİ MANDY (Saç, renk ve aksesuarlar ona uygulanır)", 0xF472B6FFu, 3.2);
+                }
+                else
+                {
+                    PlayMenuSfx(sado_sfx::SFX_OFF);
+                    ShowToast("[SadoMOD v2] Önce Oyuncu sekmesinden Mandy'yi yanınıza çağırın!", 0xFBBF24FFu, 3.0);
+                }
             }
             else if (g_StyleMenuIndex == 1)
             {
-                g_StyleGenderMode = (g_StyleGenderMode + 1) % 3;
+                g_StyleCatIndex = (g_StyleCatIndex + 1) % static_cast<int>(sado_style::SCAT_COUNT);
                 RebuildStyleList(me);
                 PlayMenuSfx(sado_sfx::SFX_INC);
             }
             else if (g_StyleMenuIndex == 2)
             {
+                g_StyleGenderMode = (g_StyleGenderMode + 1) % 3;
+                RebuildStyleList(me);
+                PlayMenuSfx(sado_sfx::SFX_INC);
+            }
+            else if (g_StyleMenuIndex == 3)
+            {
+                bool toMandy = g_StyleTargetMandy && g_MandyEngine.IsCompanionAlive();
+                Ped targetPed = ResolveStyleTargetPed(me);
                 PlayMenuSfx(sado_sfx::SFX_OFF);
                 int cat = std::clamp(g_StyleCatIndex, 0, static_cast<int>(sado_style::SCAT_COUNT) - 1);
                 if (cat == sado_style::SCAT_HAIR_COLOR)
                 {
-                    g_ActiveHairColorHash = 0;
-                    g_HairColorApplyNow = false;
-                    ShowToast("[SadoMOD v2] SAÇ RENGİ KİLİDİ SIFIRLANDI!", 0x38BDF8FFu);
+                    if (toMandy)
+                    {
+                        g_MandyActiveHairColorHash = 0;
+                        g_MandyHairColorApplyNow = false;
+                        ShowToast("[SadoMOD v2] MANDY SAÇ RENGİ KİLİDİ SIFIRLANDI!", 0x38BDF8FFu);
+                    }
+                    else
+                    {
+                        g_ActiveHairColorHash = 0;
+                        g_HairColorApplyNow = false;
+                        ShowToast("[SadoMOD v2] SAÇ RENGİ KİLİDİ SIFIRLANDI!", 0x38BDF8FFu);
+                    }
                 }
                 else if (cat == sado_style::SCAT_BEARD)
                 {
+                    g_PendingRemoveCatTargetPed = targetPed;
                     g_PendingRemoveCatHash = sado_style::kCatBeard;
-                    ShowToast("[SadoMOD v2] TEMİZ TIRAŞ UYGULANIYOR...", 0x38BDF8FFu);
+                    ShowToast(toMandy ? "[SadoMOD v2] MANDY • TEMİZ TIRAŞ UYGULANIYOR..." : "[SadoMOD v2] TEMİZ TIRAŞ UYGULANIYOR...", 0x38BDF8FFu);
                 }
                 else if (cat == sado_style::SCAT_SHADES)
                 {
+                    g_PendingRemoveCatTargetPed = targetPed;
                     g_PendingRemoveCatHash = sado_style::kCatShades;
-                    ShowToast("[SadoMOD v2] GÜNEŞ GÖZLÜĞÜ ÇIKARILIYOR...", 0x38BDF8FFu);
+                    ShowToast(toMandy ? "[SadoMOD v2] MANDY • GÜNEŞ GÖZLÜĞÜ ÇIKARILIYOR..." : "[SadoMOD v2] GÜNEŞ GÖZLÜĞÜ ÇIKARILIYOR...", 0x38BDF8FFu);
                 }
                 else if (cat == sado_style::SCAT_ACCESSORY)
                 {
+                    g_PendingRemoveCatTargetPed = targetPed;
                     g_PendingRemoveAccessories = true;
-                    ShowToast("[SadoMOD v2] ŞAPKA VE SAAT ÇIKARILIYOR...", 0x38BDF8FFu);
+                    ShowToast(toMandy ? "[SadoMOD v2] MANDY • ŞAPKA VE SAAT ÇIKARILIYOR..." : "[SadoMOD v2] ŞAPKA VE SAAT ÇIKARILIYOR...", 0x38BDF8FFu);
                 }
                 else
                 {
-                    g_ActiveHairColorHash = 0;
-                    g_SuitActiveTargetPed = me;
+                    if (toMandy)
+                    {
+                        g_MandyActiveHairColorHash = 0;
+                        g_MandyHairColorApplyNow = false;
+                    }
+                    else
+                    {
+                        g_ActiveHairColorHash = 0;
+                    }
+                    g_SuitActiveTargetPed = targetPed;
                     g_SuitEngine.RequestReset();
-                    ShowToast("[SadoMOD v2] ORİJİNAL GÖRÜNÜME DÖNÜLÜYOR...", 0x38BDF8FFu);
+                    ShowToast(toMandy ? "[SadoMOD v2] MANDY ORİJİNAL GÖRÜNÜME DÖNÜYOR..." : "[SadoMOD v2] ORİJİNAL GÖRÜNÜME DÖNÜLÜYOR...", 0x38BDF8FFu);
                 }
             }
             else
@@ -9981,6 +10157,8 @@ namespace
                 int listIdx = g_StyleMenuIndex - kStyleHeaderRows;
                 if (listIdx >= 0 && listIdx < static_cast<int>(g_StyleVisibleIndices.size()))
                 {
+                    bool toMandy = g_StyleTargetMandy && g_MandyEngine.IsCompanionAlive();
+                    const char* who = toMandy ? "MANDY • " : "";
                     PlayMenuSfx(sado_sfx::SFX_ON);
                     int itemIdx = g_StyleVisibleIndices[listIdx];
                     if (itemIdx >= 0 && itemIdx < sado_style::kStyleItemCount)
@@ -9988,18 +10166,26 @@ namespace
                         const auto& it = sado_style::kStyleItems[itemIdx];
                         if (it.category == sado_style::SCAT_HAIR_COLOR)
                         {
-                            g_ActiveHairColorHash = it.itemHash;
-                            g_HairColorApplyNow = true;
+                            if (toMandy)
+                            {
+                                g_MandyActiveHairColorHash = it.itemHash;
+                                g_MandyHairColorApplyNow = true;
+                            }
+                            else
+                            {
+                                g_ActiveHairColorHash = it.itemHash;
+                                g_HairColorApplyNow = true;
+                            }
                             char msg[192] = {};
-                            std::snprintf(msg, sizeof(msg), "[SadoMOD v2] SAÇ RENGİ UYGULANIYOR: %s", it.trName);
+                            std::snprintf(msg, sizeof(msg), "[SadoMOD v2] %sSAÇ RENGİ UYGULANIYOR: %s", who, it.trName);
                             ShowToast(msg, 0xF472B6FFu);
                         }
                         else
                         {
-                            g_SuitActiveTargetPed = me;
+                            g_SuitActiveTargetPed = ResolveStyleTargetPed(me);
                             g_SuitEngine.QueueItem(it.itemHash);
                             char msg[192] = {};
-                            std::snprintf(msg, sizeof(msg), "[SadoMOD v2] STİL UYGULANIYOR: %s", it.trName);
+                            std::snprintf(msg, sizeof(msg), "[SadoMOD v2] %sSTİL UYGULANIYOR: %s", who, it.trName);
                             ShowToast(msg, 0x00E599FFu);
                         }
                     }
@@ -10697,39 +10883,59 @@ namespace
             size_t sSize = 0;
             if (GetBuild1021GameImageCached(sBase, sSize))
             {
+                Ped rmTarget = (g_PendingRemoveCatTargetPed.valid() && SafeExists(g_PendingRemoveCatTargetPed))
+                    ? g_PendingRemoveCatTargetPed
+                    : me;
                 if (g_PendingRemoveCatHash != 0)
                 {
-                    sado_style::RemoveCategorySeh(sBase, sSize, me, g_PendingRemoveCatHash);
+                    sado_style::RemoveCategorySeh(sBase, sSize, rmTarget, g_PendingRemoveCatHash);
                     g_PendingRemoveCatHash = 0;
                 }
                 if (g_PendingRemoveAccessories)
                 {
-                    sado_style::RemoveCategorySeh(sBase, sSize, me, sado_style::kCatHats);
-                    sado_style::RemoveCategorySeh(sBase, sSize, me, sado_style::kCatWatches);
+                    sado_style::RemoveCategorySeh(sBase, sSize, rmTarget, sado_style::kCatHats);
+                    sado_style::RemoveCategorySeh(sBase, sSize, rmTarget, sado_style::kCatWatches);
                     g_PendingRemoveAccessories = false;
                 }
+                g_PendingRemoveCatTargetPed = {};
             }
             else
             {
                 g_PendingRemoveCatHash = 0;
                 g_PendingRemoveAccessories = false;
+                g_PendingRemoveCatTargetPed = {};
             }
         }
 
-        if (g_BodyShapeEnabled ||
-            g_BodyShapeEngine.chars[0].holder.Holding() || g_BodyShapeEngine.chars[1].holder.Holding() ||
-            g_BodyShapeEngine.chars[0].metaApplied || g_BodyShapeEngine.chars[1].metaApplied)
+        if (!g_MandyEngine.IsCompanionAlive())
+        {
+            g_SuitTargetMandy = false;
+            g_StyleTargetMandy = false;
+            g_BodyTargetMandy = false;
+            g_MandyActiveHairColorHash = 0;
+            g_MandyHairColorApplyNow = false;
+            g_MandyBodySweatWasSet = false;
+        }
+
+        if (g_BodyShapeEnabled || g_MandyBodyShapeEnabled || g_BodyShapeEngine.HasAnyWork())
         {
             uint64_t bBase = 0;
             size_t bSize = 0;
             if (GetBuild1021GameImageCached(bBase, bSize))
             {
-                g_BodyShapeEngine.Tick(bBase, bSize, g_BodyShapeEnabled, g_BodyWanted, me);
+                if (g_BodyShapeEnabled ||
+                    g_BodyShapeEngine.chars[0].holder.Holding() || g_BodyShapeEngine.chars[1].holder.Holding() ||
+                    g_BodyShapeEngine.chars[0].metaApplied || g_BodyShapeEngine.chars[1].metaApplied)
+                {
+                    g_BodyShapeEngine.Tick(bBase, bSize, g_BodyShapeEnabled, g_BodyWanted, me);
+                }
+                if (g_MandyBodyShapeEnabled || g_BodyShapeEngine.HasCompanionWork())
+                {
+                    Ped compPed = g_MandyEngine.IsCompanionAlive() ? g_MandyEngine.companionPed : Ped{};
+                    g_BodyShapeEngine.TickCompanion(bBase, bSize, g_MandyBodyShapeEnabled, g_MandyBodyWanted, compPed);
+                }
             }
         }
-
-        if (g_SuitTargetMandy && !g_MandyEngine.IsCompanionAlive())
-            g_SuitTargetMandy = false;
 
         if (g_SuitEngine.HasWork())
         {
@@ -10743,15 +10949,26 @@ namespace
                 bool appliedToCompanion = g_MandyEngine.IsCompanionPed(suitTarget);
                 int sr = g_SuitEngine.Tick(sBase, sSize, suitTarget);
                 if (sr < 0)
+                {
                     ShowToast(appliedToCompanion
                         ? "[SadoMOD v2] MANDY ORİJİNAL KIYAFETİNE DÖNDÜ!"
                         : "[SadoMOD v2] ORİJİNAL KIYAFETE DÖNÜLDÜ!", 0x38BDF8FFu);
+                    if (appliedToCompanion && g_MandyBodyShapeEnabled)
+                        g_BodyShapeEngine.ForceCompanionMetaResync();
+                }
                 else if (sr == 2)
                 {
                     ShowToast(appliedToCompanion
                         ? "[SadoMOD v2] MANDY ÇIPLAK GÖRÜNÜM UYGULANDI!"
                         : "[SadoMOD v2] ÇIPLAK GÖRÜNÜM UYGULANDI!", 0xF472B6FFu);
-                    if (!appliedToCompanion)
+                    if (appliedToCompanion)
+                    {
+                        if (g_MandyActiveHairColorHash != 0)
+                            g_MandyHairColorApplyNow = true;
+                        if (g_MandyBodyShapeEnabled)
+                            g_BodyShapeEngine.ForceCompanionMetaResync();
+                    }
+                    else
                     {
                         if (g_ActiveHairColorHash != 0)
                             g_HairColorApplyNow = true;
@@ -10759,12 +10976,22 @@ namespace
                             g_BodyShapeEngine.ForceMetaResync();
                     }
                 }
-                else if (sr > 0 && !appliedToCompanion)
+                else if (sr > 0)
                 {
-                    if (g_ActiveHairColorHash != 0)
-                        g_HairColorApplyNow = true;
-                    if (g_BodyShapeEnabled)
-                        g_BodyShapeEngine.ForceMetaResync();
+                    if (appliedToCompanion)
+                    {
+                        if (g_MandyActiveHairColorHash != 0)
+                            g_MandyHairColorApplyNow = true;
+                        if (g_MandyBodyShapeEnabled)
+                            g_BodyShapeEngine.ForceCompanionMetaResync();
+                    }
+                    else
+                    {
+                        if (g_ActiveHairColorHash != 0)
+                            g_HairColorApplyNow = true;
+                        if (g_BodyShapeEnabled)
+                            g_BodyShapeEngine.ForceMetaResync();
+                    }
                 }
             }
         }
@@ -10786,6 +11013,20 @@ namespace
             g_HairColorApplyNow = false;
         }
 
+        if (g_MandyEngine.IsCompanionAlive() && g_MandyActiveHairColorHash != 0 &&
+            (g_MandyHairColorApplyNow || slowStep))
+        {
+            uint64_t sBase = 0;
+            size_t sSize = 0;
+            if (GetBuild1021GameImageCached(sBase, sSize))
+            {
+                int recolored = sado_style::ApplyHairColorSeh(sBase, sSize, g_MandyEngine.companionPed, g_MandyActiveHairColorHash);
+                if (g_MandyHairColorApplyNow && recolored == 0)
+                    ShowToast("[SadoMOD v2] Mandy'nin bu saçında renk uygulanamadı — başka bir saç stili deneyin.", 0xFBBF24FFu, 3.2);
+            }
+            g_MandyHairColorApplyNow = false;
+        }
+
         if (g_GodModeEnabled)
             ApplyGodModeTick(me, true, slowStep, now);
 
@@ -10797,10 +11038,10 @@ namespace
 
         if (slowStep && SafeExists(me))
         {
+            static constexpr float kSweatVals[4] = { 0.0f, 35.0f, 80.0f, 100.0f };
+            static constexpr float kWetVals[4]   = { 0.0f, 0.20f, 0.55f, 1.0f };
             if (g_BodySweatLevel > 0)
             {
-                static constexpr float kSweatVals[4] = { 0.0f, 35.0f, 80.0f, 100.0f };
-                static constexpr float kWetVals[4]   = { 0.0f, 0.20f, 0.55f, 1.0f };
                 int lv = std::clamp(g_BodySweatLevel, 0, 3);
                 PED::SET_PED_SWEAT(me, kSweatVals[lv]);
                 PED::_SET_PED_WETNESS_AMOUNT(me, kWetVals[lv]);
@@ -10811,6 +11052,24 @@ namespace
                 PED::SET_PED_SWEAT(me, 0.0f);
                 PED::CLEAR_PED_WETNESS(me);
                 g_BodySweatWasSet = false;
+            }
+
+            if (g_MandyEngine.IsCompanionAlive())
+            {
+                Ped mp = g_MandyEngine.companionPed;
+                if (g_MandyBodySweatLevel > 0)
+                {
+                    int lv = std::clamp(g_MandyBodySweatLevel, 0, 3);
+                    PED::SET_PED_SWEAT(mp, kSweatVals[lv]);
+                    PED::_SET_PED_WETNESS_AMOUNT(mp, kWetVals[lv]);
+                    g_MandyBodySweatWasSet = true;
+                }
+                else if (g_MandyBodySweatWasSet)
+                {
+                    PED::SET_PED_SWEAT(mp, 0.0f);
+                    PED::CLEAR_PED_WETNESS(mp);
+                    g_MandyBodySweatWasSet = false;
+                }
             }
         }
 
@@ -11000,8 +11259,7 @@ namespace
             releaseTexture(g_SnowFlakeTex);
             g_SnowFlakeTex = -1;
         }
-        if (g_BodyShapeEngine.chars[0].holder.Holding() || g_BodyShapeEngine.chars[1].holder.Holding() ||
-            g_BodyShapeEngine.chars[0].metaApplied || g_BodyShapeEngine.chars[1].metaApplied)
+        if (g_BodyShapeEngine.HasAnyWork())
         {
             uint64_t bBase = 0;
             size_t bSize = 0;
