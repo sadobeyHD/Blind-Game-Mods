@@ -66,7 +66,7 @@ namespace sado_mandy
         return -2;
     }
 
-    inline int FindFreePassengerSeat(const Vehicle& veh)
+    inline int FindFreePassengerSeat(const Vehicle& veh, uint32_t reservedMask = 0u)
     {
         if (!veh.valid() || ENTITY::DOES_ENTITY_EXIST(veh) == FALSE) return -2;
         int maxPass = VEHICLE::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(veh);
@@ -74,6 +74,7 @@ namespace sado_mandy
         if (maxPass > 12) maxPass = 12;
         for (int s = 0; s < maxPass; ++s)
         {
+            if ((reservedMask & (1u << s)) != 0u) continue;
             if (VEHICLE::IS_VEHICLE_SEAT_FREE(veh, s) != FALSE)
                 return s;
         }
@@ -269,6 +270,7 @@ namespace sado_mandy
     {
     public:
         Ped companionPed{};
+        bool companionInCombat = false;
         double lastCompanionFollow = 0.0;
         double lastCompanionVehOrder = 0.0;
         double companionVehWaitStart = 0.0;
@@ -747,7 +749,7 @@ namespace sado_mandy
                             }
                             lastCompanionFollow = now;
                         }
-                        else
+                        else if (!companionInCombat)
                         {
                             Entity interactTarget{};
                             bool interactingWithHer = (PLAYER::GET_PLAYER_INTERACTION_TARGET_ENTITY(0, reinterpret_cast<Any>(&interactTarget), FALSE, FALSE) != FALSE && interactTarget == companionPed);

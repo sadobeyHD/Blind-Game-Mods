@@ -76,14 +76,14 @@ namespace
     constexpr ULONGLONG kScanIntervalMs = 350;
     constexpr double kHostileMemorySec = 4.0;
     constexpr int kMenuItemCount = 12;
-    constexpr int kPlayerMenuItemCount = 14;
-    constexpr int kVisualMenuItemCount = 11;
+    constexpr int kPlayerMenuItemCount = 18;
+    constexpr int kVisualMenuItemCount = 8;
     constexpr int kFlyMenuItemCount = 3;
     constexpr int kWeatherMenuItemCount = 15;
     constexpr int kBodyShapeMenuItemCount = 16;
     constexpr int kSettingsMenuItemCount = 11;
     constexpr int kWeaponHeaderRows = 6;
-    constexpr int kSuitHeaderRows = 4;
+    constexpr int kSuitHeaderRows = 5;
     constexpr int kStyleHeaderRows = 3;
     constexpr int kLocHeaderRows = 6;
     constexpr int kVisibleRows = 10;
@@ -359,6 +359,8 @@ namespace
     int  g_SuitCatIndex = 0;      // 0=Hazir Takim, 1=Sik Dekolte & Gece, 2=Ceket/Blazer, 3=Gomlek/Crop, 4=Pantolon/Etek, 5=Ayakkabi
     int  g_SuitGenderMode = 0;    // 0=Otomatik (Mevcut Karakter), 1=Jason (Erkek), 2=Lucia (Kadin)
     int  g_SuitDetectedGender = 0; // 0=Jason, 1=Lucia
+    bool g_SuitTargetMandy = false; // Acikken Kiyafet sekmesindeki tum secimler (Ciplak dahil) yanindaki Mandy'ye uygulanir
+    Ped  g_SuitActiveTargetPed{};
     std::vector<int> g_SuitVisibleIndices;
     sado_suits::Engine g_SuitEngine;
 
@@ -376,6 +378,9 @@ namespace
         double lastOrderTime = 0.0;
         double lastFollowTime = 0.0;
         double lastEquipTime = 0.0;
+        double lastVehOrderTime = 0.0;
+        double vehWaitStart = 0.0;
+        Vehicle lastTargetVeh{};
     };
     std::vector<ActiveBodyguard> g_Bodyguards;
     std::vector<Ped> g_GuardPriorityTargets;
@@ -384,8 +389,14 @@ namespace
     bool g_PendingReequipBodyguards = false;
     double g_LastBodyguardMaintTime = 0.0;
 
-    // Mandy (cs_mandy): Yanina Cagirma (Oyuncu) + Karaktere Donusum (Gorunum)
+    // Mandy (cs_mandy): Yanina Cagirma + Silah Destegi (Oyuncu) + Karaktere Donusum (Gorunum)
     sado_mandy::Engine g_MandyEngine;
+    int  g_MandyWeaponIdx = 0;        // 0=Silahsiz, 1=Taarruz, 2=Hafif Makineli, 3=Pompali, 4=Tabanca, 5=Makineli Tufek
+    uint32_t g_MandyEquippedWepHash = 0u;
+    Ped  g_MandyCombatTarget{};
+    double g_MandyLastEquipTime = 0.0;
+    double g_MandyLastOrderTime = 0.0;
+    bool g_PendingReequipMandy = false;
     bool g_PendingSpawnMandy = false;
     bool g_PendingDismissMandy = false;
     int  g_PendingMandyTransform = 0; // 0=Yok, 1=Mandy'ye Donus, 2=Lucia/Jason/Onceki'ye Don
@@ -737,6 +748,7 @@ namespace
         std::fprintf(f, "super_jump=%d\n", g_SuperJumpIndex);
         std::fprintf(f, "super_jump_explosive=%d\n", g_SuperJumpExplosive ? 1 : 0);
         std::fprintf(f, "guard_weapon=%d\n", g_BodyguardWeaponIdx);
+        std::fprintf(f, "mandy_weapon=%d\n", g_MandyWeaponIdx);
         std::fclose(f);
     }
 
@@ -810,6 +822,7 @@ namespace
                 else if (std::strcmp(key, "super_jump") == 0) g_SuperJumpIndex = std::clamp(val, 0, 6);
                 else if (std::strcmp(key, "super_jump_explosive") == 0) g_SuperJumpExplosive = (val != 0);
                 else if (std::strcmp(key, "guard_weapon") == 0) g_BodyguardWeaponIdx = std::clamp(val, 0, 4);
+                else if (std::strcmp(key, "mandy_weapon") == 0) g_MandyWeaponIdx = std::clamp(val, 0, 5);
             }
         }
         std::fclose(f);
@@ -3029,7 +3042,9 @@ namespace
 
     void RegisterGuardPriorityTarget(const Ped& target, const Ped& me, bool frontPriority)
     {
-        if (!SafeExists(target) || target == me || IsOwnBodyguard(target) || IsPedDeadOrDown(target))
+        if (!SafeExists(target) || target == me || IsOwnBodyguard(target) ||
+            g_MandyEngine.IsCompanionPed(target) || g_MandyEngine.IsHiddenOriginalPed(target) ||
+            IsPedDeadOrDown(target))
             return;
         if (ENTITY::IS_ENTITY_A_PED(target) == FALSE)
             return;
@@ -3105,10 +3120,62 @@ namespace
         }
     }
 
+    void EquipOrDisarmMandyFiber(bool showToastMsg)
+    {
+        if (!g_MandyEngine.IsCompanionAlive())
+            return;
+        Ped mandy = g_MandyEngine.companionPed;
+        int mIdx = std::clamp(g_MandyWeaponIdx, 0, kGuardWeaponCount);
+        if (mIdx == 0)
+        {
+            g_MandyEquippedWepHash = 0u;
+            g_MandyCombatTarget = {};
+            g_MandyEngine.companionInCombat = false;
+            WEAPON::SET_PED_INFINITE_AMMO_CLIP(mandy, FALSE);
+            uint32_t unarmed = WEAPON::_GET_DEFAULT_UNARMED_WEAPON_HASH(mandy);
+            if (unarmed != 0u)
+                WEAPON::SET_CURRENT_PED_WEAPON(mandy, unarmed, TRUE, 0, FALSE, FALSE, 0);
+            WEAPON::SET_PED_CURRENT_WEAPON_VISIBLE(mandy, FALSE, FALSE, FALSE);
+            TASK::CLEAR_PED_TASKS(mandy, TRUE, FALSE);
+            PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(mandy, FALSE);
+            if (showToastMsg)
+                ShowToast("[SadoMOD v2] MANDY SİLAHSIZ MODA GEÇTİ.", 0x94A3B8FFu, 2.6);
+            return;
+        }
+
+        uint32_t desiredWep = kGuardWeapons[mIdx - 1];
+        PED::SET_PED_COMBAT_ABILITY(mandy, 2);
+        PED::SET_PED_ACCURACY(mandy, 90);
+        PED::SET_PED_SHOOT_RATE(mandy, 100);
+        PED::SET_PED_COMBAT_MOVEMENT(mandy, 2);
+        PED::SET_PED_COMBAT_RANGE(mandy, 2);
+        PED::SET_PED_TARGET_LOSS_RESPONSE(mandy, 1);
+        PED::SET_PED_FLEE_ATTRIBUTES(mandy, 0, FALSE);
+        PED::SET_PED_COMBAT_ATTRIBUTES(mandy, 46, TRUE);  // Her zaman savas
+        PED::SET_PED_COMBAT_ATTRIBUTES(mandy, 5, TRUE);   // Silahli hedefe karsi savas
+        PED::SET_PED_COMBAT_ATTRIBUTES(mandy, 0, TRUE);   // Siper alabilir
+        PED::SET_PED_COMBAT_ATTRIBUTES(mandy, 2, TRUE);   // Aractan ates edebilir
+        PED::SET_PED_COMBAT_ATTRIBUTES(mandy, 3, TRUE);   // Aractan inebilir
+        PED::SET_PED_COMBAT_ATTRIBUTES(mandy, 17, FALSE); // Asla kacma
+
+        g_MandyEquippedWepHash = GiveAndEquipBodyguardWeaponFiber(mandy, desiredWep);
+        g_MandyLastEquipTime = NowSeconds();
+        if (showToastMsg)
+        {
+            char msg[160] = {};
+            std::snprintf(msg, sizeof(msg), "[SadoMOD v2] MANDY SİLAHLANDIRILDI: %s", kGuardWepNames[mIdx - 1]);
+            ShowToast(msg, 0xF472B6FFu, 2.8);
+        }
+    }
+
     void MaintainBodyguardsTick(int playerIdx, const Ped& me, double now)
     {
-        if (g_Bodyguards.empty() || !SafeExists(me))
+        bool mandyArmed = g_MandyEngine.IsCompanionAlive() && (g_MandyWeaponIdx > 0);
+        if ((g_Bodyguards.empty() && !mandyArmed) || !SafeExists(me))
+        {
+            g_MandyEngine.companionInCombat = false;
             return;
+        }
 
         // 1. HER KARE hafif hedef tespiti: oyuncu birine ates ediyorsa, nisan alip vuruyorsa veya yumruk atiyorsa ANINDA yakala!
         bool playerShooting = (PED::IS_PED_SHOOTING(me) != FALSE);
@@ -3134,7 +3201,7 @@ namespace
                 RegisterGuardPriorityTarget(meleeTgt, me, true);
         }
 
-        // 2. Her 0.25 saniyede bir yakin cevre taramasi + silah kilidi + saldiri/takip komutlari
+        // 2. Her 0.25 saniyede bir yakin cevre taramasi + silah kilidi + saldiri/arac/takip komutlari
         if ((now - g_LastBodyguardMaintTime) < 0.25)
             return;
         g_LastBodyguardMaintTime = now;
@@ -3142,7 +3209,9 @@ namespace
         Vector3 myPos = SafeCoords(me);
         Entity grp = PED::GET_PED_GROUP_INDEX(me);
         uint32_t myRel = PED::GET_PED_RELATIONSHIP_GROUP_HASH(me);
-        bool meInVeh = (PED::IS_PED_IN_ANY_VEHICLE(me, FALSE, FALSE, FALSE) != FALSE);
+        Vehicle myVeh = PED::GET_VEHICLE_PED_IS_USING(me, FALSE);
+        bool meInVeh = (myVeh.valid() && ENTITY::DOES_ENTITY_EXIST(myVeh) != FALSE &&
+                        PED::IS_PED_IN_ANY_VEHICLE(me, FALSE, FALSE, FALSE) != FALSE);
 
         // Olu korumalari temizle
         for (auto it = g_Bodyguards.begin(); it != g_Bodyguards.end(); )
@@ -3152,9 +3221,11 @@ namespace
             else
                 ++it;
         }
-        if (g_Bodyguards.empty())
+        mandyArmed = g_MandyEngine.IsCompanionAlive() && (g_MandyWeaponIdx > 0);
+        if (g_Bodyguards.empty() && !mandyArmed)
         {
             g_GuardPriorityTargets.clear();
+            g_MandyEngine.companionInCombat = false;
             return;
         }
 
@@ -3167,12 +3238,14 @@ namespace
                 ++it;
         }
 
-        // Yakin NPC'leri tara: oyuncunun hasar verdigi HERKES + oyuncuya veya korumalara saldiran HERKES
+        // Yakin NPC'leri tara: oyuncunun hasar verdigi HERKES + oyuncuya, Mandy'ye veya korumalara saldiran HERKES
         std::vector<Entity> nearby;
         CollectNearbyFallback(me, nearby);
         for (const Entity& ent : nearby)
         {
-            if (!SafeExists(ent) || ent == me || IsOwnBodyguard(ent) || IsPedDeadOrDown(ent))
+            if (!SafeExists(ent) || ent == me || IsOwnBodyguard(ent) ||
+                g_MandyEngine.IsCompanionPed(ent) || g_MandyEngine.IsHiddenOriginalPed(ent) ||
+                IsPedDeadOrDown(ent))
                 continue;
             if (ENTITY::IS_ENTITY_A_PED(ent) == FALSE)
                 continue;
@@ -3180,20 +3253,27 @@ namespace
             bool damagedByMe = (ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY(ent, me, TRUE, TRUE) != FALSE);
             bool attackingMe = (PED::IS_PED_IN_COMBAT(ent, me) != FALSE) ||
                                (ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY(me, ent, TRUE, TRUE) != FALSE);
-            bool attackingGuard = false;
+            bool attackingAlly = false;
             for (const auto& bg : g_Bodyguards)
             {
                 if (PED::IS_PED_IN_COMBAT(ent, bg.ped) != FALSE ||
                     ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY(bg.ped, ent, TRUE, TRUE) != FALSE)
                 {
-                    attackingGuard = true;
+                    attackingAlly = true;
                     break;
                 }
+            }
+            if (!attackingAlly && g_MandyEngine.IsCompanionAlive())
+            {
+                Ped mp = g_MandyEngine.companionPed;
+                if (PED::IS_PED_IN_COMBAT(ent, mp) != FALSE ||
+                    ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY(mp, ent, TRUE, TRUE) != FALSE)
+                    attackingAlly = true;
             }
 
             if (damagedByMe)
                 RegisterGuardPriorityTarget(ent, me, true);
-            else if (attackingMe || attackingGuard)
+            else if (attackingMe || attackingAlly)
                 RegisterGuardPriorityTarget(ent, me, false);
         }
 
@@ -3201,7 +3281,16 @@ namespace
         for (const auto& ce : g_CachedEnemies)
             RegisterGuardPriorityTarget(ce.handle, me, false);
 
-        // 3. Her koruma icin silah kontrolu + aktif catisma veya yakin takip komutu
+        // Aracta koltuk cakismasini onle: Mandy varsa koltuk 0'i ona ayir
+        uint32_t reservedSeats = 0u;
+        if (meInVeh && g_MandyEngine.IsCompanionAlive())
+        {
+            int mSeat = sado_mandy::GetSeatOfPed(g_MandyEngine.companionPed, myVeh);
+            if (mSeat >= 0 && mSeat < 12) reservedSeats |= (1u << mSeat);
+            else if (VEHICLE::IS_VEHICLE_SEAT_FREE(myVeh, 0) != FALSE) reservedSeats |= 1u; // koltuk 0 Mandy icin
+        }
+
+        // 3. Her koruma icin silah kontrolu + aktif catisma + araca binme/inme + yakin takip
         for (size_t i = 0; i < g_Bodyguards.size(); ++i)
         {
             auto& bg = g_Bodyguards[i];
@@ -3220,16 +3309,100 @@ namespace
             }
             WEAPON::SET_PED_INFINITE_AMMO_CLIP(bg.ped, TRUE);
 
-            // Aktif hedef varsa hemen saldir!
+            // Aktif hedef kontrolu
             if (bg.target.valid() && (!SafeExists(bg.target) || IsPedDeadOrDown(bg.target) ||
                 Dist3D(myPos, SafeCoords(bg.target)) > 85.0f))
             {
                 bg.target = {};
             }
 
+            Vehicle guardVeh = PED::GET_VEHICLE_PED_IS_USING(bg.ped, FALSE);
+            bool guardInVeh = (guardVeh.valid() && ENTITY::DOES_ENTITY_EXIST(guardVeh) != FALSE &&
+                               PED::IS_PED_IN_ANY_VEHICLE(bg.ped, FALSE, FALSE, FALSE) != FALSE);
+
+            // A) Oyuncu aractaysa -> koruma da araca binsin! (aractayken de dusmana ates edebilir)
+            if (meInVeh)
+            {
+                bool inSameVeh = (PED::IS_PED_IN_VEHICLE(bg.ped, myVeh, FALSE, FALSE, FALSE) != FALSE);
+                if (inSameVeh)
+                {
+                    int gSeat = sado_mandy::GetSeatOfPed(bg.ped, myVeh);
+                    if (gSeat >= 0 && gSeat < 12) reservedSeats |= (1u << gSeat);
+                    bg.vehWaitStart = 0.0;
+                    bg.lastTargetVeh = myVeh;
+                    // Aractayken de aktif hedefe ates etsin (drive-by)
+                    if (!g_GuardPriorityTargets.empty())
+                    {
+                        Ped chosen = g_GuardPriorityTargets[i % g_GuardPriorityTargets.size()];
+                        if (SafeExists(chosen) && !IsPedDeadOrDown(chosen) && (bg.target != chosen || (now - bg.lastOrderTime) >= 1.5))
+                        {
+                            TASK::TASK_COMBAT_PED(bg.ped, chosen, 0, 16, 0, 0);
+                            bg.target = chosen;
+                            bg.lastOrderTime = now;
+                        }
+                    }
+                }
+                else
+                {
+                    int freeSeat = sado_mandy::FindFreePassengerSeat(myVeh, reservedSeats);
+                    if (freeSeat < 0) freeSeat = sado_mandy::FindFreePassengerSeat(myVeh, 0u);
+                    if (freeSeat >= 0)
+                    {
+                        if (freeSeat < 12) reservedSeats |= (1u << freeSeat);
+                        if (bg.lastTargetVeh != myVeh)
+                        {
+                            bg.lastTargetVeh = myVeh;
+                            bg.vehWaitStart = now;
+                            bg.lastVehOrderTime = 0.0;
+                        }
+                        else if (bg.vehWaitStart <= 0.0)
+                        {
+                            bg.vehWaitStart = now;
+                        }
+
+                        Vector3 vp = SafeCoords(myVeh);
+                        Vector3 gp = SafeCoords(bg.ped);
+                        float dist = Dist3D(vp, gp);
+                        float vehSpeed = ENTITY::GET_ENTITY_SPEED(myVeh);
+
+                        bool shouldWarp = (dist > 28.0f) || (vehSpeed > 6.5f && dist > 7.0f) || ((now - bg.vehWaitStart) >= 9.0);
+                        if (shouldWarp)
+                        {
+                            TASK::CLEAR_PED_TASKS_IMMEDIATELY(bg.ped, FALSE, FALSE);
+                            PED::SET_PED_INTO_VEHICLE(bg.ped, myVeh, freeSeat);
+                            bg.vehWaitStart = 0.0;
+                            bg.lastVehOrderTime = now;
+                        }
+                        else if ((now - bg.lastVehOrderTime) >= 3.0)
+                        {
+                            PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(bg.ped, FALSE);
+                            if (guardInVeh && guardVeh != myVeh)
+                                TASK::TASK_LEAVE_VEHICLE(bg.ped, guardVeh, 0, Entity{}, 0, 0);
+                            else
+                                TASK::TASK_ENTER_VEHICLE(bg.ped, myVeh, 10000, freeSeat, 2.2f, 1);
+                            bg.lastVehOrderTime = now;
+                        }
+                    }
+                }
+                continue;
+            }
+
+            // B) Oyuncu yaya iken koruma hala aractaysa -> koruma da aractan insin!
+            bg.lastTargetVeh = Vehicle{};
+            bg.vehWaitStart = 0.0;
+            if (guardInVeh)
+            {
+                if ((now - bg.lastVehOrderTime) >= 2.0)
+                {
+                    TASK::TASK_LEAVE_VEHICLE(bg.ped, guardVeh, 0, Entity{}, 0, 0);
+                    bg.lastVehOrderTime = now;
+                }
+                continue;
+            }
+
+            // C) Yaya catisma veya yakin takip
             if (!g_GuardPriorityTargets.empty())
             {
-                // Ilk hedef (oyuncunun saldirdigi kisi) tum korumalarin birincil hedefi; coklu dusmanda dagit
                 Ped chosen = g_GuardPriorityTargets[0];
                 if (g_GuardPriorityTargets.size() > 1 && i > 0)
                 {
@@ -3256,36 +3429,87 @@ namespace
             }
             else
             {
-                // Catisma yoksa: aractaysak korumalarin araca binmesine izin ver, yayaysak yanimizda takip etsinler
-                PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(bg.ped, meInVeh ? FALSE : TRUE);
-                if (!meInVeh)
+                PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(bg.ped, TRUE);
+                float dist = Dist3D(myPos, SafeCoords(bg.ped));
+                if (dist > 48.0f)
                 {
-                    float dist = Dist3D(myPos, SafeCoords(bg.ped));
-                    if (dist > 48.0f)
+                    float hdg = ENTITY::GET_ENTITY_HEADING(me);
+                    float rad = hdg * 0.01745329252f;
+                    float sideSign = (i == 0) ? 1.0f : (i == 1 ? -1.0f : 0.0f);
+                    Vector3 tpPos{
+                        myPos.x + std::sin(rad) * 2.4f + std::cos(rad) * (1.8f * sideSign),
+                        myPos.y - std::cos(rad) * 2.4f + std::sin(rad) * (1.8f * sideSign),
+                        myPos.z + 0.15f,
+                        0.0f
+                    };
+                    ENTITY::SET_ENTITY_COORDS_NO_OFFSET(bg.ped, tpPos, FALSE, FALSE, FALSE, -1.0f);
+                    bg.lastFollowTime = 0.0;
+                }
+                else if (dist > 6.5f && (now - bg.lastFollowTime) >= 1.8)
+                {
+                    float sideOff = (i == 0) ? 1.8f : (i == 1 ? -1.8f : 0.0f);
+                    float backOff = (i == 2) ? -2.8f : -1.8f;
+                    TASK::TASK_FOLLOW_TO_OFFSET_OF_ENTITY(
+                        bg.ped, me, Vector3{ sideOff, backOff, 0.0f, 0.0f },
+                        2.5f, -1, 2.0f, TRUE, TRUE, FALSE, FALSE, FALSE);
+                    bg.lastFollowTime = now;
+                }
+            }
+        }
+
+        // 4. Silahli Mandy (cs_mandy) destek & silah bakimi
+        if (mandyArmed)
+        {
+            Ped mandy = g_MandyEngine.companionPed;
+            uint32_t wantWep = (g_MandyEquippedWepHash != 0u) ? g_MandyEquippedWepHash : kGuardWeapons[std::clamp(g_MandyWeaponIdx - 1, 0, kGuardWeaponCount - 1)];
+            uint32_t curWep = GetCurrentWeaponSafe(mandy);
+            bool holstered = (WEAPON::_IS_PED_CURRENT_WEAPON_HOLSTERED(mandy) != FALSE);
+            if ((curWep != wantWep || holstered) && (now - g_MandyLastEquipTime) >= 0.85)
+            {
+                g_MandyLastEquipTime = now;
+                EquipAndLoadBodyguardWeapon(mandy, wantWep);
+            }
+            WEAPON::SET_PED_INFINITE_AMMO_CLIP(mandy, TRUE);
+
+            if (g_MandyCombatTarget.valid() && (!SafeExists(g_MandyCombatTarget) || IsPedDeadOrDown(g_MandyCombatTarget) ||
+                Dist3D(myPos, SafeCoords(g_MandyCombatTarget)) > 85.0f))
+            {
+                g_MandyCombatTarget = {};
+            }
+
+            if (!g_GuardPriorityTargets.empty() && !meInVeh)
+            {
+                Ped chosen = g_GuardPriorityTargets[0];
+                if (SafeExists(chosen) && !IsPedDeadOrDown(chosen))
+                {
+                    g_MandyEngine.companionInCombat = true;
+                    bool alreadyFighting = (g_MandyCombatTarget == chosen) && (PED::IS_PED_IN_COMBAT(mandy, chosen) != FALSE);
+                    if (!alreadyFighting && (g_MandyCombatTarget != chosen || (now - g_MandyLastOrderTime) >= 1.1))
                     {
-                        float hdg = ENTITY::GET_ENTITY_HEADING(me);
-                        float rad = hdg * 0.01745329252f;
-                        float sideSign = (i == 0) ? 1.0f : (i == 1 ? -1.0f : 0.0f);
-                        Vector3 tpPos{
-                            myPos.x + std::sin(rad) * 2.4f + std::cos(rad) * (1.8f * sideSign),
-                            myPos.y - std::cos(rad) * 2.4f + std::sin(rad) * (1.8f * sideSign),
-                            myPos.z + 0.15f,
-                            0.0f
-                        };
-                        ENTITY::SET_ENTITY_COORDS_NO_OFFSET(bg.ped, tpPos, FALSE, FALSE, FALSE, -1.0f);
-                        bg.lastFollowTime = 0.0;
-                    }
-                    else if (dist > 6.5f && (now - bg.lastFollowTime) >= 1.8)
-                    {
-                        float sideOff = (i == 0) ? 1.8f : (i == 1 ? -1.8f : 0.0f);
-                        float backOff = (i == 2) ? -2.8f : -1.8f;
-                        TASK::TASK_FOLLOW_TO_OFFSET_OF_ENTITY(
-                            bg.ped, me, Vector3{ sideOff, backOff, 0.0f, 0.0f },
-                            2.5f, -1, 2.0f, TRUE, TRUE, FALSE, FALSE, FALSE);
-                        bg.lastFollowTime = now;
+                        PED::SET_PED_FLEE_ATTRIBUTES(mandy, 0, FALSE);
+                        PED::SET_PED_COMBAT_ATTRIBUTES(mandy, 46, TRUE);
+                        PED::SET_PED_COMBAT_ATTRIBUTES(mandy, 17, FALSE);
+                        EquipAndLoadBodyguardWeapon(mandy, wantWep);
+                        if (g_MandyCombatTarget != chosen)
+                            TASK::CLEAR_PED_TASKS(mandy, TRUE, FALSE);
+                        TASK::TASK_COMBAT_PED(mandy, chosen, 0, 16, 0, 0);
+                        PED::REGISTER_HATED_TARGETS_AROUND_PED(mandy, 60.0f, TRUE);
+                        g_MandyCombatTarget = chosen;
+                        g_MandyLastOrderTime = now;
                     }
                 }
             }
+            else
+            {
+                g_MandyEngine.companionInCombat = false;
+                g_MandyCombatTarget = {};
+                PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(mandy, FALSE);
+            }
+        }
+        else
+        {
+            g_MandyEngine.companionInCombat = false;
+            g_MandyCombatTarget = {};
         }
     }
 
@@ -3385,6 +3609,16 @@ namespace
         PED::SET_PED_KEEP_TASK(guard, TRUE);
 
         uint32_t equippedWep = GiveAndEquipBodyguardWeaponFiber(guard, wepHash);
+
+        // Oyuncu cagirirken zaten aractaysa korumayi dogrudan bos yolcu koltuguna oturt
+        Vehicle curVeh = PED::GET_VEHICLE_PED_IS_USING(me, FALSE);
+        if (curVeh.valid() && ENTITY::DOES_ENTITY_EXIST(curVeh) != FALSE &&
+            PED::IS_PED_IN_ANY_VEHICLE(me, FALSE, FALSE, FALSE) != FALSE)
+        {
+            int freeSeat = sado_mandy::FindFreePassengerSeat(curVeh);
+            if (freeSeat >= 0)
+                PED::SET_PED_INTO_VEHICLE(guard, curVeh, freeSeat);
+        }
 
         ActiveBodyguard bg{};
         bg.ped = guard;
@@ -4626,21 +4860,36 @@ namespace
                 g_PendingClearBodyguards = true;
             return;
         case 9:
+            g_PendingMandyTransform = g_CachedIsMandy ? 2 : 1;
+            return;
+        case 10:
+            g_MandyReturnCharMode = (g_MandyReturnCharMode + dir + 3) % 3;
+            return;
+        case 11:
+            if (dir > 0)
+                g_PendingMandyTransform = 2;
+            return;
+        case 12:
+            g_MandyWeaponIdx = (g_MandyWeaponIdx + dir + (kGuardWeaponCount + 1)) % (kGuardWeaponCount + 1);
+            if (g_MandyEngine.IsCompanionAlive())
+                g_PendingReequipMandy = true;
+            break;
+        case 13:
             if (dir > 0)
                 g_PendingSpawnMandy = true;
             return;
-        case 10:
+        case 14:
             if (dir > 0)
                 g_PendingDismissMandy = true;
             return;
-        case 11:
+        case 15:
             g_MoneyAmountIdx = (g_MoneyAmountIdx + dir + 8) % 8;
             return;
-        case 12:
+        case 16:
             if (dir > 0)
                 g_PendingMoneyOp = 1;
             return;
-        case 13:
+        case 17:
             if (dir > 0)
                 g_PendingMoneyOp = 2;
             return;
@@ -4655,37 +4904,27 @@ namespace
         switch (index)
         {
         case 0:
-            g_PendingMandyTransform = g_CachedIsMandy ? 2 : 1;
-            return;
-        case 1:
-            g_MandyReturnCharMode = (g_MandyReturnCharMode + dir + 3) % 3;
-            return;
-        case 2:
-            if (dir > 0)
-                g_PendingMandyTransform = 2;
-            return;
-        case 3:
             g_EspEnabled = !g_EspEnabled;
             break;
-        case 4:
+        case 1:
             g_EnemyVisualStyle = (g_EnemyVisualStyle + dir + 5) % 5;
             break;
-        case 5:
+        case 2:
             g_EnemyColorIndex = (g_EnemyColorIndex + dir + 5) % 5;
             break;
-        case 6:
+        case 3:
             g_EnemyAlphaIndex = (g_EnemyAlphaIndex + dir + 4) % 4;
             break;
-        case 7:
+        case 4:
             g_CrosshairStyle = (g_CrosshairStyle + dir + 6) % 6;
             break;
-        case 8:
+        case 5:
             g_CrosshairSize = (g_CrosshairSize + dir + 4) % 4;
             break;
-        case 9:
+        case 6:
             g_CrosshairColor = (g_CrosshairColor + dir + 5) % 5;
             break;
-        case 10:
+        case 7:
             g_CrosshairAlwaysOn = !g_CrosshairAlwaysOn;
             break;
         default:
@@ -4893,21 +5132,57 @@ namespace
             std::snprintf(outVal, valCap, "⏎ GÖNDER");
             *outCol = 0xFF7B7BFFu;
             break;
-        case 9: {
+        case 9:
+            *outLabel = "Mandy'ye Dönüş";
+            *outDesc = "Açıkken Mandy olarak oynarsınız (Kıyafet, Stil ve Vücut ayarları uygulanabilir); kapalıyken seçili ana karaktere döner.";
+            setBool(g_CachedIsMandy);
+            break;
+        case 10: {
+            static const char* const v[] = { "‹ Önceki Karakter ›", "‹ Lucia ›", "‹ Jason ›" };
+            *outLabel = "Dönüş Karakteri";
+            *outDesc = "Mandy'yi kapattığınızda veya geçiş yaptığınızda dönülecek ana karakteri seçin (Sol / Sağ).";
+            std::snprintf(outVal, valCap, "%s", v[std::clamp(g_MandyReturnCharMode, 0, 2)]);
+            *outCol = (g_MandyReturnCharMode == 1) ? 0xF472B6FFu : (g_MandyReturnCharMode == 2 ? 0x60A5FAFFu : 0x38BDF8FFu);
+            break;
+        }
+        case 11: {
+            static const char* const kGo[] = { "⏎ ÖNCEKİNE DÖN", "⏎ LUCIA'YA GEÇ", "⏎ JASON'A GEÇ" };
+            *outLabel = "Ana Karaktere Geç";
+            *outDesc = "Seçili ana karaktere (Lucia veya Jason) anında geri döner / geçiş yapar.";
+            std::snprintf(outVal, valCap, "%s", kGo[std::clamp(g_MandyReturnCharMode, 0, 2)]);
+            *outCol = 0x2EE88AFFu;
+            break;
+        }
+        case 12: {
+            static const char* const kMandyWeps[6] = {
+                "‹ Silahsız ›",
+                "‹ Taarruz Tüfeği ›",
+                "‹ Hafif Makineli ›",
+                "‹ Pompalı Tüfek ›",
+                "‹ Tabanca ›",
+                "‹ Makineli Tüfek ›"
+            };
+            *outLabel = "Mandy Silahı";
+            *outDesc = "Yanınıza çağırdığınız Mandy'nin eline silah verin (silahlıyken düşmanlara ateş edip sizi korur).";
+            std::snprintf(outVal, valCap, "%s", kMandyWeps[std::clamp(g_MandyWeaponIdx, 0, 5)]);
+            *outCol = (g_MandyWeaponIdx > 0) ? 0xF472B6FFu : 0x94A3B8FFu;
+            break;
+        }
+        case 13: {
             bool alive = g_MandyEngine.IsCompanionAlive();
             *outLabel = "Mandy'yi Yanına Çağır";
-            *outDesc = "Mandy karakterini (cs_mandy) hemen yanınıza çağırır; sizi takip eder ve araçlara biner.";
+            *outDesc = "Mandy karakterini (cs_mandy) hemen yanınıza çağırır; araca biner/iner, seçili silahla sizi korur.";
             std::snprintf(outVal, valCap, "%s", alive ? "⏎ YANINA GETİR" : "+ ÇAĞIR");
             *outCol = alive ? 0xF472B6FFu : 0x00E599FFu;
             break;
         }
-        case 10:
+        case 14:
             *outLabel = "Mandy'yi Gönder";
             *outDesc = "Yanınıza çağırdığınız Mandy karakterini sahneden kaldırır.";
             std::snprintf(outVal, valCap, "⏎ GÖNDER");
             *outCol = g_MandyEngine.IsCompanionAlive() ? 0xFF7B7BFFu : 0x94A3B8FFu;
             break;
-        case 11: {
+        case 15: {
             static char sMoneyDesc[192] = {};
             char wBuf[32] = {}, bBuf[32] = {}, sBuf[32] = {};
             FormatMoneyTr(g_CachedWalletMoney, wBuf, sizeof(wBuf));
@@ -4926,13 +5201,13 @@ namespace
             *outCol = 0xFBBF24FFu;
             break;
         }
-        case 12:
+        case 16:
             *outLabel = "Cüzdana Para Çek (Nakit)";
             *outDesc = "ATM'ye gitmeden seçili tutarı anında elindeki nakit cüzdana aktarır (gerçek oyun işlemi).";
             std::snprintf(outVal, valCap, "⏎ NAKİT ÇEK");
             *outCol = 0x2EE88AFFu;
             break;
-        case 13:
+        case 17:
             *outLabel = "Bankaya Para Yatır (BuckMe)";
             *outDesc = "Seçili tutarı doğrudan BuckMe banka hesabına yatırır.";
             std::snprintf(outVal, valCap, "⏎ YATIR");
@@ -4956,32 +5231,11 @@ namespace
         switch (index)
         {
         case 0:
-            *outLabel = "Mandy'ye Dönüş";
-            *outDesc = "Açıkken Mandy olarak oynarsınız (Kıyafet, Stil ve Vücut ayarları uygulanabilir); kapalıyken seçili ana karaktere döner.";
-            setBool(g_CachedIsMandy);
-            break;
-        case 1: {
-            static const char* const v[] = { "‹ Önceki Karakter ›", "‹ Lucia ›", "‹ Jason ›" };
-            *outLabel = "Dönüş Karakteri";
-            *outDesc = "Mandy'yi kapattığınızda veya geçiş yaptığınızda dönülecek ana karakteri seçin (Sol / Sağ).";
-            std::snprintf(outVal, valCap, "%s", v[std::clamp(g_MandyReturnCharMode, 0, 2)]);
-            *outCol = (g_MandyReturnCharMode == 1) ? 0xF472B6FFu : (g_MandyReturnCharMode == 2 ? 0x60A5FAFFu : 0x38BDF8FFu);
-            break;
-        }
-        case 2: {
-            static const char* const kGo[] = { "⏎ ÖNCEKİNE DÖN", "⏎ LUCIA'YA GEÇ", "⏎ JASON'A GEÇ" };
-            *outLabel = "Ana Karaktere Geç";
-            *outDesc = "Seçili ana karaktere (Lucia veya Jason) anında geri döner / geçiş yapar.";
-            std::snprintf(outVal, valCap, "%s", kGo[std::clamp(g_MandyReturnCharMode, 0, 2)]);
-            *outCol = 0x2EE88AFFu;
-            break;
-        }
-        case 3:
             *outLabel = "Düşman İşaretçi (F3)";
             *outDesc = "Sadece saldıran düşmanları işaretler (sivil ve hayvanları atlar).";
             setBool(g_EspEnabled);
             break;
-        case 4: {
+        case 1: {
             static const char* const v[] = {
                 "‹ Vücut Dolgu ›",
                 "‹ Kalın + Ok ›",
@@ -4995,7 +5249,7 @@ namespace
             *outCol = 0x38BDF8FFu;
             break;
         }
-        case 5: {
+        case 2: {
             static const char* const v[] = { "‹ Kırmızı ›", "‹ Sarı ›", "‹ Turkuaz ›", "‹ Pembe ›", "‹ Beyaz ›" };
             *outLabel = "İşaret Rengi";
             *outDesc = "Düşman işaretçi ve 3D ışık rengini değiştirir.";
@@ -5003,7 +5257,7 @@ namespace
             *outCol = 0x38BDF8FFu;
             break;
         }
-        case 6: {
+        case 3: {
             static const char* const v[] = { "‹ %25 ›", "‹ %50 ›", "‹ %75 ›", "‹ %100 ›" };
             *outLabel = "Dolgu Saydamlığı";
             *outDesc = "Düşman dolgusunun saydamlık oranını ayarlar.";
@@ -5011,7 +5265,7 @@ namespace
             *outCol = 0x38BDF8FFu;
             break;
         }
-        case 7: {
+        case 4: {
             static const char* const v[] = { "‹ Daire ›", "‹ Artı (+) ›", "‹ Daire+Artı ›", "‹ Nokta ›", "‹ T-Stil ›", "‹ Kapalı ›" };
             *outLabel = "Nişangah (F7)";
             *outDesc = "Ekran ortası nişangah stili (Oyun içinde F7'ye basarak stiller arasında gezip kapatabilirsiniz).";
@@ -5019,7 +5273,7 @@ namespace
             *outCol = (g_CrosshairStyle == 5) ? 0x94A3B8FFu : 0x38BDF8FFu;
             break;
         }
-        case 8: {
+        case 5: {
             static const char* const v[] = { "‹ Normal ›", "‹ Büyük ›", "‹ Çok Büyük ›", "‹ Dev ›" };
             *outLabel = "Nişangah Boyutu";
             *outDesc = "Nişangah büyüklüğünü ve çizgi kalınlığını ayarlar.";
@@ -5027,7 +5281,7 @@ namespace
             *outCol = 0x38BDF8FFu;
             break;
         }
-        case 9: {
+        case 6: {
             static const char* const v[] = { "‹ Yeşil ›", "‹ Sarı ›", "‹ Turkuaz ›", "‹ Beyaz ›", "‹ Kırmızı ›" };
             *outLabel = "Nişangah Rengi";
             *outDesc = "Yüksek kontrastlı nişangah rengi seçer.";
@@ -5035,7 +5289,7 @@ namespace
             *outCol = 0x38BDF8FFu;
             break;
         }
-        case 10:
+        case 7:
             *outLabel = "Nişangah Modu";
             *outDesc = "Her zaman görünür veya sadece silah elde/nişan alırken.";
             std::snprintf(outVal, valCap, "%s", g_CrosshairAlwaysOn ? "‹ Her Zaman ›" : "‹ Sadece Silah ›");
@@ -6829,7 +7083,16 @@ namespace
     {
         if (g_SuitGenderMode == 1) return sado_suits::GENDER_MALE;
         if (g_SuitGenderMode == 2) return sado_suits::GENDER_FEMALE;
+        if (g_SuitTargetMandy && g_MandyEngine.IsCompanionAlive())
+            return sado_suits::GENDER_FEMALE;
         return g_SuitDetectedGender;
+    }
+
+    Ped ResolveSuitTargetPed(const Ped& me)
+    {
+        if (g_SuitTargetMandy && g_MandyEngine.IsCompanionAlive())
+            return g_MandyEngine.companionPed;
+        return me;
     }
 
     int GetActiveMenuVisibleRows();
@@ -6894,6 +7157,15 @@ namespace
     {
         if (index == 0)
         {
+            bool active = g_SuitTargetMandy && g_MandyEngine.IsCompanionAlive();
+            *outLabel = "Mandy'ye Giydir (Yanındaki)";
+            *outDesc = "Açıkken seçtiğiniz tüm kıyafetler, bikiniler, dekolte kombinler ve Çıplak seçeneği yanınızdaki Mandy'ye uygulanır.";
+            std::snprintf(outVal, valCap, "%s", active ? "● AÇIK" : "○ KAPALI");
+            *outCol = active ? 0xF472B6FFu : 0x94A3B8FFu;
+            return;
+        }
+        if (index == 1)
+        {
             static const char* const kCats[8] = {
                 "‹ Hazır Takım Kombinleri ›",
                 "‹ Şık Dekolte & Gece Elbiseleri ›",
@@ -6910,13 +7182,14 @@ namespace
             *outCol = (g_SuitCatIndex >= 1 && g_SuitCatIndex <= 3) ? 0xF472B6FFu : 0x38BDF8FFu;
             return;
         }
-        if (index == 1)
+        if (index == 2)
         {
             *outLabel = "Karakter Filtresi";
             *outDesc = "Mevcut karakteri (Mandy, Lucia, Jason) otomatik algılar veya kıyafet kataloğunu manuel seçtirir.";
             if (g_SuitGenderMode == 0)
                 std::snprintf(outVal, valCap, "‹ Otomatik (%s) ›",
-                    g_CachedIsMandy ? "Mandy" : ((g_SuitDetectedGender == sado_suits::GENDER_FEMALE) ? "Lucia" : "Jason"));
+                    (g_SuitTargetMandy && g_MandyEngine.IsCompanionAlive()) ? "Yanındaki Mandy"
+                    : (g_CachedIsMandy ? "Mandy" : ((g_SuitDetectedGender == sado_suits::GENDER_FEMALE) ? "Lucia" : "Jason")));
             else if (g_SuitGenderMode == 1)
                 std::snprintf(outVal, valCap, "‹ Jason (Erkek) ›");
             else
@@ -6924,18 +7197,24 @@ namespace
             *outCol = (ResolveActiveSuitGender() == sado_suits::GENDER_FEMALE) ? 0xF472B6FFu : 0x60A5FAFFu;
             return;
         }
-        if (index == 2)
+        if (index == 3)
         {
-            *outLabel = "Çıplak (Tamamen Kıyafetsiz)";
-            *outDesc = "Tüm dış kıyafetleri ve bikini/iç çamaşırını tamamen çıkarır (saç, sakal ve dövmeler korunur).";
+            bool toMandy = g_SuitTargetMandy && g_MandyEngine.IsCompanionAlive();
+            *outLabel = toMandy ? "Mandy'yi Soy (Tamamen Çıplak)" : "Çıplak (Tamamen Kıyafetsiz)";
+            *outDesc = toMandy
+                ? "Yanınızdaki Mandy'nin tüm dış kıyafetlerini ve bikini/iç çamaşırını tamamen çıkarır."
+                : "Tüm dış kıyafetleri ve bikini/iç çamaşırını tamamen çıkarır (saç, sakal ve dövmeler korunur).";
             std::snprintf(outVal, valCap, "⏎ UYGULA");
             *outCol = 0xF472B6FFu;
             return;
         }
-        if (index == 3)
+        if (index == 4)
         {
-            *outLabel = "Orijinal Kıyafete Dön";
-            *outDesc = "Karakteri varsayılan hikaye kıyafetine geri döndürür.";
+            bool toMandy = g_SuitTargetMandy && g_MandyEngine.IsCompanionAlive();
+            *outLabel = toMandy ? "Mandy Orijinal Kıyafete Dön" : "Orijinal Kıyafete Dön";
+            *outDesc = toMandy
+                ? "Yanınızdaki Mandy'yi kendi varsayılan kıyafetine geri döndürür."
+                : "Karakteri varsayılan hikaye kıyafetine geri döndürür.";
             std::snprintf(outVal, valCap, "⏎ SIFIRLA");
             *outCol = 0xFF7B7BFFu;
             return;
@@ -9292,11 +9571,33 @@ namespace
         {
             if (g_SuitMenuIndex == 0)
             {
+                if (g_SuitTargetMandy)
+                {
+                    g_SuitTargetMandy = false;
+                    RebuildSuitList(me);
+                    PlayMenuSfx(sado_sfx::SFX_OFF);
+                    ShowToast("[SadoMOD v2] KIYAFET HEDEFİ: KENDİ KARAKTERİNİZ", 0x38BDF8FFu);
+                }
+                else if (g_MandyEngine.IsCompanionAlive())
+                {
+                    g_SuitTargetMandy = true;
+                    RebuildSuitList(me);
+                    PlayMenuSfx(sado_sfx::SFX_ON);
+                    ShowToast("[SadoMOD v2] KIYAFET HEDEFİ: YANINDAKİ MANDY (Çıplak dahil tüm kıyafetler ona uygulanır)", 0xF472B6FFu, 3.2);
+                }
+                else
+                {
+                    PlayMenuSfx(sado_sfx::SFX_OFF);
+                    ShowToast("[SadoMOD v2] Önce Oyuncu sekmesinden Mandy'yi yanınıza çağırın!", 0xFBBF24FFu, 3.0);
+                }
+            }
+            else if (g_SuitMenuIndex == 1)
+            {
                 g_SuitCatIndex = (g_SuitCatIndex + 7) % 8;
                 RebuildSuitList(me);
                 PlayMenuSfx(sado_sfx::SFX_DEC);
             }
-            else if (g_SuitMenuIndex == 1)
+            else if (g_SuitMenuIndex == 2)
             {
                 g_SuitGenderMode = (g_SuitGenderMode + 2) % 3;
                 RebuildSuitList(me);
@@ -9308,33 +9609,66 @@ namespace
         {
             if (g_SuitMenuIndex == 0)
             {
-                g_SuitCatIndex = (g_SuitCatIndex + 1) % 8;
-                RebuildSuitList(me);
-                PlayMenuSfx(sado_sfx::SFX_INC);
+                if (g_SuitTargetMandy)
+                {
+                    g_SuitTargetMandy = false;
+                    RebuildSuitList(me);
+                    PlayMenuSfx(sado_sfx::SFX_OFF);
+                    ShowToast("[SadoMOD v2] KIYAFET HEDEFİ: KENDİ KARAKTERİNİZ", 0x38BDF8FFu);
+                }
+                else if (g_MandyEngine.IsCompanionAlive())
+                {
+                    g_SuitTargetMandy = true;
+                    RebuildSuitList(me);
+                    PlayMenuSfx(sado_sfx::SFX_ON);
+                    ShowToast("[SadoMOD v2] KIYAFET HEDEFİ: YANINDAKİ MANDY (Çıplak dahil tüm kıyafetler ona uygulanır)", 0xF472B6FFu, 3.2);
+                }
+                else
+                {
+                    PlayMenuSfx(sado_sfx::SFX_OFF);
+                    ShowToast("[SadoMOD v2] Önce Oyuncu sekmesinden Mandy'yi yanınıza çağırın!", 0xFBBF24FFu, 3.0);
+                }
             }
             else if (g_SuitMenuIndex == 1)
             {
-                g_SuitGenderMode = (g_SuitGenderMode + 1) % 3;
+                g_SuitCatIndex = (g_SuitCatIndex + 1) % 8;
                 RebuildSuitList(me);
                 PlayMenuSfx(sado_sfx::SFX_INC);
             }
             else if (g_SuitMenuIndex == 2)
             {
-                PlayMenuSfx(sado_sfx::SFX_ON);
-                g_SuitEngine.RequestStripNude();
-                ShowToast("[SadoMOD v2] ÇIPLAK GÖRÜNÜM HAZIRLANIYOR...", 0xF472B6FFu);
+                g_SuitGenderMode = (g_SuitGenderMode + 1) % 3;
+                RebuildSuitList(me);
+                PlayMenuSfx(sado_sfx::SFX_INC);
             }
             else if (g_SuitMenuIndex == 3)
             {
+                bool toMandy = g_SuitTargetMandy && g_MandyEngine.IsCompanionAlive();
+                g_SuitActiveTargetPed = ResolveSuitTargetPed(me);
+                PlayMenuSfx(sado_sfx::SFX_ON);
+                g_SuitEngine.RequestStripNude();
+                ShowToast(toMandy
+                    ? "[SadoMOD v2] MANDY İÇİN ÇIPLAK GÖRÜNÜM HAZIRLANIYOR..."
+                    : "[SadoMOD v2] ÇIPLAK GÖRÜNÜM HAZIRLANIYOR...", 0xF472B6FFu);
+            }
+            else if (g_SuitMenuIndex == 4)
+            {
+                bool toMandy = g_SuitTargetMandy && g_MandyEngine.IsCompanionAlive();
+                g_SuitActiveTargetPed = ResolveSuitTargetPed(me);
                 PlayMenuSfx(sado_sfx::SFX_OFF);
                 g_SuitEngine.RequestReset();
-                ShowToast("[SadoMOD v2] ORİJİNAL KIYAFETE DÖNÜLÜYOR...", 0x38BDF8FFu);
+                ShowToast(toMandy
+                    ? "[SadoMOD v2] MANDY ORİJİNAL KIYAFETİNE DÖNÜYOR..."
+                    : "[SadoMOD v2] ORİJİNAL KIYAFETE DÖNÜLÜYOR...", 0x38BDF8FFu);
             }
             else
             {
                 int listIdx = g_SuitMenuIndex - kSuitHeaderRows;
                 if (listIdx >= 0 && listIdx < static_cast<int>(g_SuitVisibleIndices.size()))
                 {
+                    bool toMandy = g_SuitTargetMandy && g_MandyEngine.IsCompanionAlive();
+                    const char* who = toMandy ? "MANDY • " : "";
+                    g_SuitActiveTargetPed = ResolveSuitTargetPed(me);
                     PlayMenuSfx(sado_sfx::SFX_ON);
                     int itemIdx = g_SuitVisibleIndices[listIdx];
                     if (g_SuitCatIndex == 0 && itemIdx >= 0 && itemIdx < sado_suits::kSuitComboCount)
@@ -9342,7 +9676,7 @@ namespace
                         const auto& combo = sado_suits::kSuitCombos[itemIdx];
                         g_SuitEngine.QueueCombo(combo, 0);
                         char msg[192] = {};
-                        std::snprintf(msg, sizeof(msg), "[SadoMOD v2] TAKIM GİYDİRİLİYOR: %s", combo.trName);
+                        std::snprintf(msg, sizeof(msg), "[SadoMOD v2] %sTAKIM GİYDİRİLİYOR: %s", who, combo.trName);
                         ShowToast(msg, 0x00E599FFu);
                     }
                     else if (g_SuitCatIndex == 1 && itemIdx >= 0 && itemIdx < sado_suits::kChicComboCount)
@@ -9350,7 +9684,7 @@ namespace
                         const auto& combo = sado_suits::kChicCombos[itemIdx];
                         g_SuitEngine.QueueCombo(combo, -1);
                         char msg[192] = {};
-                        std::snprintf(msg, sizeof(msg), "[SadoMOD v2] ŞIK KOMBİN GİYDİRİLİYOR: %s", combo.trName);
+                        std::snprintf(msg, sizeof(msg), "[SadoMOD v2] %sŞIK KOMBİN GİYDİRİLİYOR: %s", who, combo.trName);
                         ShowToast(msg, 0xF472B6FFu);
                     }
                     else if (g_SuitCatIndex == 2 && itemIdx >= 0 && itemIdx < sado_suits::kBikiniComboCount)
@@ -9358,7 +9692,7 @@ namespace
                         const auto& combo = sado_suits::kBikiniCombos[itemIdx];
                         g_SuitEngine.QueueCombo(combo, 2);
                         char msg[192] = {};
-                        std::snprintf(msg, sizeof(msg), "[SadoMOD v2] BİKİNİ GİYDİRİLİYOR: %s", combo.trName);
+                        std::snprintf(msg, sizeof(msg), "[SadoMOD v2] %sBİKİNİ GİYDİRİLİYOR: %s", who, combo.trName);
                         ShowToast(msg, 0xF472B6FFu);
                     }
                     else if (g_SuitCatIndex == 3 && itemIdx >= 0 && itemIdx < sado_suits::kCropShortComboCount)
@@ -9366,7 +9700,7 @@ namespace
                         const auto& combo = sado_suits::kCropShortCombos[itemIdx];
                         g_SuitEngine.QueueCombo(combo, 3);
                         char msg[192] = {};
-                        std::snprintf(msg, sizeof(msg), "[SadoMOD v2] CROP & ŞORT GİYDİRİLİYOR: %s", combo.trName);
+                        std::snprintf(msg, sizeof(msg), "[SadoMOD v2] %sCROP & ŞORT GİYDİRİLİYOR: %s", who, combo.trName);
                         ShowToast(msg, 0x38BDF8FFu);
                     }
                     else if (g_SuitCatIndex >= 4 && itemIdx >= 0 && itemIdx < sado_suits::kSuitPieceCount)
@@ -9374,7 +9708,7 @@ namespace
                         const auto& piece = sado_suits::kSuitPieces[itemIdx];
                         g_SuitEngine.QueueItem(piece.itemHash);
                         char msg[192] = {};
-                        std::snprintf(msg, sizeof(msg), "[SadoMOD v2] PARÇA GİYDİRİLİYOR: %s", piece.trName);
+                        std::snprintf(msg, sizeof(msg), "[SadoMOD v2] %sPARÇA GİYDİRİLİYOR: %s", who, piece.trName);
                         ShowToast(msg, 0x2EE88AFFu);
                     }
                 }
@@ -9463,6 +9797,7 @@ namespace
                 else
                 {
                     g_ActiveHairColorHash = 0;
+                    g_SuitActiveTargetPed = me;
                     g_SuitEngine.RequestReset();
                     ShowToast("[SadoMOD v2] ORİJİNAL GÖRÜNÜME DÖNÜLÜYOR...", 0x38BDF8FFu);
                 }
@@ -9487,6 +9822,7 @@ namespace
                         }
                         else
                         {
+                            g_SuitActiveTargetPed = me;
                             g_SuitEngine.QueueItem(it.itemHash);
                             char msg[192] = {};
                             std::snprintf(msg, sizeof(msg), "[SadoMOD v2] STİL UYGULANIYOR: %s", it.trName);
@@ -10068,6 +10404,9 @@ namespace
         if (g_PendingDismissMandy)
         {
             g_PendingDismissMandy = false;
+            g_MandyEquippedWepHash = 0u;
+            g_MandyCombatTarget = {};
+            g_MandyEngine.companionInCombat = false;
             if (g_MandyEngine.DismissCompanion())
                 ShowToast("[SadoMOD v2] MANDY GÖNDERİLDİ.", 0xFBBF24FFu);
             else
@@ -10081,11 +10420,28 @@ namespace
             GetBuild1021GameImageCached(mBase, mSize);
             int res = g_MandyEngine.SpawnOrSummonCompanionFiber(me, mBase, mSize);
             if (res == 1)
-                ShowToast("[SadoMOD v2] MANDY YANINIZA ÇAĞRILDI!", 0xF472B6FFu, 3.0);
+            {
+                if (g_MandyWeaponIdx > 0)
+                    EquipOrDisarmMandyFiber(false);
+                if (g_MandyWeaponIdx > 0)
+                {
+                    char msg[180] = {};
+                    std::snprintf(msg, sizeof(msg), "[SadoMOD v2] MANDY YANINIZA ÇAĞRILDI! (%s)",
+                        kGuardWepNames[std::clamp(g_MandyWeaponIdx - 1, 0, kGuardWeaponCount - 1)]);
+                    ShowToast(msg, 0xF472B6FFu, 3.2);
+                }
+                else
+                    ShowToast("[SadoMOD v2] MANDY YANINIZA ÇAĞRILDI!", 0xF472B6FFu, 3.0);
+            }
             else if (res == 2)
                 ShowToast("[SadoMOD v2] MANDY YANINIZA GETİRİLDİ!", 0xF472B6FFu, 2.5);
             else
                 ShowToast("[SadoMOD v2] MANDY ÇAĞRILAMADI (Model yüklenemedi).", 0xFF5A5AFFu);
+        }
+        if (g_PendingReequipMandy)
+        {
+            g_PendingReequipMandy = false;
+            EquipOrDisarmMandyFiber(true);
         }
         if (g_PendingMandyTransform != 0)
         {
@@ -10198,24 +10554,38 @@ namespace
             }
         }
 
+        if (g_SuitTargetMandy && !g_MandyEngine.IsCompanionAlive())
+            g_SuitTargetMandy = false;
+
         if (g_SuitEngine.HasWork())
         {
             uint64_t sBase = 0;
             size_t sSize = 0;
             if (GetBuild1021GameImageCached(sBase, sSize))
             {
-                int sr = g_SuitEngine.Tick(sBase, sSize, me);
+                Ped suitTarget = (g_SuitActiveTargetPed.valid() && SafeExists(g_SuitActiveTargetPed))
+                    ? g_SuitActiveTargetPed
+                    : me;
+                bool appliedToCompanion = g_MandyEngine.IsCompanionPed(suitTarget);
+                int sr = g_SuitEngine.Tick(sBase, sSize, suitTarget);
                 if (sr < 0)
-                    ShowToast("[SadoMOD v2] ORİJİNAL KIYAFETE DÖNÜLDÜ!", 0x38BDF8FFu);
+                    ShowToast(appliedToCompanion
+                        ? "[SadoMOD v2] MANDY ORİJİNAL KIYAFETİNE DÖNDÜ!"
+                        : "[SadoMOD v2] ORİJİNAL KIYAFETE DÖNÜLDÜ!", 0x38BDF8FFu);
                 else if (sr == 2)
                 {
-                    ShowToast("[SadoMOD v2] ÇIPLAK GÖRÜNÜM UYGULANDI!", 0xF472B6FFu);
-                    if (g_ActiveHairColorHash != 0)
-                        g_HairColorApplyNow = true;
-                    if (g_BodyShapeEnabled)
-                        g_BodyShapeEngine.ForceMetaResync();
+                    ShowToast(appliedToCompanion
+                        ? "[SadoMOD v2] MANDY ÇIPLAK GÖRÜNÜM UYGULANDI!"
+                        : "[SadoMOD v2] ÇIPLAK GÖRÜNÜM UYGULANDI!", 0xF472B6FFu);
+                    if (!appliedToCompanion)
+                    {
+                        if (g_ActiveHairColorHash != 0)
+                            g_HairColorApplyNow = true;
+                        if (g_BodyShapeEnabled)
+                            g_BodyShapeEngine.ForceMetaResync();
+                    }
                 }
-                else if (sr > 0)
+                else if (sr > 0 && !appliedToCompanion)
                 {
                     if (g_ActiveHairColorHash != 0)
                         g_HairColorApplyNow = true;
