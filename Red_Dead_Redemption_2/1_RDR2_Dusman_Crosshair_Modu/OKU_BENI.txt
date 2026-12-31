@@ -1,43 +1,78 @@
-SadoMOD RDR2 - Buyuk Yazili Erisilebilirlik Menusu + At Dayanikliligi + Ucma Modu
+=====================================================================================
+  SadoMOD v2 (RDR2) - Modern Erisilebilirlik & Oyun Yardimcisi (GTA 6 Arayuzu)
 =====================================================================================
 
-Ne Yapar?
-- Sadece dusman insan NPC'lerin (ceteler, odul avcilari, size saldiran dusmanlar)
-  kemik yapisini takip ederek kendi insan vucut sekillerinde (kafa, govde, kollar,
-  bacaklar) kirmizi 3D siluet ve kirmizi aydinlatma gosterir.
-- Sivilleri, dostlari veya atlari isaretlemez.
-- Olumsuzluk, sinirsiz mermi, sinirsiz Dead Eye, sinirsiz sarjor (tekli ve cift
-  tabanca/revolver dahil) ve sinirsiz at dayanikliligi + at korumasi varsayilan
-  olarak aciktir.
-- Ele silah alinca veya nisan alinca yesil yuksek kontrastli crosshair gosterir.
-- Az goren oyuncular icin tek tusla acilan BUYUK YAZILI ve yuksek kontrastli oyun ici
-  menu sunar.
+Tek oyunculu (Offline / Story) mod icin tasarlanmistir.
+ScriptHookRDR2 + ScriptHookRDRDotNet ile calisir.
 
 Kurulum:
 1. Red Dead Redemption 2 kurulumunuz tamamen bitsin.
 2. Bu klasordeki "Kurulum.bat" dosyasina cift tiklayin.
 3. Oyunu Hikaye Modunda (Story Mode) acin. Mod otomatik olarak aktif baslar.
 
-Oyun Ici Menu Kontrolu:
-- F5                      : Buyuk SadoMOD Menusunu Ac / Kapat
-- Yukari / Asagi Ok (veya Numpad 8 / 2) : Secenekler arasinda gezin
-- Enter / Sag-Sol Ok (veya Numpad 5/6/4): Ac-Kapat / Mod degistir / Uygula
-- Backspace / F5 (veya Numpad 0)        : Menuyu kapat
+Kisayol Tuslari:
+- F5 (veya Ayarlardan F1) : Modern SadoMOD v2 Menusunu Ac / Kapat
+- Tab / Shift+Tab         : Sekmeler (Kategoriler) arasi hizli gecis
+- F3                      : Dusman Isaretci (ESP) Ac / Kapat
+- F6                      : Serbest Ucus (Noclip) Ac / Kapat
+- F7                      : Nisangah (Crosshair) Stilleri Arasi Hizli Gecis
+- F8                      : Hava Durumu Hizli Gecis (16 RDR2 havasi)
 
-Menu Secenekleri:
-1) 3D DUSMAN ISARETCI          : [ACIK] / [KAPALI]       (Varsayilan: ACIK)
-2) DUSMAN GORUNUMU              : Insan Vucut / Ince + Kafa / Kirmizi Isik / Silindir
-3) YESIL CROSSHAIR              : Daire / Arti (+) / Daire + Arti / Kapali
-4) OLUMSUZLUK + DEAD EYE        : [ACIK] / [KAPALI]       (Varsayilan: ACIK)
-5) SINIRSIZ SARJOR / MERMI      : [ACIK] / [KAPALI]       (Varsayilan: ACIK)
-6) AT DAYANIKLILIGI + KORUMA    : [ACIK] / [KAPALI]       (Varsayilan: ACIK)
-7) UCMA MODU (SERBEST)          : [ACIK] / [KAPALI]       (Varsayilan: KAPALI - Istege Bagli)
-   -> Acikken: W/A/S/D (Yon) + Space (Yukari) + Ctrl veya C (Asagi) + Shift (Ekstra Hiz)
-   -> Hem yururken hem at ustundeyken calisir.
-8) UCMA HIZI                    : Yavas / Normal / Hizli / Cok Hizli
-9) TUM SILAHLARI VE MERMI VER   : [UYGULA] (Tum hikaye silahlari + full mermi)
-10) CAN + DEAD EYE + AT YENILE  : [UYGULA] (Karakter + Dead Eye + At can/dayaniklilik yeniler)
-11) ATINI YANINA CAGIR (ISINLA) : [UYGULA] (Atini hemen onune isinlar; at yoksa yeni at cagirir)
+Menu Kontrolleri (Klavye + Fare Destekli):
+- Yukari / Asagi Ok (Numpad 8 / 2)   : Satir Sec
+- Enter / Sag-Sol Ok (Numpad 5/6/4)  : Ac-Kapat / Degistir / Uygula
+- Fare                               : Sekme/satir tikla, sag tik geri, tekerlek kaydir, X kapat
+- Esc / Backspace / F5 (Numpad 0)    : Menuyu Kapat
+
+8 Kategori ve Ozellikler:
+1) Oyuncu
+   - Olumsuzluk + Dead Eye + Dusme/Ragdoll Korumasi
+   - Kanun / Aranma Engelleme + Bounty (Kafa Odulu) Temizleme
+   - Can + Dead Eye + At Yenileme & Karakteri Temizleme (Kan/Camur)
+   - Yuksek Ziplama (3m - 20m) + Patlayici Inis
+   - 3'e kadar Sadik Silahli Koruma (5 silah secenegi) + Korumalari Gonder
+   - Canli Nakit Bakiye + Cuzdana Para Ekleme ($100 - $100.000)
+
+2) Silahlar
+   - Sinirsiz Sarjor / Mermi (cift silah dahil) + Patlayici Mermi
+   - Tum 28 Hikaye Silahi + Kategori Bazli Silah Setleri
+   - Elimdeki Silahi Temizle (%100 kondisyon) & Elimdeki Silahi Birak
+
+3) Gorunum (Dusman & Nisangah)
+   - Sadece saldiran dusmanlari isaretler (sivil, hayvan ve korumalari atlar)
+   - 6 Dusman Isaret Stili (Vucut Dolgu, Ince+Kafa, 3D Isik, Silindir, Duz Kutu, Koseli Kutu)
+   - 7 Isaret Rengi + %25 / %50 / %75 / %100 Dolgu Saydamligi
+   - 6 Nisangah Stili (Daire, Arti, Daire+Arti, Nokta+Daire, T-Stil, Kapali),
+     4 Boyut, Kalinlik, 5 Renk ve Her Zaman / Sadece Silah modu
+
+4) Ucus (Serbest Ucus / Noclip)
+   - Yaya veya at ustunde duvarlardan gecerek 360 derece ucus (F6)
+   - 0.5x - 10.0x Ucus Hizi (Shift 3x, Alt yavas) + %0 - %100 Ucus Saydamligi
+
+5) At & Arac
+   - At Dayanikliligi + Koruma, Atini Yanina Cagir, Ati Temizle & Iyilestir
+   - 8 Efsanevi At Cagir (Seviye 4 Bag + Eyerli)
+   - 6 Vagon / Gatling Silahli Vagon / Buharli Tekne Cagir
+
+6) Harita & Hizli Isinlanma
+   - Guvenli zemin yuklemeli Harita Isaretine (Waypoint) Isinlanma
+   - Isaret Degisince Otomatik Isinlanma (150m varis korumali)
+   - Kalici Favori Konum Kaydetme & Gitme (SadoMOD_RDR2_Favoriler.ini)
+   - 14 Unlu RDR 2 Mekanina Tek Tikla Isinlanma
+
+7) Hava Durumu & Atmosfer
+   - 16 RDR 2 Hava Durumu (F8), Gunduz Kilidi (12:00 Gunesli), Hava Kilidi,
+     Rastgele Hava, Otomatik Hava Dongusu (1/3/5/10 dk)
+   - Yagmur, Kar, Ruzgar Hizi, Anlik Simsek Caktirma, 7 Saat Dilimi,
+     Saati Dondur ve Dogal Havaya Don
+
+8) Ayarlar (GTA 6 SadoMOD Arayuz Ozellestirmesi)
+   - 4 Arayuz Tasarimi: Modern (Sol Yan Menu), Ust Sekmeli (Yatay),
+     Sag Kenar (Kompakt) ve Klasik (Eski)
+   - 9 Arka Plan Temasi (Okyanus Degrade & Visne Degrade dahil) + %30-%96 Opaklik
+   - 5 Yazi Rengi + 4 Menu Boyutu + Ozellestirilebilir Yuksek Kontrastli Fare Imleci
+     (5 boyut, 7 renk) + Menu & Tekerlek Sesleri + F5/F1 Acma Tusu
+   - Tum ayarlar otomatik olarak scripts\SadoMOD_RDR2.ini dosyasina kaydedilir.
 
 Kaldirma:
 - Modu tamamen silmek isterseniz "Kaldir.bat" dosyasina cift tiklamaniz yeterli.
