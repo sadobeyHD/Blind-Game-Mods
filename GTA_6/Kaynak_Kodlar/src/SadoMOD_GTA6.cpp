@@ -26,6 +26,7 @@
 #include "gta6_style.h"
 #include "gta6_mandy.h"
 #include "gta6_menu_sounds.h"
+#include "gta6_smooth_cursor.h"
 
 namespace
 {
@@ -82,7 +83,7 @@ namespace
     constexpr int kFlyMenuItemCount = 3;
     constexpr int kWeatherMenuItemCount = 15;
     constexpr int kBodyShapeMenuItemCount = 17;
-    constexpr int kSettingsMenuItemCount = 11;
+    constexpr int kSettingsMenuItemCount = 12;
     constexpr int kWeaponHeaderRows = 6;
     constexpr int kSuitHeaderRows = 5;
     constexpr int kStyleHeaderRows = 4;
@@ -214,11 +215,13 @@ namespace
     int  g_UiCursorSizeIndex  = 2;      // 0=Normal, 1=Orta, 2=Buyuk, 3=Cok Buyuk, 4=Dev
     int  g_UiCursorColorIndex = 1;      // 0=Beyaz, 1=Sari, 2=Yesil, 3=Turkuaz, 4=Kirmizi, 5=Pembe, 6=Turuncu
     int  g_UiTextColorIndex     = 0;      // 0=Beyaz, 1=Sari, 2=Turuncu, 3=Yesil, 4=Mavi
+    int  g_UiFontIndex          = 0;      // 0=Segoe UI, 1=Bahnschrift (Modern), 2=Segoe UI Kalin, 3=Verdana Kalin
     bool g_UiSoundsEnabled      = true;   // Menu ses efektleri (varsayilan acik)
     bool g_UiWheelSoundsEnabled = true;   // Mouse tekerlegi ses efektleri (yukari/asagi)
     int  g_UiSoundVolIndex      = 3;      // 0=Kapali, 1=%25, 2=%50, 3=%75, 4=%100
     int  g_MenuToggleKeyIndex = 0;      // 0=F5, 1=F1
     sado_sfx::Player g_MenuSfx;
+    sado_cursor::Engine g_SmoothCursor;
 
     inline int CurrentMenuToggleVk()
     {
@@ -725,6 +728,7 @@ namespace
         std::fprintf(f, "ui_cursor_size=%d\n", g_UiCursorSizeIndex);
         std::fprintf(f, "ui_cursor_color=%d\n", g_UiCursorColorIndex);
         std::fprintf(f, "ui_text_color=%d\n", g_UiTextColorIndex);
+        std::fprintf(f, "ui_font=%d\n", g_UiFontIndex);
         std::fprintf(f, "ui_sounds_enabled=%d\n", g_UiSoundsEnabled ? 1 : 0);
         std::fprintf(f, "ui_wheel_sounds=%d\n", g_UiWheelSoundsEnabled ? 1 : 0);
         std::fprintf(f, "ui_sound_vol=%d\n", g_UiSoundVolIndex);
@@ -811,6 +815,7 @@ namespace
                 else if (std::strcmp(key, "ui_cursor_size") == 0) g_UiCursorSizeIndex = std::clamp(val, 0, 4);
                 else if (std::strcmp(key, "ui_cursor_color") == 0) g_UiCursorColorIndex = std::clamp(val, 0, 6);
                 else if (std::strcmp(key, "ui_text_color") == 0) g_UiTextColorIndex = std::clamp(val, 0, 4);
+                else if (std::strcmp(key, "ui_font") == 0) g_UiFontIndex = std::clamp(val, 0, 3);
                 else if (std::strcmp(key, "ui_sounds_enabled") == 0) g_UiSoundsEnabled = (val != 0);
                 else if (std::strcmp(key, "ui_wheel_sounds") == 0) g_UiWheelSoundsEnabled = (val != 0);
                 else if (std::strcmp(key, "ui_sound_vol") == 0) g_UiSoundVolIndex = std::clamp(val, 0, 4);
@@ -3818,10 +3823,42 @@ namespace
         drawPoly(xy, kSeg, rgba);
     }
 
+    int ActiveUiFontId()
+    {
+        static int sResolved[4] = { 0, 3, -2, -2 }; // 0=Segoe UI, 1=Bahnschrift, 2=Segoe UI Kalin, 3=Verdana Kalin
+        int idx = std::clamp(g_UiFontIndex, 0, 3);
+        if (sResolved[idx] == -2)
+        {
+            using CreateFontFn = int(*)(const char*, int, BOOL);
+            static CreateFontFn sCreateFont = reinterpret_cast<CreateFontFn>(
+                GetProcAddress(GetModuleHandleW(L"ViceHook.dll"), "createFont"));
+            int id = -1;
+            if (sCreateFont)
+            {
+                if (idx == 2) id = sCreateFont("Segoe UI", 800, FALSE);
+                else if (idx == 3) id = sCreateFont("Verdana", 700, FALSE);
+            }
+            sResolved[idx] = (id >= 0) ? id : 2; // Yedek: Bahnschrift Bold Condensed
+        }
+        return sResolved[idx];
+    }
+
+    float MeasureUiTextWidth(const char* text, float size)
+    {
+        using GetTextWidthFontFn = float(*)(const char*, float, int);
+        static GetTextWidthFontFn sGetWidthFont = reinterpret_cast<GetTextWidthFontFn>(
+            GetProcAddress(GetModuleHandleW(L"ViceHook.dll"), "getTextWidthFont"));
+        int font = ActiveUiFontId();
+        if (sGetWidthFont)
+            return sGetWidthFont(text, size, font);
+        return getTextWidth(text, size);
+    }
+
     void DrawTextShadow(const char* text, float x, float y, float size, uint32_t rgba, int align)
     {
-        drawTextFont(text, x + PxX(1.5f), y + PxY(1.5f), size, 0x000000E0u, align, 0);
-        drawTextFont(text, x, y, size, rgba, align, 0);
+        int font = ActiveUiFontId();
+        drawTextFont(text, x + PxX(1.5f), y + PxY(1.5f), size, 0x000000E0u, align, font);
+        drawTextFont(text, x, y, size, rgba, align, font);
     }
 
     // ---- Crosshair Cizimi ----
@@ -7837,28 +7874,32 @@ namespace
             SaveSettings();
             break;
         case 5:
-            g_UiCursorSizeIndex = (g_UiCursorSizeIndex + dir + 5) % 5;
+            g_UiFontIndex = (g_UiFontIndex + dir + 4) % 4;
             SaveSettings();
             break;
         case 6:
-            g_UiCursorColorIndex = (g_UiCursorColorIndex + dir + 7) % 7;
+            g_UiCursorSizeIndex = (g_UiCursorSizeIndex + dir + 5) % 5;
             SaveSettings();
             break;
         case 7:
+            g_UiCursorColorIndex = (g_UiCursorColorIndex + dir + 7) % 7;
+            SaveSettings();
+            break;
+        case 8:
             if (g_UiSoundsEnabled)
                 PlayMenuSfx(sado_sfx::SFX_OFF, true);
             g_UiSoundsEnabled = !g_UiSoundsEnabled;
             SaveSettings();
             break;
-        case 8:
+        case 9:
             g_UiWheelSoundsEnabled = !g_UiWheelSoundsEnabled;
             SaveSettings();
             break;
-        case 9:
+        case 10:
             g_UiSoundVolIndex = std::clamp(g_UiSoundVolIndex + dir, 0, 4);
             SaveSettings();
             break;
-        case 10:
+        case 11:
             g_MenuToggleKeyIndex = (g_MenuToggleKeyIndex + 1) % 2;
             SaveSettings();
             ShowToast(g_MenuToggleKeyIndex == 1
@@ -7944,16 +7985,29 @@ namespace
             break;
         }
         case 5: {
+            static const char* const kFontNames[4] = {
+                "‹ Segoe UI (Standart) ›",
+                "‹ Bahnschrift (Modern) ›",
+                "‹ Segoe UI Kalın ›",
+                "‹ Verdana Kalın ›"
+            };
+            *outLabel = "Yazı Fontu";
+            *outDesc = "Menü yazı tipini değiştirir: 2 modern standart font + az görenler için 2 ekstra kalın okunaklı font.";
+            std::snprintf(outVal, valCap, "%s", kFontNames[std::clamp(g_UiFontIndex, 0, 3)]);
+            *outCol = (g_UiFontIndex >= 2) ? 0x2EE88AFFu : 0x38BDF8FFu;
+            break;
+        }
+        case 6: {
             static const char* const kCurSizes[5] = {
                 "‹ Normal ›", "‹ Orta ›", "‹ Büyük ›", "‹ Çok Büyük ›", "‹ Dev ›"
             };
             *outLabel = "Fare İmleci Boyutu";
-            *outDesc = "SadoMOD menüsü açıkken görünen yüksek kontrastlı fare imlecinin boyutunu ayarlar.";
+            *outDesc = "SadoMOD menüsü açıkken görünen 250 Hz akıcı yüksek kontrastlı fare imlecinin boyutunu ayarlar.";
             std::snprintf(outVal, valCap, "%s", kCurSizes[std::clamp(g_UiCursorSizeIndex, 0, 4)]);
             *outCol = GetCustomCursorColorRGBA();
             break;
         }
-        case 6: {
+        case 7: {
             static const char* const kCurCols[7] = {
                 "‹ Beyaz ›", "‹ Parlak Sarı ›", "‹ Parlak Yeşil ›",
                 "‹ Turkuaz ›", "‹ Kırmızı ›", "‹ Neon Pembe ›", "‹ Turuncu ›"
@@ -7964,19 +8018,19 @@ namespace
             *outCol = GetCustomCursorColorRGBA();
             break;
         }
-        case 7:
+        case 8:
             *outLabel = "Ses Efektleri";
             *outDesc = "Menüdeki sekme geçişi, aç/kapat ve değer artırma/azaltma ses efektlerini açar veya kapatır.";
             std::snprintf(outVal, valCap, "%s", g_UiSoundsEnabled ? "● AÇIK" : "○ KAPALI");
             *outCol = g_UiSoundsEnabled ? 0x2EE88AFFu : 0x94A3B8FFu;
             break;
-        case 8:
+        case 9:
             *outLabel = "Tekerlek Sesleri";
             *outDesc = "Menü seçeneklerinde fare tekerleği ile yukarı/aşağı gezerken özel tekerlek seslerini çalar.";
             std::snprintf(outVal, valCap, "%s", g_UiWheelSoundsEnabled ? "● AÇIK" : "○ KAPALI");
             *outCol = g_UiWheelSoundsEnabled ? 0x2EE88AFFu : 0x94A3B8FFu;
             break;
-        case 9: {
+        case 10: {
             static const char* const kVolLabels[5] = {
                 "‹ Kapalı ›", "‹ %25 ›", "‹ %50 ›", "‹ %75 ›", "‹ %100 ›"
             };
@@ -7986,7 +8040,7 @@ namespace
             *outCol = (g_UiSoundsEnabled && g_UiSoundVolIndex > 0) ? 0x2EE88AFFu : 0x94A3B8FFu;
             break;
         }
-        case 10:
+        case 11:
             *outLabel = "Menü Açma Tuşu";
             *outDesc = "SadoMOD menüsünü açıp kapatmak için kullanılacak kısayol tuşunu seçin (F5 veya F1).";
             std::snprintf(outVal, valCap, "‹ %s ›", CurrentMenuToggleKeyName());
@@ -8542,7 +8596,7 @@ namespace
 
             if (value[0] != '\0')
             {
-                float vw = getTextWidth(value, L.smallSz);
+                float vw = MeasureUiTextWidth(value, L.smallSz);
                 float pillW = std::clamp(vw + 0.020f, 0.062f, rowW * 0.46f);
                 float pillH = rh * 0.70f;
                 float pillX = rowX + rowW - 0.008f - pillW;
@@ -8582,7 +8636,7 @@ namespace
             : ((activeDesc && activeDesc[0] != '\0') ? activeDesc : "↑↓ Seç  •  Enter / ←→ Değiştir  •  Tab: Sekme Değiştir  •  Fare destekli.");
         DrawTextShadow(statusLine, L.winX + L.pad + 0.012f, L.statusY + (L.statusH - L.smallSz) * 0.46f, L.smallSz, P.textMuted, 0);
 
-        if (hasMouse)
+        if (hasMouse && !g_SmoothCursor.IsVisibleOnScreen())
             DrawCustomCursor(ms.x, ms.y);
     }
 
@@ -8644,7 +8698,7 @@ namespace
         if (now >= g_ToastUntil || g_ToastText[0] == '\0')
             return;
         constexpr float textSize = 0.0220f;
-        float tw = getTextWidth(g_ToastText, textSize);
+        float tw = MeasureUiTextWidth(g_ToastText, textSize);
         float w = std::clamp(tw + 0.052f, 0.28f, 0.68f);
         constexpr float h = 0.044f;
         float x = 0.50f - w * 0.5f;
@@ -8677,7 +8731,7 @@ namespace
                 (g_FlyCamMode == 1) ? "Serbest %10" : "Doğal");
         }
         constexpr float textSize = 0.0195f;
-        float tw = getTextWidth(hud, textSize);
+        float tw = MeasureUiTextWidth(hud, textSize);
         float w = std::clamp(tw + 0.046f, 0.50f, 0.94f);
         constexpr float h = 0.042f;
         float x = 0.50f - w * 0.5f;
@@ -8904,10 +8958,13 @@ namespace
         else std::snprintf(footerBuf, sizeof(footerBuf), "↑↓ Seç  •  Enter / → Aç  •  ESC / %s Kapat", mk);
         DrawTextShadow(footerBuf, xLeft + panelW * 0.5f, y + (footerH - smallSz) * 0.45f, smallSz, P.textMuted, 1);
 
-        VhMouse msClassic{};
-        msClassic.size = sizeof(VhMouse);
-        if (getMouseState(&msClassic) != FALSE && msClassic.inside != FALSE)
-            DrawCustomCursor(msClassic.x, msClassic.y);
+        if (!g_SmoothCursor.IsVisibleOnScreen())
+        {
+            VhMouse msClassic{};
+            msClassic.size = sizeof(VhMouse);
+            if (getMouseState(&msClassic) != FALSE && msClassic.inside != FALSE)
+                DrawCustomCursor(msClassic.x, msClassic.y);
+        }
     }
 
     void ClampMenuScroll(int& idx, int& scroll, int count)
@@ -10371,15 +10428,17 @@ namespace
                 }
                 else
                 {
-                    bool moved = (std::fabs(ms.x - g_ModernPrevMouseX) > 0.0015f) ||
-                                 (std::fabs(ms.y - g_ModernPrevMouseY) > 0.0015f);
+                    bool moved = (std::fabs(ms.x - g_ModernPrevMouseX) > 0.0004f) ||
+                                 (std::fabs(ms.y - g_ModernPrevMouseY) > 0.0004f);
                     bool leftClick  = ((ms.buttons & 1u) != 0) && ((g_ModernPrevMouseBtns & 1u) == 0);
                     bool rightClick = ((ms.buttons & 2u) != 0) && ((g_ModernPrevMouseBtns & 2u) == 0);
                     int32_t dWheel = ms.wheel - g_ModernPrevMouseWheel;
+                    int wheelSteps = dWheel / 120;
                     g_ModernPrevMouseX = ms.x;
                     g_ModernPrevMouseY = ms.y;
                     g_ModernPrevMouseBtns = ms.buttons;
-                    g_ModernPrevMouseWheel = ms.wheel;
+                    if (wheelSteps != 0)
+                        g_ModernPrevMouseWheel += wheelSteps * 120;
 
                     ModernUiLayout L = ComputeModernLayout();
 
@@ -10421,20 +10480,20 @@ namespace
                         ms.y >= L.listY && ms.y <= (L.listY + L.listH))
                     {
                         bool wheeled = false;
-                        if (dWheel >= 120)
+                        if (wheelSteps > 0)
                         {
                             wheeled = true;
                             int prevIdx = *idxPtr;
-                            *idxPtr = std::max(0, *idxPtr - 1);
+                            *idxPtr = std::max(0, *idxPtr - wheelSteps);
                             ClampMenuScroll(*idxPtr, *scrollPtr, totalItems);
                             if (*idxPtr != prevIdx && g_UiWheelSoundsEnabled)
                                 PlayMenuSfx(sado_sfx::SFX_WHEEL_UP);
                         }
-                        else if (dWheel <= -120)
+                        else if (wheelSteps < 0)
                         {
                             wheeled = true;
                             int prevIdx = *idxPtr;
-                            *idxPtr = std::min(totalItems - 1, *idxPtr + 1);
+                            *idxPtr = std::min(totalItems - 1, *idxPtr - wheelSteps);
                             ClampMenuScroll(*idxPtr, *scrollPtr, totalItems);
                             if (*idxPtr != prevIdx && g_UiWheelSoundsEnabled)
                                 PlayMenuSfx(sado_sfx::SFX_WHEEL_DOWN);
@@ -11216,12 +11275,14 @@ namespace
 
         DrawToastBanner(now);
         DrawFlyModeHud();
+        g_SmoothCursor.Sync(g_MenuOpen && !g_Unloading, g_GameHwnd, g_UiCursorSizeIndex, GetCustomCursorColorRGBA());
         DrawAccessibleMenu();
     }
 
     void OnUnloadCleanup()
     {
         g_Unloading = true;
+        g_SmoothCursor.Stop();
         g_ReplayJobActive.store(false, std::memory_order_release);
         g_PendingPauseCtrl.store(-1, std::memory_order_release);
         if (g_PauseSafeHookId > 0)
@@ -11273,11 +11334,13 @@ namespace
     {
         LoadSettings();
         LoadFavoriteLocations();
+        g_SmoothCursor.Start(g_Module);
         while (!g_Unloading)
         {
             UpdateTick();
             WAIT(0);
         }
+        g_SmoothCursor.Stop();
     }
 } // namespace
 
@@ -11294,6 +11357,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID)
     else if (reason == DLL_PROCESS_DETACH)
     {
         g_Unloading = true;
+        g_SmoothCursor.RequestStopNoWait();
         keyboardHandlerUnregister(OnKeyboardMessage);
         scriptUnregister(hModule);
     }

@@ -43,9 +43,11 @@ NVIDIA DLSS Frame Generation (Streamline / MFGUnlocker) ile tam uyumludur.
     (Yatay), Sag Kenar (Kompakt — oyun ortasini acik birakir) ve Klasik
     (Eski tasarim) + 9 Arka Plan Temasi (Okyanus Degrade ve Visne Degrade
     cam degrade temalari dahil) + %30-%96 Arka Plan Opakligi +
-    5 Yazi Rengi (Beyaz/Sari/Turuncu/Yesil/Mavi) + 4 kademeli Menu Boyutu
-    + ozellestirilebilir Yuksek Kontrastli Fare Imleci (5 boyut: 22px-66px,
-    7 renk; menu kapaliyken tamamen gizli) + 7 gomulu Ozel Menu Ses Efekti
+    5 Yazi Rengi (Beyaz/Sari/Turuncu/Yesil/Mavi) + 4 Yazi Fontu (Segoe UI,
+    Bahnschrift Modern, Segoe UI Kalin, Verdana Kalin) + 4 kademeli Menu
+    Boyutu + 250 Hz donanim destekli (DWM) kasintisiz akici Yuksek Kontrastli
+    Fare Imleci (5 boyut: 22px-66px, 7 renk; menu kapaliyken tamamen gizli) +
+    7 gomulu Ozel Menu Ses Efekti
     (sekme, acik, kapali, +/- deger, mouse tekerlegi yukari/asagi; sesler
     ve tekerlek sesleri ayri ac/kapat + %25-%100 seviye) + F5 / F1 Menu
     Acma Tusu secimi.

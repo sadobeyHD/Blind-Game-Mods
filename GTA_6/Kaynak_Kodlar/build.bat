@@ -30,7 +30,7 @@ echo [SadoMOD GTA 6] Derleniyor...
 cl.exe /nologo /std:c++17 /O2 /EHsc /MT /LD /utf-8 /W3 /D_CRT_SECURE_NO_WARNINGS ^
     /I"sdk\vicehook\inc" "src\SadoMOD_GTA6.cpp" ^
     /Fo"build\SadoMOD_GTA6.obj" ^
-    /link /LIBPATH:"sdk\vicehook\lib" ViceHook.lib user32.lib kernel32.lib ^
+    /link /LIBPATH:"sdk\vicehook\lib" ViceHook.lib user32.lib gdi32.lib winmm.lib kernel32.lib ^
     /OUT:"dist\SadoMOD_GTA6.asi"
 
 if errorlevel 1 (
