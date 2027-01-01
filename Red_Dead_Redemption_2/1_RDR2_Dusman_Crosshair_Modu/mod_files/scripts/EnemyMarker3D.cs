@@ -77,6 +77,13 @@ namespace EnemyMarker3DMod
             return fi.I;
         }
 
+        private static float IntBitsToFloat(int bits)
+        {
+            FloatIntBits fi = new FloatIntBits();
+            fi.I = bits;
+            return fi.F;
+        }
+
         private static uint PackRgba(Rgba c)
         {
             return ((uint)(c.R & 0xFF) << 24) | ((uint)(c.G & 0xFF) << 16) | ((uint)(c.B & 0xFF) << 8) | (uint)(c.A & 0xFF);
@@ -547,6 +554,8 @@ namespace EnemyMarker3DMod
         private int _lastAutoTpTick = 0;
         private Vector3 _lastExplosiveImpact = Vector3.Zero;
         private int _lastExplosiveTick = 0;
+        private int _pendingShotTick = 0;
+        private IntPtr _impactScrVecPtr = IntPtr.Zero;
 
         // Guvenli Zemin Yuklemeli Isinlanma (GTA 6 SadoMOD tarzi)
         private bool _tpInProgress = false;
@@ -589,11 +598,17 @@ namespace EnemyMarker3DMod
             LoadSettings();
             LoadFavorites();
             TryConnectSharedUi();
+            _impactScrVecPtr = Marshal.AllocHGlobal(64);
         }
 
         private void OnAborted(object sender, EventArgs e)
         {
             CloseSharedUi();
+            if (_impactScrVecPtr != IntPtr.Zero)
+            {
+                try { Marshal.FreeHGlobal(_impactScrVecPtr); } catch { }
+                _impactScrVecPtr = IntPtr.Zero;
+            }
             FlushPendingSettings(true);
             FreeAllPinnedTexts();
             RestoreFlyEntity();
@@ -2559,20 +2574,121 @@ namespace EnemyMarker3DMod
             catch { }
         }
 
+        private bool TryGetLastWeaponImpactScrVec(int pedHandle, out Vector3 impactPos)
+        {
+            impactPos = Vector3.Zero;
+            if (_impactScrVecPtr == IntPtr.Zero) _impactScrVecPtr = Marshal.AllocHGlobal(64);
+            // RDR2 GET_PED_LAST_WEAPON_IMPACT_COORD (0x6C4D0409BA1A2BC2) writes a 24-byte scrVector3
+            // with X@0, Y@8, Z@16. ScriptHookRDRNetAPI's Ped.GetLastWeaponImpactCoords() passes a
+            // packed 16-byte Vector3* (X@0, Y@4, Z@8), corrupting Y/Z!
+            Marshal.WriteInt64(_impactScrVecPtr, 0, 0L);
+            Marshal.WriteInt64(_impactScrVecPtr, 8, 0L);
+            Marshal.WriteInt64(_impactScrVecPtr, 16, 0L);
+
+            bool hit = Function.Call<bool>(0x6C4D0409BA1A2BC2UL,
+                new InputArgument(pedHandle),
+                new InputArgument((ulong)_impactScrVecPtr.ToInt64()));
+            if (!hit) return false;
+
+            float x = IntBitsToFloat(Marshal.ReadInt32(_impactScrVecPtr, 0));
+            float y = IntBitsToFloat(Marshal.ReadInt32(_impactScrVecPtr, 8));
+            float z = IntBitsToFloat(Marshal.ReadInt32(_impactScrVecPtr, 16));
+            if (float.IsNaN(x) || float.IsNaN(y) || float.IsNaN(z) ||
+                float.IsInfinity(x) || float.IsInfinity(y) || float.IsInfinity(z))
+                return false;
+            if (Math.Abs(x) + Math.Abs(y) + Math.Abs(z) < 0.01f)
+                return false;
+
+            impactPos = new Vector3(x, y, z);
+            return true;
+        }
+
+        private bool TryCrosshairRaycastScrVec(int ignoreEntity, float maxDist, out Vector3 hitPos)
+        {
+            hitPos = Vector3.Zero;
+            if (_impactScrVecPtr == IntPtr.Zero) _impactScrVecPtr = Marshal.AllocHGlobal(64);
+
+            Vector3 camPos = CAM.GET_GAMEPLAY_CAM_COORD();
+            Vector3 camRot = CAM.GET_GAMEPLAY_CAM_ROT(2);
+            double degToRad = Math.PI / 180.0;
+            double pitch = camRot.X * degToRad;
+            double yaw = camRot.Z * degToRad;
+            float dx = (float)(-Math.Sin(yaw) * Math.Cos(pitch));
+            float dy = (float)(Math.Cos(yaw) * Math.Cos(pitch));
+            float dz = (float)(Math.Sin(pitch));
+
+            float endX = camPos.X + dx * maxDist;
+            float endY = camPos.Y + dy * maxDist;
+            float endZ = camPos.Z + dz * maxDist;
+
+            int handle = SHAPETEST.START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE(
+                camPos.X, camPos.Y, camPos.Z, endX, endY, endZ, -1, ignoreEntity, 7);
+            if (handle == 0) return false;
+
+            for (int off = 0; off < 64; off += 8)
+                Marshal.WriteInt64(_impactScrVecPtr, off, 0L);
+
+            long baseAddr = _impactScrVecPtr.ToInt64();
+            int status = Function.Call<int>(0xEDE8AC7C5108FB1DUL,
+                new InputArgument(handle),
+                new InputArgument((ulong)(baseAddr + 48)),  // BOOL* hit
+                new InputArgument((ulong)(baseAddr + 0)),   // scrVector3* endCoords
+                new InputArgument((ulong)(baseAddr + 24)),  // scrVector3* surfaceNormal
+                new InputArgument((ulong)(baseAddr + 56))); // Entity* entityHit
+
+            if (status != 2) return false;
+            if (Marshal.ReadInt32(_impactScrVecPtr, 48) == 0) return false;
+
+            float x = IntBitsToFloat(Marshal.ReadInt32(_impactScrVecPtr, 0));
+            float y = IntBitsToFloat(Marshal.ReadInt32(_impactScrVecPtr, 8));
+            float z = IntBitsToFloat(Marshal.ReadInt32(_impactScrVecPtr, 16));
+            if (float.IsNaN(x) || float.IsNaN(y) || float.IsNaN(z) ||
+                float.IsInfinity(x) || float.IsInfinity(y) || float.IsInfinity(z))
+                return false;
+            if (Math.Abs(x) + Math.Abs(y) + Math.Abs(z) < 0.01f)
+                return false;
+
+            hitPos = new Vector3(x, y, z);
+            return true;
+        }
+
         private void UpdateExplosiveAmmo(Ped player)
         {
             if (!_explosiveAmmoEnabled || player == null || !player.Exists() || !player.IsAlive) return;
             try
             {
-                Vector3 pos = player.GetLastWeaponImpactCoords();
-                if (pos != Vector3.Zero && pos.DistanceTo(_lastExplosiveImpact) > 0.15f)
+                int now = Environment.TickCount;
+                bool isShooting = PED.IS_PED_SHOOTING(player.Handle);
+                if (isShooting && _pendingShotTick == 0)
+                    _pendingShotTick = now;
+
+                Vector3 pos;
+                if (TryGetLastWeaponImpactScrVec(player.Handle, out pos))
                 {
-                    int now = Environment.TickCount;
-                    if (now - _lastExplosiveTick >= 80)
+                    bool moved = (pos.DistanceTo(_lastExplosiveImpact) > 0.05f);
+                    if ((moved || isShooting) && (now - _lastExplosiveTick) >= 45)
                     {
                         _lastExplosiveImpact = pos;
                         _lastExplosiveTick = now;
-                        FIRE.ADD_OWNED_EXPLOSION(player.Handle, pos.X, pos.Y, pos.Z, 25, 1.0f, true, false, 0.25f);
+                        _pendingShotTick = 0;
+                        FIRE.ADD_OWNED_EXPLOSION(player.Handle, pos.X, pos.Y, pos.Z, (int)eExplosionTag.Dynamite, 1.0f, true, false, 0.35f);
+                        return;
+                    }
+                }
+
+                // Fallback: if a shot didn't populate GET_PED_LAST_WEAPON_IMPACT_COORD within 30ms, raycast with safe 24-byte scrVector3
+                if (_pendingShotTick != 0 && (now - _pendingShotTick) >= 30)
+                {
+                    _pendingShotTick = 0;
+                    if ((now - _lastExplosiveTick) >= 60)
+                    {
+                        Vector3 hp;
+                        if (TryCrosshairRaycastScrVec(player.Handle, 250.0f, out hp))
+                        {
+                            _lastExplosiveImpact = hp;
+                            _lastExplosiveTick = now;
+                            FIRE.ADD_OWNED_EXPLOSION(player.Handle, hp.X, hp.Y, hp.Z, (int)eExplosionTag.Dynamite, 1.0f, true, false, 0.35f);
+                        }
                     }
                 }
             }
