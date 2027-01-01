@@ -496,6 +496,8 @@ namespace EnemyMarker3DMod
         private bool _prevLButton = false;
         private bool _prevRButton = false;
         private int _lastWheelTick = 0;
+        private bool _prevF10Down = false;
+        private int _lastFlyToggleTick = 0;
 
         // Settings file paths
         private string _iniPath;
@@ -986,8 +988,8 @@ namespace EnemyMarker3DMod
                 return;
             }
 
-            // F6: Serbest Ucus Ac/Kapat
-            if (e.KeyCode == Keys.F6)
+            // F10: Serbest Ucus Ac/Kapat (F6 oyunun Fotograf Modu ile cakistigi icin F10)
+            if (e.KeyCode == Keys.F10)
             {
                 ToggleFlyMode();
                 return;
@@ -1437,7 +1439,7 @@ namespace EnemyMarker3DMod
                 switch (idx)
                 {
                     case 0:
-                        label = "Serbest Ucus (Noclip) (F6)";
+                        label = "Serbest Ucus (Noclip) (F10)";
                         desc = "Yaya veya atla duvarlardan gecerek uc (WASD + Space/Ctrl + Shift 3x + Alt yavas).";
                         valText = _flyModeEnabled ? "[ACIK]" : "[KAPALI]";
                         valCol = _flyModeEnabled ? green : slate;
@@ -2883,6 +2885,10 @@ namespace EnemyMarker3DMod
 
         private void ToggleFlyMode()
         {
+            int now = Environment.TickCount;
+            if (now - _lastFlyToggleTick < 220) return;
+            _lastFlyToggleTick = now;
+
             _flyModeEnabled = !_flyModeEnabled;
             if (!_flyModeEnabled)
             {
@@ -2891,7 +2897,7 @@ namespace EnemyMarker3DMod
             }
             else
             {
-                ShowToast("[SadoMOD] Serbest Ucus (Noclip): ACIK  |  WASD + Space/Ctrl + Shift (3x) + F6 Kapat", new Rgba(46, 232, 138, 255), 3600);
+                ShowToast("[SadoMOD] Serbest Ucus (Noclip): ACIK  |  WASD + Space/Ctrl + Shift (3x) + F10 Kapat", new Rgba(46, 232, 138, 255), 3600);
             }
         }
 
@@ -3006,10 +3012,18 @@ namespace EnemyMarker3DMod
             ProcessDeferredPinnedFrees(now);
             FlushPendingSettings(false);
 
+            // F10 WM_SYSKEYDOWN yedek algilama (Windows F10'u sistem tusu olarak yutsa bile calisir)
+            bool f10Down = IsVkPressed((int)Keys.F10);
+            if (f10Down && !_prevF10Down)
+            {
+                ToggleFlyMode();
+            }
+            _prevF10Down = f10Down;
+
             if (!_welcomeShown && (now - _initTick) >= 1500)
             {
                 _welcomeShown = true;
-                ShowToastAccent(string.Format("SADOMOD v2 RDR2 AKTIF!  |  {0}: Menu  •  F2: At  •  F3: Dusman  •  F6: Ucus  •  F7: Nisangah  •  F9: Hava", CurrentToggleKeyName()), 4500);
+                ShowToastAccent(string.Format("SADOMOD v2 RDR2 AKTIF!  |  {0}: Menu  •  F2: At  •  F3: Dusman  •  F7: Nisangah  •  F9: Hava  •  F10: Ucus", CurrentToggleKeyName()), 4500);
             }
 
             if (_menuOpen)
@@ -3653,7 +3667,7 @@ namespace EnemyMarker3DMod
         {
             if (!_flyModeEnabled || _menuOpen) return;
             string hud = string.Format(CultureInfo.InvariantCulture,
-                "SERBEST UCUS [{0:0.0}x  •  Saydamlik %{1}]  |  WASD: Hareket  |  Space/Ctrl: Yukari/Asagi  |  Shift: 3x  |  F6: Kapat",
+                "SERBEST UCUS [{0:0.0}x  •  Saydamlik %{1}]  |  WASD: Hareket  |  Space/Ctrl: Yukari/Asagi  |  Shift: 3x  |  F10: Kapat",
                 _flySpeedFactor, _flyTransparency);
             const float w = 0.74f;
             const float h = 0.038f;
