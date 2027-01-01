@@ -5495,7 +5495,7 @@ namespace
             break;
         case 11: {
             bool alive = g_MandyEngine.IsCompanionAlive();
-            *outLabel = "Mandy'yi Yanına Çağır";
+            *outLabel = "Mandy'i Yanına Çağır";
             *outDesc = "Mandy karakterini (cs_mandy) hemen yanınıza çağırır; araca biner/iner, seçili silahla sizi korur.";
             std::snprintf(outVal, valCap, "%s", alive ? "⏎ YANINA GETİR" : "+ ÇAĞIR");
             *outCol = alive ? 0xF472B6FFu : 0x00E599FFu;
@@ -5510,14 +5510,14 @@ namespace
                 "‹ Tabanca ›",
                 "‹ Makineli Tüfek ›"
             };
-            *outLabel = "Mandy'nin Silahı";
-            *outDesc = "Yanınıza çağırdığınız Mandy'nin eline silah verin (silahlıyken polis dahil düşmanlara ateş edip sizi korur).";
+            *outLabel = "Mandy'in Silahı";
+            *outDesc = "Yanınıza çağırdığınız Mandy'in eline silah verin (silahlıyken polis dahil düşmanlara ateş edip sizi korur).";
             std::snprintf(outVal, valCap, "%s", kMandyWeps[std::clamp(g_MandyWeaponIdx, 0, 5)]);
             *outCol = (g_MandyWeaponIdx > 0) ? 0xF472B6FFu : 0x94A3B8FFu;
             break;
         }
         case 13:
-            *outLabel = "Mandy'yi Gönder";
+            *outLabel = "Mandy'i Gönder";
             *outDesc = "Yanınıza çağırdığınız Mandy karakterini sahneden kaldırır.";
             std::snprintf(outVal, valCap, "⏎ GÖNDER");
             *outCol = g_MandyEngine.IsCompanionAlive() ? 0xFF7B7BFFu : 0x94A3B8FFu;
@@ -7233,7 +7233,7 @@ namespace
             }
             else
             {
-                ShowToast("[SadoMOD v2] Önce Oyuncu sekmesinden Mandy'yi yanınıza çağırın!", 0xFBBF24FFu, 3.0);
+                ShowToast("[SadoMOD v2] Önce Oyuncu sekmesinden Mandy'i yanınıza çağırın!", 0xFBBF24FFu, 3.0);
             }
             return;
         }
@@ -7378,7 +7378,7 @@ namespace
         case 1:
             *outLabel = toMandy ? "Mandy Vücut Geliştirme" : "Vücut Geliştirme";
             *outDesc = toMandy
-                ? "Açıkken yanınızdaki Mandy'nin vücut ayarları anında uygulanır. Kayda yazmaz; kapatınca orijinale döner."
+                ? "Açıkken yanınızdaki Mandy'in vücut ayarları anında uygulanır. Kayda yazmaz; kapatınca orijinale döner."
                 : "Açıkken Lucia ve Jason vücut ayarları anında uygulanır. Kayda yazmaz; kapatınca orijinale döner.";
             std::snprintf(outVal, valCap, "%s", curEnabled ? "● AÇIK" : "○ KAPALI");
             *outCol = curEnabled ? (toMandy ? 0xF472B6FFu : 0x2EE88AFFu) : 0x94A3B8FFu;
@@ -7386,7 +7386,7 @@ namespace
         case 2:
             *outLabel = "Hedef Karakter";
             *outDesc = toMandy
-                ? "Mandy'ye Uygula (Yanındaki) açık — şu an yanınızdaki Mandy'nin vücudunu düzenliyorsunuz."
+                ? "Mandy'ye Uygula (Yanındaki) açık — şu an yanınızdaki Mandy'in vücudunu düzenliyorsunuz."
                 : "Düzenlemek istediğiniz karakteri seçin (Mandy açıkken Lucia/Mandy slotu doğrudan Mandy'ye uygulanır).";
             std::snprintf(outVal, valCap, "%s",
                 toMandy ? "‹ Yanındaki Mandy ›"
@@ -7467,14 +7467,14 @@ namespace
             static const char* const kSw[] = { "‹ Normal ›", "‹ Hafif Terli ›", "‹ Spor Terli ›", "‹ Sırılsıklam ›" };
             *outLabel = "Terleme / Islaklık";
             *outDesc = toMandy
-                ? "Yanınızdaki Mandy'nin cildinde spor sonrası canlı terli parlaklık ve ıslaklık oluşturur."
+                ? "Yanınızdaki Mandy'in cildinde spor sonrası canlı terli parlaklık ve ıslaklık oluşturur."
                 : "Karakterin cildinde spor sonrası canlı terli parlaklık ve ıslaklık oluşturur.";
             std::snprintf(outVal, valCap, "%s", kSw[std::clamp(curSweat, 0, 3)]);
             *outCol = (curSweat > 0) ? 0x38BDF8FFu : 0x94A3B8FFu;
             break;
         }
         case 15:
-            *outLabel = toMandy ? "Yanındaki Mandy'yi Orijinale Sıfırla"
+            *outLabel = toMandy ? "Yanındaki Mandy'i Orijinale Sıfırla"
                                 : ((c == 0) ? "Lucia'yı Orijinale Sıfırla" : "Jason'ı Orijinale Sıfırla");
             *outDesc = "Sadece seçili karakterin tüm kas, yağ ve bölgesel ayarlarını orijinale döndürür.";
             std::snprintf(outVal, valCap, "⏎ SIFIRLA");
@@ -7482,7 +7482,7 @@ namespace
             break;
         case 16:
             *outLabel = "Tümünü Orijinale Sıfırla";
-            *outDesc = "Lucia, Jason ve yanındaki Mandy'nin vücudunu orijinale döndürür ve vücut modunu kapatır.";
+            *outDesc = "Lucia, Jason ve yanındaki Mandy'in vücudunu orijinale döndürür ve vücut modunu kapatır.";
             std::snprintf(outVal, valCap, "⏎ SIFIRLA");
             *outCol = 0xFF7B7BFFu;
             break;
@@ -7616,9 +7616,9 @@ namespace
         if (index == 3)
         {
             bool toMandy = g_SuitTargetMandy && g_MandyEngine.IsCompanionAlive();
-            *outLabel = toMandy ? "Mandy'yi Soy (Tamamen Çıplak)" : "Çıplak (Tamamen Kıyafetsiz)";
+            *outLabel = toMandy ? "Mandy'i Soy (Tamamen Çıplak)" : "Çıplak (Tamamen Kıyafetsiz)";
             *outDesc = toMandy
-                ? "Yanınızdaki Mandy'nin tüm dış kıyafetlerini ve bikini/iç çamaşırını tamamen çıkarır."
+                ? "Yanınızdaki Mandy'in tüm dış kıyafetlerini ve bikini/iç çamaşırını tamamen çıkarır."
                 : "Tüm dış kıyafetleri ve bikini/iç çamaşırını tamamen çıkarır (saç, sakal ve dövmeler korunur).";
             std::snprintf(outVal, valCap, "⏎ UYGULA");
             *outCol = 0xF472B6FFu;
@@ -7629,7 +7629,7 @@ namespace
             bool toMandy = g_SuitTargetMandy && g_MandyEngine.IsCompanionAlive();
             *outLabel = toMandy ? "Mandy Orijinal Kıyafete Dön" : "Orijinal Kıyafete Dön";
             *outDesc = toMandy
-                ? "Yanınızdaki Mandy'yi kendi varsayılan kıyafetine geri döndürür."
+                ? "Yanınızdaki Mandy'i kendi varsayılan kıyafetine geri döndürür."
                 : "Karakteri varsayılan hikaye kıyafetine geri döndürür.";
             std::snprintf(outVal, valCap, "⏎ SIFIRLA");
             *outCol = 0xFF7B7BFFu;
@@ -7794,7 +7794,7 @@ namespace
             {
                 *outLabel = toMandy ? "Mandy Saç Boyasını Kaldır" : "Canlı Saç Boyasını Kaldır";
                 *outDesc = toMandy
-                    ? "Yanınızdaki Mandy'nin özel saç rengi kilidini temizler ve orijinal saç rengine dönmesine izin verir."
+                    ? "Yanınızdaki Mandy'in özel saç rengi kilidini temizler ve orijinal saç rengine dönmesine izin verir."
                     : "Uygulanan özel saç rengi kilidini temizler ve karakterin orijinal saç rengine dönmesine izin verir.";
                 std::snprintf(outVal, valCap, "⏎ SIFIRLA");
                 *outCol = 0xFF7B7BFFu;
@@ -7808,15 +7808,15 @@ namespace
             }
             else if (cat == sado_style::SCAT_SHADES)
             {
-                *outLabel = toMandy ? "Mandy'nin Gözlüğünü Çıkar" : "Güneş Gözlüğünü Çıkar";
-                *outDesc = toMandy ? "Yanınızdaki Mandy'nin takılı güneş gözlüğünü anında çıkarır." : "Takılı olan güneş gözlüğünü anında çıkarır.";
+                *outLabel = toMandy ? "Mandy'in Gözlüğünü Çıkar" : "Güneş Gözlüğünü Çıkar";
+                *outDesc = toMandy ? "Yanınızdaki Mandy'in takılı güneş gözlüğünü anında çıkarır." : "Takılı olan güneş gözlüğünü anında çıkarır.";
                 std::snprintf(outVal, valCap, "⏎ ÇIKAR");
                 *outCol = 0xFF7B7BFFu;
             }
             else if (cat == sado_style::SCAT_ACCESSORY)
             {
                 *outLabel = toMandy ? "Mandy Şapka & Saatini Çıkar" : "Şapka & Saati Çıkar";
-                *outDesc = toMandy ? "Yanınızdaki Mandy'nin takılı şapka ve kol saatini anında çıkarır." : "Takılı olan şapkayı ve kol saatini anında çıkarır.";
+                *outDesc = toMandy ? "Yanınızdaki Mandy'in takılı şapka ve kol saatini anında çıkarır." : "Takılı olan şapkayı ve kol saatini anında çıkarır.";
                 std::snprintf(outVal, valCap, "⏎ ÇIKAR");
                 *outCol = 0xFF7B7BFFu;
             }
@@ -7824,7 +7824,7 @@ namespace
             {
                 *outLabel = toMandy ? "Mandy Orijinal Görünüme Dön" : "Orijinal Görünüme Dön";
                 *outDesc = toMandy
-                    ? "Yanınızdaki Mandy'nin saçını ve görünümünü varsayılan haline sıfırlar."
+                    ? "Yanınızdaki Mandy'in saçını ve görünümünü varsayılan haline sıfırlar."
                     : "Karakterin saçını ve görünümünü varsayılan haline sıfırlar.";
                 std::snprintf(outVal, valCap, "⏎ SIFIRLA");
                 *outCol = 0xFF7B7BFFu;
@@ -10293,7 +10293,7 @@ namespace
                 else
                 {
                     PlayMenuSfx(sado_sfx::SFX_OFF);
-                    ShowToast("[SadoMOD v2] Önce Oyuncu sekmesinden Mandy'yi yanınıza çağırın!", 0xFBBF24FFu, 3.0);
+                    ShowToast("[SadoMOD v2] Önce Oyuncu sekmesinden Mandy'i yanınıza çağırın!", 0xFBBF24FFu, 3.0);
                 }
             }
             else if (g_SuitMenuIndex == 1)
@@ -10331,7 +10331,7 @@ namespace
                 else
                 {
                     PlayMenuSfx(sado_sfx::SFX_OFF);
-                    ShowToast("[SadoMOD v2] Önce Oyuncu sekmesinden Mandy'yi yanınıza çağırın!", 0xFBBF24FFu, 3.0);
+                    ShowToast("[SadoMOD v2] Önce Oyuncu sekmesinden Mandy'i yanınıza çağırın!", 0xFBBF24FFu, 3.0);
                 }
             }
             else if (g_SuitMenuIndex == 1)
@@ -10465,7 +10465,7 @@ namespace
                 else
                 {
                     PlayMenuSfx(sado_sfx::SFX_OFF);
-                    ShowToast("[SadoMOD v2] Önce Oyuncu sekmesinden Mandy'yi yanınıza çağırın!", 0xFBBF24FFu, 3.0);
+                    ShowToast("[SadoMOD v2] Önce Oyuncu sekmesinden Mandy'i yanınıza çağırın!", 0xFBBF24FFu, 3.0);
                 }
             }
             else if (g_StyleMenuIndex == 1)
@@ -10503,7 +10503,7 @@ namespace
                 else
                 {
                     PlayMenuSfx(sado_sfx::SFX_OFF);
-                    ShowToast("[SadoMOD v2] Önce Oyuncu sekmesinden Mandy'yi yanınıza çağırın!", 0xFBBF24FFu, 3.0);
+                    ShowToast("[SadoMOD v2] Önce Oyuncu sekmesinden Mandy'i yanınıza çağırın!", 0xFBBF24FFu, 3.0);
                 }
             }
             else if (g_StyleMenuIndex == 1)
@@ -11472,7 +11472,7 @@ namespace
             {
                 int recolored = sado_style::ApplyHairColorSeh(sBase, sSize, g_MandyEngine.companionPed, g_MandyActiveHairColorHash);
                 if (g_MandyHairColorApplyNow && recolored == 0)
-                    ShowToast("[SadoMOD v2] Mandy'nin bu saçında renk uygulanamadı — başka bir saç stili deneyin.", 0xFBBF24FFu, 3.2);
+                    ShowToast("[SadoMOD v2] Mandy'in bu saçında renk uygulanamadı — başka bir saç stili deneyin.", 0xFBBF24FFu, 3.2);
             }
             g_MandyHairColorApplyNow = false;
         }

@@ -58,9 +58,9 @@ NVIDIA DLSS Frame Generation (Streamline / MFGUnlocker) ile tam uyumludur.
     Bogusma, Kosarak Yere Calma/Tackle, 3'lu Kombo, Geriye Ters Takla],
     5 silah secenekli / Koruma Cinsiyeti (Rastgele, Kadin, Erkek) secimli /
     polis dahil oyuncunun catistigi hedeflere aninda ates eden ve aracina
-    otomatik binip inen 3'e kadar Silahli Koruma, Mandy'yi Yanina Cagir,
-    Mandy'nin Silahi [Silahsiz + 5 silah, polis catismasi + aractan ates],
-    Mandy'yi Gonder, Mandy'ye Donus Acik/Kapali + Secili Karakter
+    otomatik binip inen 3'e kadar Silahli Koruma, Mandy'i Yanina Cagir,
+    Mandy'in Silahi [Silahsiz + 5 silah, polis catismasi + aractan ates],
+    Mandy'i Gonder, Mandy'ye Donus Acik/Kapali + Secili Karakter
     [Onceki/Lucia/Jason], Canli Bakiye
     ile Cuzdana Para Cekme & BuckMe Bankaya Yatirma), Silahlar (Sinirsiz
     Mermi, 106 Silah, Elimdeki Silahi Birak), Vucut (En ustte "Mandy'ye
@@ -73,7 +73,7 @@ NVIDIA DLSS Frame Generation (Streamline / MFGUnlocker) ile tam uyumludur.
     durumu gecisi), Gorevler ve Ayarlar.
   * Mandy (cs_mandy) Tam Destegi: Oyuncu sekmesinden Mandy'ye donusebilir
     (silahlar, dovus stili, saglik ve arac koltugu korunur; tek tusla Lucia
-    veya Jason'a geri donebilirsin), Mandy'nin Silahi secebilir ve Mandy'yi
+    veya Jason'a geri donebilirsin), Mandy'in Silahi secebilir ve Mandy'i
     yanina cagirip gonderebilirsin (GREET/TAUNT iletisimli, aracina otomatik
     binip iner, silah verildiginde dusmanlara ates eder). Kiyafet, Stil ve
     Vucut sekmelerinin en ustundeki "Mandy'ye Giydir / Uygula (Yanindaki)"
