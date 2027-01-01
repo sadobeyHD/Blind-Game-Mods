@@ -13,10 +13,11 @@ Kurulum:
 Kisayol Tuslari:
 - F5 (veya Ayarlardan F1) : Modern SadoMOD v2 Menusunu Ac / Kapat
 - Tab / Shift+Tab         : Sekmeler (Kategoriler) arasi hizli gecis
+- F2                      : Atini Yanina Cagir (Isinla)
 - F3                      : Dusman Isaretci (ESP) Ac / Kapat
 - F6                      : Serbest Ucus (Noclip) Ac / Kapat
 - F7                      : Nisangah (Crosshair) Stilleri Arasi Hizli Gecis
-- F8                      : Hava Durumu Hizli Gecis (16 RDR2 havasi)
+- F9                      : Hava Durumu Hizli Gecis (16 RDR2 havasi)
 
 Menu Kontrolleri (Klavye + Fare Destekli):
 - Yukari / Asagi Ok (Numpad 8 / 2)   : Satir Sec
@@ -50,7 +51,7 @@ Menu Kontrolleri (Klavye + Fare Destekli):
    - 0.5x - 10.0x Ucus Hizi (Shift 3x, Alt yavas) + %0 - %100 Ucus Saydamligi
 
 5) At & Arac
-   - At Dayanikliligi + Koruma, Atini Yanina Cagir, Ati Temizle & Iyilestir
+   - At Dayanikliligi + Koruma, Atini Yanina Cagir (F2), Ati Temizle & Iyilestir
    - 8 Efsanevi At Cagir (Seviye 4 Bag + Eyerli)
    - 6 Vagon / Gatling Silahli Vagon / Buharli Tekne Cagir
 
@@ -61,7 +62,7 @@ Menu Kontrolleri (Klavye + Fare Destekli):
    - 14 Unlu RDR 2 Mekanina Tek Tikla Isinlanma
 
 7) Hava Durumu & Atmosfer
-   - 16 RDR 2 Hava Durumu (F8), Gunduz Kilidi (12:00 Gunesli), Hava Kilidi,
+   - 16 RDR 2 Hava Durumu (F9), Gunduz Kilidi (12:00 Gunesli), Hava Kilidi,
      Rastgele Hava, Otomatik Hava Dongusu (1/3/5/10 dk)
    - Yagmur, Kar, Ruzgar Hizi, Anlik Simsek Caktirma, 7 Saat Dilimi,
      Saati Dondur ve Dogal Havaya Don

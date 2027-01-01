@@ -5,6 +5,7 @@ using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Windows.Forms;
 using RDR2;
 using RDR2.Math;
@@ -428,7 +429,30 @@ namespace EnemyMarker3DMod
         private const float MaxDistance = 150.0f;
         private const int ScanIntervalMs = 150;
         private const int OffhandClipIntervalMs = 60;
-        private const int CircleSegments = 44;
+        private const int CircleSegments = 64;
+
+        // Cached real screen resolution & aspect ratio (RDR2.UI.Screen.AspectRatio hardcodes 1.0f!)
+        private int _screenW = 1920;
+        private int _screenH = 1080;
+        private float _cachedAspect = 16.0f / 9.0f;
+        private int _lastAspectCheckTick = 0;
+
+        // Persistent unmanaged UTF-8 text cache to prevent ScriptHookRDRDotNet CleanupStrings()
+        // from freeing HUD._DISPLAY_TEXT pointers before RDR2's render thread reads them,
+        // and to avoid overflowing RDR2's finite MISC.VAR_STRING ring buffer every frame.
+        private readonly Dictionary<string, ulong> _pinnedTextCache = new Dictionary<string, ulong>(256);
+        private readonly List<IntPtr> _deferredFreePtrs = new List<IntPtr>();
+        private int _deferredFreeTick = 0;
+
+        // Reusable UI arrays to avoid per-frame GC churn
+        private readonly RectF[] _tabRectsCache = new RectF[CatCount];
+        private string[] _rowLabelsCache = new string[16];
+        private string[] _rowValsCache = new string[16];
+        private Rgba[] _rowValColsCache = new Rgba[16];
+
+        // Debounced INI persistence (avoids blocking frame ticks on disk I/O)
+        private bool _settingsDirty = false;
+        private int _settingsDirtyTick = 0;
 
         private int _lastToggleTick = 0;
         private int _lastScanTick = 0;
@@ -499,10 +523,69 @@ namespace EnemyMarker3DMod
 
         private void OnAborted(object sender, EventArgs e)
         {
+            FlushPendingSettings(true);
+            FreeAllPinnedTexts();
             RestoreFlyEntity();
             DismissBodyguards(true);
+            try { GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(4); } catch { }
             try { CLOCK.PAUSE_CLOCK(false, 0UL); } catch { }
             try { MISC._SET_WEATHER_TYPE_FROZEN(false); } catch { }
+        }
+
+        private ulong GetPinnedDisplayTextPtr(string text)
+        {
+            ulong ptrUlong;
+            if (_pinnedTextCache.TryGetValue(text, out ptrUlong))
+                return ptrUlong;
+
+            string formatted = text;
+            try
+            {
+                string varStr = MISC.VAR_STRING(10, "LITERAL_STRING", text);
+                if (!string.IsNullOrEmpty(varStr)) formatted = varStr;
+            }
+            catch { }
+
+            byte[] utf8 = Encoding.UTF8.GetBytes(formatted);
+            IntPtr mem = Marshal.AllocHGlobal(utf8.Length + 1);
+            Marshal.Copy(utf8, 0, mem, utf8.Length);
+            Marshal.WriteByte(mem, utf8.Length, 0);
+            ptrUlong = (ulong)mem.ToInt64();
+
+            if (_pinnedTextCache.Count >= 1536)
+            {
+                foreach (KeyValuePair<string, ulong> kv in _pinnedTextCache)
+                    _deferredFreePtrs.Add(new IntPtr((long)kv.Value));
+                _pinnedTextCache.Clear();
+                _deferredFreeTick = Environment.TickCount + 3000;
+            }
+
+            _pinnedTextCache[text] = ptrUlong;
+            return ptrUlong;
+        }
+
+        private void ProcessDeferredPinnedFrees(int now)
+        {
+            if (_deferredFreePtrs.Count == 0 || (now - _deferredFreeTick) < 0) return;
+            for (int i = 0; i < _deferredFreePtrs.Count; i++)
+            {
+                try { Marshal.FreeHGlobal(_deferredFreePtrs[i]); } catch { }
+            }
+            _deferredFreePtrs.Clear();
+        }
+
+        private void FreeAllPinnedTexts()
+        {
+            foreach (KeyValuePair<string, ulong> kv in _pinnedTextCache)
+            {
+                try { Marshal.FreeHGlobal(new IntPtr((long)kv.Value)); } catch { }
+            }
+            _pinnedTextCache.Clear();
+            for (int i = 0; i < _deferredFreePtrs.Count; i++)
+            {
+                try { Marshal.FreeHGlobal(_deferredFreePtrs[i]); } catch { }
+            }
+            _deferredFreePtrs.Clear();
         }
 
         #region Settings & Favorites Persistence
@@ -564,6 +647,15 @@ namespace EnemyMarker3DMod
 
         private void SaveSettings()
         {
+            _settingsDirty = true;
+            _settingsDirtyTick = Environment.TickCount;
+        }
+
+        private void FlushPendingSettings(bool force)
+        {
+            if (!_settingsDirty) return;
+            if (!force && (Environment.TickCount - _settingsDirtyTick) < 350) return;
+            _settingsDirty = false;
             try
             {
                 List<string> lines = new List<string>();
@@ -743,22 +835,66 @@ namespace EnemyMarker3DMod
             return Rgba.FromRgba(CursorColors[ClampInt(_uiCursorColorIndex, 0, CursorColors.Length - 1)]);
         }
 
-        private float GetAspect()
+        private void UpdateScreenMetrics()
         {
-            float aspect = 16.0f / 9.0f;
+            int w = 0, h = 0;
             try
             {
-                if (RDR2.UI.Screen.Resolution.Height > 0)
-                    aspect = (float)RDR2.UI.Screen.Resolution.Width / (float)RDR2.UI.Screen.Resolution.Height;
-                else
-                    aspect = RDR2.UI.Screen.AspectRatio;
+                IntPtr hwnd = IntPtr.Zero;
+                try { hwnd = Process.GetCurrentProcess().MainWindowHandle; } catch { }
+                if (hwnd == IntPtr.Zero) hwnd = GetForegroundWindow();
+                if (hwnd != IntPtr.Zero)
+                {
+                    WIN_RECT rc;
+                    if (GetClientRect(hwnd, out rc))
+                    {
+                        w = rc.Right - rc.Left;
+                        h = rc.Bottom - rc.Top;
+                    }
+                }
             }
             catch { }
-            if (aspect < 0.5f || aspect > 4.0f) aspect = 16.0f / 9.0f;
-            return aspect;
+
+            if (w < 320 || h < 200)
+            {
+                try
+                {
+                    Rectangle bounds = System.Windows.Forms.Screen.PrimaryScreen.Bounds;
+                    w = bounds.Width;
+                    h = bounds.Height;
+                }
+                catch { }
+            }
+
+            if (w >= 320 && h >= 200)
+            {
+                float a = (float)w / (float)h;
+                if (a >= 0.8f && a <= 4.0f)
+                {
+                    _screenW = w;
+                    _screenH = h;
+                    _cachedAspect = a;
+                    return;
+                }
+            }
+
+            _screenW = 1920;
+            _screenH = 1080;
+            _cachedAspect = 16.0f / 9.0f;
         }
 
-        private float PxX(float px) { return px / 1920.0f; }
+        private float GetAspect()
+        {
+            int now = Environment.TickCount;
+            if (_lastAspectCheckTick == 0 || (now - _lastAspectCheckTick) >= 500)
+            {
+                _lastAspectCheckTick = now;
+                UpdateScreenMetrics();
+            }
+            return _cachedAspect;
+        }
+
+        private float PxX(float px) { return px / (1080.0f * GetAspect()); }
         private float PxY(float px) { return px / 1080.0f; }
 
         #endregion
@@ -827,7 +963,16 @@ namespace EnemyMarker3DMod
                 _lastToggleTick = now;
                 _menuOpen = !_menuOpen;
                 _sidebarFocus = false;
+                if (!_menuOpen) FlushPendingSettings(true);
                 PlayMenuSound(_menuOpen ? "SELECT" : "BACK");
+                return;
+            }
+
+            // F2: Atini Yanina Cagir (Isinla)
+            if (e.KeyCode == Keys.F2)
+            {
+                TeleportOrSpawnHorse(false);
+                PlayMenuSound("SELECT");
                 return;
             }
 
@@ -859,8 +1004,8 @@ namespace EnemyMarker3DMod
                 return;
             }
 
-            // F8: Hava Durumu Hizli Gecis
-            if (e.KeyCode == Keys.F8)
+            // F9: Hava Durumu Hizli Gecis
+            if (e.KeyCode == Keys.F9)
             {
                 _weatherIndex = (_weatherIndex + 1) % WeatherPresets.Length;
                 ApplyWeatherPreset(_weatherIndex);
@@ -880,6 +1025,7 @@ namespace EnemyMarker3DMod
                     return;
                 }
                 _menuOpen = false;
+                FlushPendingSettings(true);
                 PlayMenuSound("BACK");
                 return;
             }
@@ -1015,6 +1161,7 @@ namespace EnemyMarker3DMod
             if (lClick && closeR.Contains(mx, my))
             {
                 _menuOpen = false;
+                FlushPendingSettings(true);
                 PlayMenuSound("BACK");
                 return;
             }
@@ -1322,8 +1469,8 @@ namespace EnemyMarker3DMod
                         valCol = _horseStaminaEnabled ? green : slate;
                         break;
                     case 1:
-                        label = "Atini Yanina Cagir (Isinla)";
-                        desc = "Mevcut atini hemen yanina getirir (yoksa yeni at cagirir).";
+                        label = "Atini Yanina Cagir (F2)";
+                        desc = "Mevcut atini hemen yanina getirir (yoksa yeni at cagirir). Kisayol: F2";
                         valText = "[CAGIR]";
                         valCol = green;
                         break;
@@ -1421,7 +1568,7 @@ namespace EnemyMarker3DMod
                 {
                     case 0:
                         WeatherDef wd = WeatherPresets[ClampInt(_weatherIndex, 0, WeatherPresets.Length - 1)];
-                        label = "Hava Durumu (F8)";
+                        label = "Hava Durumu (F9)";
                         desc = wd.Desc;
                         valText = "< " + wd.Label + " >";
                         valCol = cyan;
@@ -2856,11 +3003,13 @@ namespace EnemyMarker3DMod
 
             int now = Environment.TickCount;
             if (_initTick == 0) _initTick = now;
+            ProcessDeferredPinnedFrees(now);
+            FlushPendingSettings(false);
 
             if (!_welcomeShown && (now - _initTick) >= 1500)
             {
                 _welcomeShown = true;
-                ShowToastAccent(string.Format("SADOMOD v2 RDR2 AKTIF!  |  {0}: Modern Menu  •  F3: Dusman  •  F6: Ucus  •  F7: Nisangah", CurrentToggleKeyName()), 4500);
+                ShowToastAccent(string.Format("SADOMOD v2 RDR2 AKTIF!  |  {0}: Menu  •  F2: At  •  F3: Dusman  •  F6: Ucus  •  F7: Nisangah  •  F9: Hava", CurrentToggleKeyName()), 4500);
             }
 
             if (_menuOpen)
@@ -2917,8 +3066,8 @@ namespace EnemyMarker3DMod
 
             if (player.IsAlive)
             {
-                if (_infiniteClipEnabled) MaintainInfiniteClip(player);
-                UpdateExplosiveAmmo(player);
+                if (_infiniteClipEnabled && !_menuOpen) MaintainInfiniteClip(player);
+                if (!_menuOpen) UpdateExplosiveAmmo(player);
 
                 if (!_menuOpen)
                 {
@@ -2974,7 +3123,7 @@ namespace EnemyMarker3DMod
                 DrawRectTL(x, y, w, h, P.WinBg);
                 return;
             }
-            const int bands = 32;
+            const int bands = 16;
             float r0 = (P.GradTopRgb >> 16) & 0xFF, g0 = (P.GradTopRgb >> 8) & 0xFF, b0 = P.GradTopRgb & 0xFF;
             float r1 = (P.GradMidRgb >> 16) & 0xFF, g1 = (P.GradMidRgb >> 8) & 0xFF, b1 = P.GradMidRgb & 0xFF;
             float r2 = (P.GradBotRgb >> 16) & 0xFF, g2 = (P.GradBotRgb >> 8) & 0xFF, b2 = P.GradBotRgb & 0xFF;
@@ -3002,12 +3151,21 @@ namespace EnemyMarker3DMod
         private void DrawHudText(string text, float x, float y, float scale, Rgba c, bool centered)
         {
             if (string.IsNullOrEmpty(text)) return;
+            ulong strPtr = GetPinnedDisplayTextPtr(text);
+            if (strPtr == 0UL) return;
             Function.Call(0x4170B650590B3B00UL, 0.0f, scale);
             HUD._SET_TEXT_COLOR(c.R, c.G, c.B, c.A);
             Function.Call(0xBE5261939FBECB8CUL, centered);
             Function.Call(0x1BE39DBAA7263CA5UL, 1, 0, 0, 0, 220);
-            string varStr = MISC.VAR_STRING(10, "LITERAL_STRING", text);
-            HUD._DISPLAY_TEXT(varStr, x, y);
+            Function.Call(0xD79334A4BB99BAD1UL, new InputArgument(strPtr), new InputArgument(x), new InputArgument(y));
+        }
+
+        private void EnsureRowCacheCapacity(int slots)
+        {
+            if (_rowLabelsCache.Length >= slots) return;
+            _rowLabelsCache = new string[slots];
+            _rowValsCache = new string[slots];
+            _rowValColsCache = new Rgba[slots];
         }
 
         private ModernUiLayout ComputeModernLayout()
@@ -3015,7 +3173,7 @@ namespace EnemyMarker3DMod
             int sc = ClampInt(_uiScaleIndex, 0, 3);
             int mode = ClampInt(_uiThemeMode, 1, 3);
             ModernUiLayout L = new ModernUiLayout();
-            L.TabRects = new RectF[CatCount];
+            L.TabRects = _tabRectsCache;
             L.HorizontalTabs = (mode == 2);
             L.RightDrawer = (mode == 3);
 
@@ -3185,6 +3343,7 @@ namespace EnemyMarker3DMod
             bool hasMouse = GetNormalizedMouse(out mx, out my);
 
             // Katman 1: Tum kutular, paneller, degrade, rozetler
+            GRAPHICS.SET_SCRIPT_GFX_DRAW_BEHIND_PAUSEMENU(false);
             GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(1);
 
             // Dis golge + ana pencere + cerceve
@@ -3247,9 +3406,10 @@ namespace EnemyMarker3DMod
             float rowX = L.ContentX + 0.009f;
             float rowW = L.ContentW - 0.009f - sbReserve;
 
-            string[] rowLabels = new string[visSlots];
-            string[] rowVals = new string[visSlots];
-            Rgba[] rowValCols = new Rgba[visSlots];
+            EnsureRowCacheCapacity(visSlots);
+            string[] rowLabels = _rowLabelsCache;
+            string[] rowVals = _rowValsCache;
+            Rgba[] rowValCols = _rowValColsCache;
             string activeDesc = "";
 
             for (int slot = 0; slot < visSlots; slot++)
@@ -3318,8 +3478,8 @@ namespace EnemyMarker3DMod
             DrawRectTL(L.WinX + L.Pad, L.StatusY, L.WinW - L.Pad * 2.0f, L.StatusH, P.CardBg);
             DrawOutlineBox(L.WinX + L.Pad, L.StatusY, L.WinW - L.Pad * 2.0f, L.StatusH, 1.0f, P.BorderCol);
 
-            // Katman 4: Tum yazilar (panellerin ustunde net gorunur)
-            GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(4);
+            // Katman 5: Tum yazilar (panellerin ve varsayilan oyun HUD katmaninin ustunde net gorunur)
+            GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(5);
 
             DrawHudText("SadoMOD v2  |  RDR2", L.WinX + L.Pad, L.WinY + (L.HeaderH - 0.032f) * 0.42f, L.TitleSz, P.AccentCol, false);
 
@@ -3376,9 +3536,10 @@ namespace EnemyMarker3DMod
             // En ust katmanda yuksek kontrastli fare imleci
             if (hasMouse)
             {
-                GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(6);
+                GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(7);
                 DrawCustomCursor(mx, my);
             }
+            GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(4);
         }
 
         // Stil 0: Klasik Tek Panel Gorunum (eski tasarimi sevenler icin, kategorili!)
@@ -3407,6 +3568,7 @@ namespace EnemyMarker3DMod
             float xRight = xLeft + panelW;
             float headerY = Math.Max(0.05f, (1.0f - totalH) * 0.46f);
 
+            GRAPHICS.SET_SCRIPT_GFX_DRAW_BEHIND_PAUSEMENU(false);
             GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(1);
             DrawRectTL(xLeft + PxX(4f), headerY + PxY(4f), panelW, totalH, new Rgba(0, 0, 0, 115));
             DrawUiPanelBg(xLeft, headerY, panelW, totalH, P);
@@ -3417,9 +3579,10 @@ namespace EnemyMarker3DMod
             DrawRectTL(xLeft, subY, panelW, subH, P.SideBg);
 
             float y = subY + subH;
-            string[] lbls = new string[visSlots];
-            string[] vals = new string[visSlots];
-            Rgba[] vcols = new Rgba[visSlots];
+            EnsureRowCacheCapacity(visSlots);
+            string[] lbls = _rowLabelsCache;
+            string[] vals = _rowValsCache;
+            Rgba[] vcols = _rowValColsCache;
             string activeDesc = "";
 
             for (int slot = 0; slot < visSlots; slot++)
@@ -3445,7 +3608,7 @@ namespace EnemyMarker3DMod
             y += descH;
             DrawRectTL(xLeft, y, panelW, footH, P.CardBg);
 
-            GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(4);
+            GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(5);
             DrawHudText("SADOMOD v2 RDR2", xLeft + 0.012f, headerY + (headerH - 0.030f) * 0.42f, kTi[sc], P.AccentCol, false);
             DrawHudText("TAB: " + Categories[_activeCat].ShortLabel, xRight - 0.068f, headerY + (headerH - 0.018f) * 0.46f, kSm[sc], P.TextPrimary, true);
             DrawHudText(Categories[_activeCat].FullTitle, xLeft + 0.012f, subY + (subH - 0.018f) * 0.42f, kSm[sc], P.TextMuted, false);
@@ -3466,6 +3629,7 @@ namespace EnemyMarker3DMod
             y += descH;
             DrawHudText("TAB: Kategori  |  Yukari/Asagi: Sec  |  Sag/Sol/Enter: Degistir  |  ESC: Kapat",
                 xLeft + panelW * 0.5f, y + (footH - 0.018f) * 0.42f, kSm[sc], P.TextMuted, true);
+            GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(4);
         }
 
         private void DrawToastBanner(int now)
@@ -3480,8 +3644,9 @@ namespace EnemyMarker3DMod
             DrawRectTL(x, y, w, h, new Rgba(11, 15, 23, 240));
             DrawRectTL(x, y, PxX(4.0f), h, _toastAccent);
             DrawRectTL(x, y + h - PxY(1.5f), w, PxY(1.5f), new Rgba(37, 51, 70, 232));
-            GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(5);
+            GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(6);
             DrawHudText(_toastText, 0.50f, y + 0.009f, 0.34f, new Rgba(255, 255, 255, 255), true);
+            GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(4);
         }
 
         private void DrawFlyModeHud()
@@ -3499,8 +3664,9 @@ namespace EnemyMarker3DMod
             DrawRectTL(x + PxX(2f), y + PxY(2f), w, h, new Rgba(0, 0, 0, 110));
             DrawRectTL(x, y, w, h, new Rgba(11, 15, 23, 232));
             DrawRectTL(x, y, w, PxY(2.2f), P.AccentCol);
-            GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(4);
+            GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(5);
             DrawHudText(hud, 0.50f, y + 0.007f, 0.31f, new Rgba(230, 238, 248, 255), true);
+            GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(4);
         }
 
         #endregion
@@ -3551,6 +3717,7 @@ namespace EnemyMarker3DMod
             if (!_crosshairAlwaysOn && !IsHoldingWeaponOrAiming(playerObj, player)) return;
 
             float aspect = GetAspect();
+            GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(4);
             float[] sizeMults = new float[] { 0.85f, 1.15f, 1.50f, 1.95f };
             float sz = sizeMults[ClampInt(_crosshairSizeIdx, 0, 3)];
             float th = _crosshairThicknessScale;
