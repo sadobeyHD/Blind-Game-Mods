@@ -819,6 +819,8 @@ namespace
             std::fprintf(f, "mandy_phone_scen=%d\n", static_cast<int>(g_MandyEngine.learnedPhoneScenarioHash));
         for (int i = 0; i < g_MandyEngine.learnedIdleCount; ++i)
             std::fprintf(f, "mandy_idle_scen_%d=%d\n", i, static_cast<int>(g_MandyEngine.learnedIdleHashes[i]));
+        for (int i = 0; i < g_MandyEngine.learnedPersCount; ++i)
+            std::fprintf(f, "mandy_pers_%d=%d\n", i, static_cast<int>(g_MandyEngine.learnedPersonalities[i]));
         std::fclose(f);
     }
 
@@ -908,6 +910,7 @@ namespace
                 else if (std::strcmp(key, "mandy_convoy") == 0) g_MandyConvoyMode = (val != 0);
                 else if (std::strcmp(key, "mandy_phone_scen") == 0) { uint32_t u = static_cast<uint32_t>(val); if (u != 0u && u != 0x6C8555B7u) g_MandyEngine.learnedPhoneScenarioHash = u; }
                 else if (std::strncmp(key, "mandy_idle_scen_", 16) == 0) { uint32_t u = static_cast<uint32_t>(val); if (u != 0u && u != 0x6C8555B7u) g_MandyEngine.RememberIdleScenarioHash(u); }
+                else if (std::strncmp(key, "mandy_pers_", 11) == 0) { uint32_t u = static_cast<uint32_t>(val); if (u != 0u) g_MandyEngine.RememberInteractionPersonality(u); }
             }
         }
         std::fclose(f);
@@ -3910,9 +3913,15 @@ namespace
                     attackingAlly = true;
             }
 
-            // Canli NPC Telefon & Bosta Senaryo Ogrenici: etraftaki Vice City NPC'lerinden gercek GTA 6 senaryo hash'lerini otomatik yakala!
+            // Canli NPC Telefon, Bosta Senaryo ve Kadin Sohbet Kisiligi Ogrenici (calisan GET_PED_NEARBY_PEDS ile!)
             if (mandyAlive)
             {
+                if (g_MandyEngine.learnedPersCount < 8 && PED::IS_PED_MALE(ent) == FALSE)
+                {
+                    uint32_t pers = PED::_GET_PED_INTERACTION_PERSONALITY(ent);
+                    if (pers != 0u)
+                        g_MandyEngine.RememberInteractionPersonality(pers);
+                }
                 if (g_MandyEngine.learnedPhoneScenarioHash == 0u &&
                     PED::IS_PED_RUNNING_MOBILE_PHONE_TASK(ent, FALSE) != FALSE)
                 {
@@ -4477,8 +4486,11 @@ namespace
                 PED::SET_PED_COMBAT_ATTRIBUTES(mandy, 46, FALSE);
                 g_MandyEngine.companionInCombat = false;
                 g_MandyCombatTarget = {};
-                bool keepScenarioLock = (g_MandyEngine.autoMood == sado_mandy::Engine::MOOD_SIT_BENCH ||
-                                         g_MandyEngine.autoMood == sado_mandy::Engine::MOOD_IDLE_PHONE);
+                bool focusedByPlayer = (PLAYER::IS_PLAYER_TARGETTING_ENTITY(playerIdx, mandy, FALSE) != FALSE) ||
+                                       (PED::GET_IS_PED_RESPONDING_TO_POSITIVE_INTERACTION(mandy, me) != FALSE);
+                bool keepScenarioLock = !focusedByPlayer &&
+                    (g_MandyEngine.autoMood == sado_mandy::Engine::MOOD_SIT_BENCH ||
+                     g_MandyEngine.autoMood == sado_mandy::Engine::MOOD_IDLE_PHONE);
                 PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(mandy, (now < g_MandyCalmUntil || keepScenarioLock) ? TRUE : FALSE);
             }
         }

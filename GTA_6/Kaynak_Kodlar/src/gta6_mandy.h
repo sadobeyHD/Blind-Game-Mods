@@ -193,22 +193,7 @@ namespace sado_mandy
         return s;
     }
 
-    inline uint32_t FindNearbyNpcInteractionPersonality(const Ped& ignoreA, const Ped& ignoreB)
-    {
-        Entity pool[64] = {};
-        int n = worldGetAll(VH_WORLD_PEDS, pool, 64);
-        for (int i = 0; i < n; ++i)
-        {
-            const Entity& e = pool[i];
-            if (!PedExists(e) || e == ignoreA || e == ignoreB) continue;
-            if (PED::IS_PED_A_PLAYER(e) != FALSE || PED::IS_PED_HUMAN(e) == FALSE) continue;
-            uint32_t pers = PED::_GET_PED_INTERACTION_PERSONALITY(e);
-            if (pers != 0u) return pers;
-        }
-        return 0u;
-    }
-
-    inline void EnableSocialInteraction(const Ped& p, bool isCompanion, const Ped& me)
+    inline void EnableSocialInteraction(const Ped& p, bool isCompanion, const Ped& /*me*/, uint32_t preferredPersonality = 0u)
     {
         if (!PedExists(p)) return;
         PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(p, FALSE);
@@ -219,12 +204,8 @@ namespace sado_mandy
         if (isCompanion)
         {
             PED::_SET_PLAYER_GREET_DISABLED_FOR_PED(p, 0, 0);
-            if (PED::_GET_PED_INTERACTION_PERSONALITY(p) == 0u)
-            {
-                uint32_t pers = FindNearbyNpcInteractionPersonality(me, p);
-                if (pers != 0u)
-                    PED::_SET_PED_INTERACTION_PERSONALITY(p, pers);
-            }
+            if (preferredPersonality != 0u)
+                PED::_SET_PED_INTERACTION_PERSONALITY(p, preferredPersonality);
         }
     }
 
@@ -303,6 +284,11 @@ namespace sado_mandy
         uint32_t learnedPhoneScenarioHash = 0u;
         uint32_t learnedIdleHashes[8] = {};
         int      learnedIdleCount = 0;
+        uint32_t learnedPersonalities[8] = {};
+        int      learnedPersCount = 0;
+        int      activePersIdx = 0;
+        double   lastPersRotate = 0.0;
+        bool     wasInteractingWithPlayer = false;
         uint32_t learnedSitScenarioHash = 0u;
         int    phoneProbeIdx = 0;
         uint32_t activePhoneTryHash = 0u;
@@ -327,6 +313,24 @@ namespace sado_mandy
             {
                 learnedIdleHashes[learnedIdleCount++] = h;
                 learnedHashesDirty = true;
+            }
+        }
+
+        void RememberInteractionPersonality(uint32_t pers)
+        {
+            if (pers == 0u) return;
+            for (int i = 0; i < learnedPersCount; ++i)
+                if (learnedPersonalities[i] == pers) return;
+            if (learnedPersCount < 8)
+            {
+                learnedPersonalities[learnedPersCount++] = pers;
+                learnedHashesDirty = true;
+                // Eger Mandy zaten canliysa ve henuz kisiligi bossa aninda uygula!
+                if (IsCompanionAlive() && PED::_GET_PED_INTERACTION_PERSONALITY(companionPed) == 0u)
+                {
+                    PED::_SET_PED_INTERACTION_PERSONALITY(companionPed, pers);
+                    PED::_SET_PLAYER_GREET_DISABLED_FOR_PED(companionPed, 0, 0);
+                }
             }
         }
         double lastCompanionVehOrder = 0.0;
@@ -478,7 +482,8 @@ namespace sado_mandy
                 if (PED::GET_PED_CONFIG_FLAG(spawned, kFightBlockFlags[fi]) != FALSE)
                     PED::SET_PED_CONFIG_FLAG(spawned, kFightBlockFlags[fi], FALSE);
             }
-            EnableSocialInteraction(spawned, true, me);
+            uint32_t initPers = (learnedPersCount > 0) ? learnedPersonalities[activePersIdx % learnedPersCount] : 0u;
+            EnableSocialInteraction(spawned, true, me, initPers);
 
             // Eger oyuncu cagirirken zaten aractaysa dogrudan yan koltuga oturt
             Vehicle myVeh = PED::GET_VEHICLE_PED_IS_USING(me, FALSE);
@@ -789,15 +794,41 @@ namespace sado_mandy
                 else if ((now - lastCompanionFollow) >= 0.45)
                 {
                     // Bariscil durumlarda dogal cevre/jest animasyonlari ve GREET/TAUNT iletisimi hep acik kalsin
-                    // NOT: Koltukta otururken veya telefon senaryosundayken grup takip AI'si bozmasin diye non-temp bloklu kalir
+                    // Oyuncu sag tikla Mandy'e odaklandiysa (oturuyor veya telefonda olsa bile!) iletisimi aninda ac!
+                    bool focusedByPlayer = !companionInCombat &&
+                        ((PLAYER::IS_PLAYER_TARGETTING_ENTITY(0, companionPed, FALSE) != FALSE) ||
+                         (PED::GET_IS_PED_RESPONDING_TO_POSITIVE_INTERACTION(companionPed, me) != FALSE));
+
                     if (!companionInCombat && !companionCalmBlock &&
-                        autoMood != MOOD_SIT_BENCH && autoMood != MOOD_IDLE_PHONE)
+                        (focusedByPlayer || (autoMood != MOOD_SIT_BENCH && autoMood != MOOD_IDLE_PHONE)))
                     {
                         PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(companionPed, FALSE);
                         PED::SET_PED_CAN_PLAY_AMBIENT_ANIMS(companionPed, TRUE);
                         PED::SET_PED_CAN_PLAY_AMBIENT_BASE_ANIMS(companionPed, TRUE);
                         PED::SET_PED_CAN_PLAY_GESTURE_ANIMS(companionPed, TRUE, 0);
                     }
+
+                    // Sohbet cesitliligi: her etkilesim bitiminde (veya 35 sn'de bir konusmuyorken) farkli kadin NPC sohbet kisiligine gec!
+                    if (!companionInCombat && learnedPersCount > 0)
+                    {
+                        bool speakingNow = (AUDIO::IS_AMBIENT_SPEECH_PLAYING(companionPed) != FALSE) ||
+                                           (AUDIO::IS_SCRIPTED_SPEECH_PLAYING(companionPed) != FALSE);
+                        if (PED::_GET_PED_INTERACTION_PERSONALITY(companionPed) == 0u)
+                        {
+                            PED::_SET_PED_INTERACTION_PERSONALITY(companionPed, learnedPersonalities[activePersIdx % learnedPersCount]);
+                            PED::_SET_PLAYER_GREET_DISABLED_FOR_PED(companionPed, 0, 0);
+                            lastPersRotate = now;
+                        }
+                        else if (learnedPersCount > 1 && !speakingNow &&
+                                 ((wasInteractingWithPlayer && !focusedByPlayer) || (now - lastPersRotate) >= 35.0))
+                        {
+                            activePersIdx = (activePersIdx + 1) % learnedPersCount;
+                            PED::_SET_PED_INTERACTION_PERSONALITY(companionPed, learnedPersonalities[activePersIdx]);
+                            PED::_SET_PLAYER_GREET_DISABLED_FOR_PED(companionPed, 0, 0);
+                            lastPersRotate = now;
+                        }
+                    }
+                    wasInteractingWithPlayer = focusedByPlayer;
 
                     Vehicle myVeh = PED::GET_VEHICLE_PED_IS_USING(me, FALSE);
                     bool meInVeh = (myVeh.valid() && ENTITY::DOES_ENTITY_EXIST(myVeh) != FALSE &&
