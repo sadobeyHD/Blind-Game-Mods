@@ -6,6 +6,7 @@ using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 using System.Windows.Forms;
 using RDR2;
 using RDR2.Math;
@@ -46,6 +47,45 @@ namespace EnemyMarker3DMod
 
         [DllImport("user32.dll")]
         private static extern bool GetClientRect(IntPtr hWnd, out WIN_RECT lpRect);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Ansi, SetLastError = true)]
+        private static extern IntPtr OpenFileMappingA(uint dwDesiredAccess, bool bInheritHandle, string lpName);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr MapViewOfFile(IntPtr hFileMappingObject, uint dwDesiredAccess, uint dwFileOffsetHigh, uint dwFileOffsetLow, UIntPtr dwNumberOfBytesToMap);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool UnmapViewOfFile(IntPtr lpBaseAddress);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool CloseHandle(IntPtr hObject);
+
+        [DllImport("kernel32.dll")]
+        private static extern ulong GetTickCount64();
+
+        [StructLayout(LayoutKind.Explicit)]
+        private struct FloatIntBits
+        {
+            [FieldOffset(0)] public float F;
+            [FieldOffset(0)] public int I;
+        }
+
+        private static int FloatToIntBits(float v)
+        {
+            FloatIntBits fi = new FloatIntBits();
+            fi.F = v;
+            return fi.I;
+        }
+
+        private static uint PackRgba(Rgba c)
+        {
+            return ((uint)(c.R & 0xFF) << 24) | ((uint)(c.G & 0xFF) << 16) | ((uint)(c.B & 0xFF) << 8) | (uint)(c.A & 0xFF);
+        }
+
+        private static uint PackRgbAlpha(uint rgb, int alpha)
+        {
+            return ((rgb & 0xFFFFFFu) << 8) | (uint)(alpha & 0xFF);
+        }
 
         private static bool IsVkPressed(int vk)
         {
@@ -454,6 +494,31 @@ namespace EnemyMarker3DMod
         private bool _settingsDirty = false;
         private int _settingsDirtyTick = 0;
 
+        // DX12 Native ImGui Overlay Shared-Memory Bridge (SadoMOD_RDR2_UI.asi)
+        private const uint SharedUiMagic = 0x53414432u; // 'SAD2'
+        private const uint SharedUiVersion = 2u;
+        private const int SharedUiMaxRects = 512;
+        private const int SharedUiMaxTexts = 128;
+        private const int SharedUiMaxCursor = 64;
+        private const int SharedUiMaxTextBytes = 160;
+        private const int SharedUiHeaderBytes = 32;
+        private const int SharedUiFrameBytes = 41488;
+        private const int SharedUiTotalBytes = SharedUiHeaderBytes + SharedUiFrameBytes * 2;
+        private const int SharedUiRectsOffset = 16;
+        private const int SharedUiTextsOffset = 16400;
+        private const int SharedUiCursorOffset = 39440;
+
+        private IntPtr _sharedUiMap = IntPtr.Zero;
+        private IntPtr _sharedUiPtr = IntPtr.Zero;
+        private int _lastSharedUiRetryTick = 0;
+        private bool _useDx12Overlay = false;
+        private bool _cursorLayerActive = false;
+        private int _buildBufIdx = 0;
+        private int _buildRectCount = 0;
+        private int _buildTextCount = 0;
+        private int _buildCursorCount = 0;
+        private readonly byte[] _utf8Scratch = new byte[SharedUiMaxTextBytes];
+
         private int _lastToggleTick = 0;
         private int _lastScanTick = 0;
         private int _lastOffhandClipTick = 0;
@@ -521,10 +586,12 @@ namespace EnemyMarker3DMod
 
             LoadSettings();
             LoadFavorites();
+            TryConnectSharedUi();
         }
 
         private void OnAborted(object sender, EventArgs e)
         {
+            CloseSharedUi();
             FlushPendingSettings(true);
             FreeAllPinnedTexts();
             RestoreFlyEntity();
@@ -532,6 +599,159 @@ namespace EnemyMarker3DMod
             try { GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(4); } catch { }
             try { CLOCK.PAUSE_CLOCK(false, 0UL); } catch { }
             try { MISC._SET_WEATHER_TYPE_FROZEN(false); } catch { }
+        }
+
+        private void TryConnectSharedUi()
+        {
+            if (_sharedUiPtr != IntPtr.Zero) return;
+            try
+            {
+                const uint FILE_MAP_ALL_ACCESS = 0xF001F;
+                IntPtr hMap = OpenFileMappingA(FILE_MAP_ALL_ACCESS, false, "Local\\SadoMOD_RDR2_DrawList_v2");
+                if (hMap == IntPtr.Zero) return;
+                IntPtr ptr = MapViewOfFile(hMap, FILE_MAP_ALL_ACCESS, 0, 0, new UIntPtr((uint)SharedUiTotalBytes));
+                if (ptr == IntPtr.Zero)
+                {
+                    CloseHandle(hMap);
+                    return;
+                }
+                _sharedUiMap = hMap;
+                _sharedUiPtr = ptr;
+            }
+            catch { }
+        }
+
+        private void CloseSharedUi()
+        {
+            try
+            {
+                if (_sharedUiPtr != IntPtr.Zero)
+                {
+                    Marshal.WriteInt64(_sharedUiPtr, 24, 0L); // scriptHeartbeatMs = 0 (hide immediately)
+                    UnmapViewOfFile(_sharedUiPtr);
+                    _sharedUiPtr = IntPtr.Zero;
+                }
+                if (_sharedUiMap != IntPtr.Zero)
+                {
+                    CloseHandle(_sharedUiMap);
+                    _sharedUiMap = IntPtr.Zero;
+                }
+            }
+            catch { }
+            _useDx12Overlay = false;
+        }
+
+        private bool BeginDx12Frame(int nowTick)
+        {
+            if (_sharedUiPtr == IntPtr.Zero)
+            {
+                if ((nowTick - _lastSharedUiRetryTick) >= 1000)
+                {
+                    _lastSharedUiRetryTick = nowTick;
+                    TryConnectSharedUi();
+                }
+                if (_sharedUiPtr == IntPtr.Zero)
+                {
+                    _useDx12Overlay = false;
+                    return false;
+                }
+            }
+
+            uint magic = (uint)Marshal.ReadInt32(_sharedUiPtr, 0);
+            uint ver = (uint)Marshal.ReadInt32(_sharedUiPtr, 4);
+            int ready = Marshal.ReadInt32(_sharedUiPtr, 8);
+            ulong hookHb = (ulong)Marshal.ReadInt64(_sharedUiPtr, 16);
+            ulong nowMs = GetTickCount64();
+
+            if (magic != SharedUiMagic || ver != SharedUiVersion || ready != 1 || nowMs < hookHb || (nowMs - hookHb) > 1500UL)
+            {
+                _useDx12Overlay = false;
+                return false;
+            }
+
+            int curActive = Marshal.ReadInt32(_sharedUiPtr, 12) & 1;
+            _buildBufIdx = curActive ^ 1;
+            _buildRectCount = 0;
+            _buildTextCount = 0;
+            _buildCursorCount = 0;
+            _cursorLayerActive = false;
+            _useDx12Overlay = true;
+            return true;
+        }
+
+        private void CommitDx12Frame()
+        {
+            if (!_useDx12Overlay || _sharedUiPtr == IntPtr.Zero) return;
+            int frameOff = SharedUiHeaderBytes + _buildBufIdx * SharedUiFrameBytes;
+            Marshal.WriteInt32(_sharedUiPtr, frameOff + 0, _buildRectCount);
+            Marshal.WriteInt32(_sharedUiPtr, frameOff + 4, _buildTextCount);
+            Marshal.WriteInt32(_sharedUiPtr, frameOff + 8, _buildCursorCount);
+            Marshal.WriteInt32(_sharedUiPtr, frameOff + 12, 0);
+            Thread.MemoryBarrier();
+            Marshal.WriteInt32(_sharedUiPtr, 12, _buildBufIdx);
+            Marshal.WriteInt64(_sharedUiPtr, 24, (long)GetTickCount64());
+        }
+
+        private void SubmitEmptyDx12Frame()
+        {
+            if (_sharedUiPtr == IntPtr.Zero) return;
+            if ((uint)Marshal.ReadInt32(_sharedUiPtr, 0) != SharedUiMagic) return;
+            int curActive = Marshal.ReadInt32(_sharedUiPtr, 12) & 1;
+            int nextIdx = curActive ^ 1;
+            int frameOff = SharedUiHeaderBytes + nextIdx * SharedUiFrameBytes;
+            Marshal.WriteInt32(_sharedUiPtr, frameOff + 0, 0);
+            Marshal.WriteInt32(_sharedUiPtr, frameOff + 4, 0);
+            Marshal.WriteInt32(_sharedUiPtr, frameOff + 8, 0);
+            Thread.MemoryBarrier();
+            Marshal.WriteInt32(_sharedUiPtr, 12, nextIdx);
+            Marshal.WriteInt64(_sharedUiPtr, 24, (long)GetTickCount64());
+        }
+
+        private void PushDx12Rect(float x, float y, float w, float h, uint col1, uint col2, uint col3, uint flags)
+        {
+            int frameOff = SharedUiHeaderBytes + _buildBufIdx * SharedUiFrameBytes;
+            int off;
+            if (_cursorLayerActive)
+            {
+                if (_buildCursorCount >= SharedUiMaxCursor) return;
+                off = frameOff + SharedUiCursorOffset + _buildCursorCount * 32;
+                _buildCursorCount++;
+            }
+            else
+            {
+                if (_buildRectCount >= SharedUiMaxRects) return;
+                off = frameOff + SharedUiRectsOffset + _buildRectCount * 32;
+                _buildRectCount++;
+            }
+            Marshal.WriteInt32(_sharedUiPtr, off + 0, FloatToIntBits(x));
+            Marshal.WriteInt32(_sharedUiPtr, off + 4, FloatToIntBits(y));
+            Marshal.WriteInt32(_sharedUiPtr, off + 8, FloatToIntBits(w));
+            Marshal.WriteInt32(_sharedUiPtr, off + 12, FloatToIntBits(h));
+            Marshal.WriteInt32(_sharedUiPtr, off + 16, (int)col1);
+            Marshal.WriteInt32(_sharedUiPtr, off + 20, (int)col2);
+            Marshal.WriteInt32(_sharedUiPtr, off + 24, (int)col3);
+            Marshal.WriteInt32(_sharedUiPtr, off + 28, (int)flags);
+        }
+
+        private void PushDx12Text(string text, float x, float y, float scale, Rgba c, bool centered)
+        {
+            if (_buildTextCount >= SharedUiMaxTexts || string.IsNullOrEmpty(text)) return;
+            int frameOff = SharedUiHeaderBytes + _buildBufIdx * SharedUiFrameBytes;
+            int off = frameOff + SharedUiTextsOffset + _buildTextCount * 180;
+            _buildTextCount++;
+
+            Marshal.WriteInt32(_sharedUiPtr, off + 0, FloatToIntBits(x));
+            Marshal.WriteInt32(_sharedUiPtr, off + 4, FloatToIntBits(y));
+            Marshal.WriteInt32(_sharedUiPtr, off + 8, FloatToIntBits(scale));
+            Marshal.WriteInt32(_sharedUiPtr, off + 12, (int)PackRgba(c));
+            Marshal.WriteInt32(_sharedUiPtr, off + 16, centered ? 1 : 0);
+
+            int maxChars = Math.Min(text.Length, SharedUiMaxTextBytes - 1);
+            int byteCount = Encoding.UTF8.GetBytes(text, 0, maxChars, _utf8Scratch, 0);
+            if (byteCount >= SharedUiMaxTextBytes) byteCount = SharedUiMaxTextBytes - 1;
+            _utf8Scratch[byteCount] = 0;
+            IntPtr dstPtr = new IntPtr(_sharedUiPtr.ToInt64() + off + 20);
+            Marshal.Copy(_utf8Scratch, 0, dstPtr, byteCount + 1);
         }
 
         private ulong GetPinnedDisplayTextPtr(string text)
@@ -3001,16 +3221,25 @@ namespace EnemyMarker3DMod
             _frameTimer.Restart();
             float dt = (float)Math.Max(0.001, Math.Min(0.05, elapsed));
 
-            if (Game.IsPaused) return;
+            if (Game.IsPaused)
+            {
+                SubmitEmptyDx12Frame();
+                return;
+            }
 
             Player playerObj = Game.Player;
             Ped player = (playerObj != null) ? playerObj.Character : null;
-            if (player == null || !player.Exists()) return;
+            if (player == null || !player.Exists())
+            {
+                SubmitEmptyDx12Frame();
+                return;
+            }
 
             int now = Environment.TickCount;
             if (_initTick == 0) _initTick = now;
             ProcessDeferredPinnedFrees(now);
             FlushPendingSettings(false);
+            BeginDx12Frame(now);
 
             // F10 WM_SYSKEYDOWN yedek algilama (Windows F10'u sistem tusu olarak yutsa bile calisir)
             bool f10Down = IsVkPressed((int)Keys.F10);
@@ -3108,6 +3337,7 @@ namespace EnemyMarker3DMod
             DrawFlyModeHud();
             DrawToastBanner(now);
             DrawAccessibleMenu();
+            CommitDx12Frame();
         }
 
         #endregion
@@ -3117,6 +3347,11 @@ namespace EnemyMarker3DMod
         private void DrawRectTL(float x, float y, float w, float h, Rgba c)
         {
             if (w <= 0.0f || h <= 0.0f || c.A <= 0) return;
+            if (_useDx12Overlay)
+            {
+                PushDx12Rect(x, y, w, h, PackRgba(c), 0u, 0u, 0u);
+                return;
+            }
             GRAPHICS.DRAW_RECT(x + w * 0.5f, y + h * 0.5f, w, h, c.R, c.G, c.B, c.A, false, false);
         }
 
@@ -3135,6 +3370,15 @@ namespace EnemyMarker3DMod
             if (P.GradientId == 0)
             {
                 DrawRectTL(x, y, w, h, P.WinBg);
+                return;
+            }
+            if (_useDx12Overlay)
+            {
+                PushDx12Rect(x, y, w, h,
+                    PackRgbAlpha(P.GradTopRgb, P.WinAlpha),
+                    PackRgbAlpha(P.GradMidRgb, P.WinAlpha),
+                    PackRgbAlpha(P.GradBotRgb, P.WinAlpha),
+                    1u);
                 return;
             }
             const int bands = 16;
@@ -3165,6 +3409,11 @@ namespace EnemyMarker3DMod
         private void DrawHudText(string text, float x, float y, float scale, Rgba c, bool centered)
         {
             if (string.IsNullOrEmpty(text)) return;
+            if (_useDx12Overlay)
+            {
+                PushDx12Text(text, x, y, scale, c, centered);
+                return;
+            }
             ulong strPtr = GetPinnedDisplayTextPtr(text);
             if (strPtr == 0UL) return;
             Function.Call(0x4170B650590B3B00UL, 0.0f, scale);
@@ -3357,8 +3606,11 @@ namespace EnemyMarker3DMod
             bool hasMouse = GetNormalizedMouse(out mx, out my);
 
             // Katman 1: Tum kutular, paneller, degrade, rozetler
-            GRAPHICS.SET_SCRIPT_GFX_DRAW_BEHIND_PAUSEMENU(false);
-            GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(1);
+            if (!_useDx12Overlay)
+            {
+                GRAPHICS.SET_SCRIPT_GFX_DRAW_BEHIND_PAUSEMENU(false);
+                GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(1);
+            }
 
             // Dis golge + ana pencere + cerceve
             DrawRectTL(L.WinX + PxX(6.0f), L.WinY + PxY(6.0f), L.WinW, L.WinH, new Rgba(0, 0, 0, 115));
@@ -3493,7 +3745,7 @@ namespace EnemyMarker3DMod
             DrawOutlineBox(L.WinX + L.Pad, L.StatusY, L.WinW - L.Pad * 2.0f, L.StatusH, 1.0f, P.BorderCol);
 
             // Katman 5: Tum yazilar (panellerin ve varsayilan oyun HUD katmaninin ustunde net gorunur)
-            GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(5);
+            if (!_useDx12Overlay) GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(5);
 
             DrawHudText("SadoMOD v2  |  RDR2", L.WinX + L.Pad, L.WinY + (L.HeaderH - 0.032f) * 0.42f, L.TitleSz, P.AccentCol, false);
 
@@ -3550,10 +3802,12 @@ namespace EnemyMarker3DMod
             // En ust katmanda yuksek kontrastli fare imleci
             if (hasMouse)
             {
-                GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(7);
+                if (!_useDx12Overlay) GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(7);
+                _cursorLayerActive = true;
                 DrawCustomCursor(mx, my);
+                _cursorLayerActive = false;
             }
-            GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(4);
+            if (!_useDx12Overlay) GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(4);
         }
 
         // Stil 0: Klasik Tek Panel Gorunum (eski tasarimi sevenler icin, kategorili!)
@@ -3582,8 +3836,11 @@ namespace EnemyMarker3DMod
             float xRight = xLeft + panelW;
             float headerY = Math.Max(0.05f, (1.0f - totalH) * 0.46f);
 
-            GRAPHICS.SET_SCRIPT_GFX_DRAW_BEHIND_PAUSEMENU(false);
-            GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(1);
+            if (!_useDx12Overlay)
+            {
+                GRAPHICS.SET_SCRIPT_GFX_DRAW_BEHIND_PAUSEMENU(false);
+                GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(1);
+            }
             DrawRectTL(xLeft + PxX(4f), headerY + PxY(4f), panelW, totalH, new Rgba(0, 0, 0, 115));
             DrawUiPanelBg(xLeft, headerY, panelW, totalH, P);
             DrawOutlineBox(xLeft, headerY, panelW, totalH, 1.8f, P.BorderCol);
@@ -3622,7 +3879,7 @@ namespace EnemyMarker3DMod
             y += descH;
             DrawRectTL(xLeft, y, panelW, footH, P.CardBg);
 
-            GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(5);
+            if (!_useDx12Overlay) GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(5);
             DrawHudText("SADOMOD v2 RDR2", xLeft + 0.012f, headerY + (headerH - 0.030f) * 0.42f, kTi[sc], P.AccentCol, false);
             DrawHudText("TAB: " + Categories[_activeCat].ShortLabel, xRight - 0.068f, headerY + (headerH - 0.018f) * 0.46f, kSm[sc], P.TextPrimary, true);
             DrawHudText(Categories[_activeCat].FullTitle, xLeft + 0.012f, subY + (subH - 0.018f) * 0.42f, kSm[sc], P.TextMuted, false);
@@ -3643,7 +3900,7 @@ namespace EnemyMarker3DMod
             y += descH;
             DrawHudText("TAB: Kategori  |  Yukari/Asagi: Sec  |  Sag/Sol/Enter: Degistir  |  ESC: Kapat",
                 xLeft + panelW * 0.5f, y + (footH - 0.018f) * 0.42f, kSm[sc], P.TextMuted, true);
-            GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(4);
+            if (!_useDx12Overlay) GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(4);
         }
 
         private void DrawToastBanner(int now)
@@ -3653,14 +3910,14 @@ namespace EnemyMarker3DMod
             const float h = 0.042f;
             float x = 0.50f - w * 0.5f;
             const float y = 0.020f;
-            GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(2);
+            if (!_useDx12Overlay) GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(2);
             DrawRectTL(x + PxX(2.0f), y + PxY(2.0f), w, h, new Rgba(0, 0, 0, 115));
             DrawRectTL(x, y, w, h, new Rgba(11, 15, 23, 240));
             DrawRectTL(x, y, PxX(4.0f), h, _toastAccent);
             DrawRectTL(x, y + h - PxY(1.5f), w, PxY(1.5f), new Rgba(37, 51, 70, 232));
-            GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(6);
+            if (!_useDx12Overlay) GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(6);
             DrawHudText(_toastText, 0.50f, y + 0.009f, 0.34f, new Rgba(255, 255, 255, 255), true);
-            GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(4);
+            if (!_useDx12Overlay) GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(4);
         }
 
         private void DrawFlyModeHud()
@@ -3674,13 +3931,13 @@ namespace EnemyMarker3DMod
             const float x = 0.50f - w * 0.5f;
             const float y = 0.936f;
             UiPalette P = ComputeUiPalette();
-            GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(1);
+            if (!_useDx12Overlay) GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(1);
             DrawRectTL(x + PxX(2f), y + PxY(2f), w, h, new Rgba(0, 0, 0, 110));
             DrawRectTL(x, y, w, h, new Rgba(11, 15, 23, 232));
             DrawRectTL(x, y, w, PxY(2.2f), P.AccentCol);
-            GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(5);
+            if (!_useDx12Overlay) GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(5);
             DrawHudText(hud, 0.50f, y + 0.007f, 0.31f, new Rgba(230, 238, 248, 255), true);
-            GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(4);
+            if (!_useDx12Overlay) GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(4);
         }
 
         #endregion
@@ -3699,6 +3956,11 @@ namespace EnemyMarker3DMod
 
         private void DrawRectNorm(float x, float y, float w, float h, int r, int g, int b, int a)
         {
+            if (_useDx12Overlay)
+            {
+                PushDx12Rect(x - w * 0.5f, y - h * 0.5f, w, h, PackRgba(new Rgba(r, g, b, a)), 0u, 0u, 0u);
+                return;
+            }
             GRAPHICS.DRAW_RECT(x, y, w, h, r, g, b, a, false, false);
         }
 
@@ -3731,7 +3993,7 @@ namespace EnemyMarker3DMod
             if (!_crosshairAlwaysOn && !IsHoldingWeaponOrAiming(playerObj, player)) return;
 
             float aspect = GetAspect();
-            GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(4);
+            if (!_useDx12Overlay) GRAPHICS.SET_SCRIPT_GFX_DRAW_ORDER(4);
             float[] sizeMults = new float[] { 0.85f, 1.15f, 1.50f, 1.95f };
             float sz = sizeMults[ClampInt(_crosshairSizeIdx, 0, 3)];
             float th = _crosshairThicknessScale;

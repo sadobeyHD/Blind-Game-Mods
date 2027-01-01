@@ -58,6 +58,8 @@ del /f /q "%GAME_DIR%\ScriptHookRDR2.dll" 2>nul
 del /f /q "%GAME_DIR%\ScriptHookRDRDotNet.asi" 2>nul
 del /f /q "%GAME_DIR%\ScriptHookRDRDotNet.ini" 2>nul
 del /f /q "%GAME_DIR%\ScriptHookRDRNetAPI.dll" 2>nul
+del /f /q "%GAME_DIR%\SadoMOD_RDR2_UI.asi" 2>nul
+del /f /q "%GAME_DIR%\SadoMOD_RDR2_UI.log" 2>nul
 del /f /q "%GAME_DIR%\scripts\EnemyMarker3D.cs" 2>nul
 echo [BASARILI] Mod dosyalari RDR2 klasorunden temizlendi.
 echo.
