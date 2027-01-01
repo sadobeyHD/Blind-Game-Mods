@@ -78,12 +78,12 @@ namespace
     constexpr ULONGLONG kScanIntervalMs = 350;
     constexpr double kHostileMemorySec = 4.0;
     constexpr int kMenuItemCount = 12;
-    constexpr int kPlayerMenuItemCount = 18;
+    constexpr int kPlayerMenuItemCount = 19;
     constexpr int kVisualMenuItemCount = 8;
     constexpr int kFlyMenuItemCount = 3;
     constexpr int kWeatherMenuItemCount = 15;
     constexpr int kBodyShapeMenuItemCount = 17;
-    constexpr int kSettingsMenuItemCount = 12;
+    constexpr int kSettingsMenuItemCount = 13;
     constexpr int kWeaponHeaderRows = 6;
     constexpr int kSuitHeaderRows = 5;
     constexpr int kStyleHeaderRows = 4;
@@ -209,7 +209,8 @@ namespace
     bool g_DaylightLockEnabled = false; // F8: Aydinlik Gunduz Kilidi (12:00 + Gunesli)
     int  g_WeaponSetIndex     = 2;      // 0=Temel, 1=Silahsor, 2=Agir Silahlar, 3=Gizli
     int  g_UiScaleIndex       = 1;      // 0=Kompakt, 1=Orta, 2=Buyuk, 3=Cok Buyuk
-    int  g_UiThemeMode        = 1;      // 0=Klasik, 1=Modern (Yan Menu), 2=Ust Sekmeli (Yatay), 3=Sag Kenar (Kompakt)
+    int  g_UiThemeMode        = 1;      // 0=Klasik, 1=Modern (Yan Menu), 2=Ust Sekmeli (Yatay), 3=Kompakt (Kenar)
+    int  g_UiMenuPosIndex     = 2;      // 0=Sol, 1=Orta, 2=Sag
     int  g_UiBgColorIndex     = 0;      // 0..8 Arka Plan Rengi (7: Okyanus Degrade, 8: Visne Degrade)
     int  g_UiBgOpacityIndex   = 7;      // 0..7 (%30..%96) Arka Plan Opakligi
     int  g_UiCursorSizeIndex  = 2;      // 0=Normal, 1=Orta, 2=Buyuk, 3=Cok Buyuk, 4=Dev
@@ -381,6 +382,13 @@ namespace
     bool g_CombatMovesEnabled = false;   // 1..5 tuslariyla ozel dovus / akrobasi hareketleri
     sado_combat::Engine g_CombatEngine;
     int  g_BodyguardWeaponIdx = 0;       // 0=Taarruz, 1=Hafif Makineli, 2=Pompali, 3=Tabanca, 4=Makineli Tufek
+    int  g_BodyguardGenderIdx = 0;       // 0=Rastgele, 1=Kadin, 2=Erkek
+    uint32_t g_GuardRelGroup = 0u;
+    bool g_GuardRelGroupOwned = false;
+    uint32_t g_MandyNaturalRelGroup = 0u;
+    Ped  g_MandyRelCachedPed{};
+    double g_PoliceCombatUntil = 0.0;
+    std::vector<uint32_t> g_HostileRelGroups;
     sado_jump::Engine g_SuperJumpEngine;
     struct ActiveBodyguard
     {
@@ -723,6 +731,7 @@ namespace
         std::fprintf(f, "weapon_set=%d\n", g_WeaponSetIndex);
         std::fprintf(f, "ui_scale=%d\n", g_UiScaleIndex);
         std::fprintf(f, "ui_theme=%d\n", g_UiThemeMode);
+        std::fprintf(f, "ui_menu_pos=%d\n", g_UiMenuPosIndex);
         std::fprintf(f, "ui_bg_color=%d\n", g_UiBgColorIndex);
         std::fprintf(f, "ui_bg_opacity=%d\n", g_UiBgOpacityIndex);
         std::fprintf(f, "ui_cursor_size=%d\n", g_UiCursorSizeIndex);
@@ -773,6 +782,7 @@ namespace
         std::fprintf(f, "super_jump_explosive=%d\n", g_SuperJumpExplosive ? 1 : 0);
         std::fprintf(f, "combat_moves=%d\n", g_CombatMovesEnabled ? 1 : 0);
         std::fprintf(f, "guard_weapon=%d\n", g_BodyguardWeaponIdx);
+        std::fprintf(f, "guard_gender=%d\n", g_BodyguardGenderIdx);
         std::fprintf(f, "mandy_weapon=%d\n", g_MandyWeaponIdx);
         std::fclose(f);
     }
@@ -784,6 +794,7 @@ namespace
         if (_wfopen_s(&f, wpath.c_str(), L"r") != 0 || !f)
             return;
         char line[256] = {};
+        bool hasUiMenuPos = false;
         while (std::fgets(line, sizeof(line), f))
         {
             if (line[0] == '#' || line[0] == ';' || line[0] == '\n')
@@ -810,6 +821,7 @@ namespace
                 else if (std::strcmp(key, "weapon_set") == 0) g_WeaponSetIndex = std::clamp(val, 0, 3);
                 else if (std::strcmp(key, "ui_scale") == 0) g_UiScaleIndex = std::clamp(val, 0, 3);
                 else if (std::strcmp(key, "ui_theme") == 0) g_UiThemeMode = std::clamp(val, 0, 3);
+                else if (std::strcmp(key, "ui_menu_pos") == 0) { g_UiMenuPosIndex = std::clamp(val, 0, 2); hasUiMenuPos = true; }
                 else if (std::strcmp(key, "ui_bg_color") == 0) g_UiBgColorIndex = std::clamp(val, 0, 8);
                 else if (std::strcmp(key, "ui_bg_opacity") == 0) g_UiBgOpacityIndex = std::clamp(val, 0, 7);
                 else if (std::strcmp(key, "ui_cursor_size") == 0) g_UiCursorSizeIndex = std::clamp(val, 0, 4);
@@ -855,10 +867,13 @@ namespace
                 else if (std::strcmp(key, "super_jump_explosive") == 0) g_SuperJumpExplosive = (val != 0);
                 else if (std::strcmp(key, "combat_moves") == 0) g_CombatMovesEnabled = (val != 0);
                 else if (std::strcmp(key, "guard_weapon") == 0) g_BodyguardWeaponIdx = std::clamp(val, 0, 4);
+                else if (std::strcmp(key, "guard_gender") == 0) g_BodyguardGenderIdx = std::clamp(val, 0, 2);
                 else if (std::strcmp(key, "mandy_weapon") == 0) g_MandyWeaponIdx = std::clamp(val, 0, 5);
             }
         }
         std::fclose(f);
+        if (!hasUiMenuPos)
+            g_UiMenuPosIndex = (g_UiThemeMode == 3) ? 2 : 1;
     }
 
     // ---- Pencere Boyutu & Overlay Yardimcilari ----
@@ -3165,6 +3180,11 @@ namespace
             g_MandyEquippedWepHash = 0u;
             g_MandyCombatTarget = {};
             g_MandyEngine.companionInCombat = false;
+            if (g_MandyNaturalRelGroup != 0u && g_MandyRelCachedPed == mandy)
+            {
+                PED::SET_PED_RELATIONSHIP_GROUP_HASH(mandy, g_MandyNaturalRelGroup);
+                PED::SET_PED_RELATIONSHIP_GROUP_DEFAULT_HASH(mandy, g_MandyNaturalRelGroup);
+            }
             WEAPON::SET_PED_INFINITE_AMMO_CLIP(mandy, FALSE);
             uint32_t unarmed = WEAPON::_GET_DEFAULT_UNARMED_WEAPON_HASH(mandy);
             if (unarmed != 0u)
@@ -3202,6 +3222,114 @@ namespace
         }
     }
 
+    bool IsCopOrLawPed(const Ped& p)
+    {
+        if (!SafeExists(p)) return false;
+        static const uint32_t kLawGroups[] = {
+            Joaat("COP"),
+            Joaat("LAW"),
+            Joaat("POLICE"),
+            Joaat("VCPD"),
+            Joaat("SWAT"),
+            Joaat("NOOSE"),
+            Joaat("FIB"),
+            Joaat("ARMY"),
+            Joaat("SECURITY_GUARD"),
+            Joaat("PRISON_GUARD"),
+            Joaat("COAST_GUARD")
+        };
+        uint32_t rg = PED::GET_PED_RELATIONSHIP_GROUP_HASH(p);
+        uint32_t dg = PED::GET_PED_RELATIONSHIP_GROUP_DEFAULT_HASH(p);
+        for (uint32_t lg : kLawGroups)
+        {
+            if (rg == lg || dg == lg)
+                return true;
+        }
+        return false;
+    }
+
+    bool IsKnownHostileRelGroup(uint32_t grp)
+    {
+        if (grp == 0u) return false;
+        for (uint32_t g : g_HostileRelGroups)
+            if (g == grp) return true;
+        return false;
+    }
+
+    void RememberHostileRelGroup(uint32_t grp, uint32_t myRel, uint32_t allyRel)
+    {
+        if (grp == 0u || grp == myRel || grp == allyRel)
+            return;
+        if (!IsKnownHostileRelGroup(grp))
+        {
+            if (g_HostileRelGroups.size() >= 16)
+                g_HostileRelGroups.erase(g_HostileRelGroups.begin());
+            g_HostileRelGroups.push_back(grp);
+        }
+    }
+
+    uint32_t EnsureGuardAllyRelGroup(uint32_t myRel)
+    {
+        if (g_GuardRelGroup == 0u && SafeNativeExists(0xD6A6DBC9C781CF9Aull))
+        {
+            alignas(16) uint64_t outCell = 0ull;
+            BOOL ok = vh::invoke<BOOL>(0xD6A6DBC9C781CF9Aull, "RG_SADOMOD_ALLY", reinterpret_cast<Any>(&outCell));
+            uint32_t h = static_cast<uint32_t>(outCell & 0xFFFFFFFFull);
+            if (ok != FALSE && h != 0u)
+            {
+                g_GuardRelGroup = h;
+                g_GuardRelGroupOwned = true;
+            }
+        }
+        uint32_t allyRel = (g_GuardRelGroup != 0u) ? g_GuardRelGroup : myRel;
+        if (allyRel != 0u)
+        {
+            PED::SET_RELATIONSHIP_BETWEEN_GROUPS(0, allyRel, allyRel);
+            if (myRel != 0u && myRel != allyRel)
+            {
+                PED::SET_RELATIONSHIP_BETWEEN_GROUPS(0, allyRel, myRel);
+                PED::SET_RELATIONSHIP_BETWEEN_GROUPS(0, myRel, allyRel);
+            }
+        }
+        return allyRel;
+    }
+
+    void SyncAllyHostilityRelationships(uint32_t allyRel, uint32_t myRel, bool policeCombatActive)
+    {
+        if (allyRel == 0u)
+            return;
+        static const uint32_t kLawGroups[] = {
+            Joaat("COP"),
+            Joaat("LAW"),
+            Joaat("POLICE"),
+            Joaat("VCPD"),
+            Joaat("SWAT"),
+            Joaat("NOOSE"),
+            Joaat("FIB"),
+            Joaat("ARMY"),
+            Joaat("SECURITY_GUARD")
+        };
+
+        // 1. Tum kayitli dusman iliski gruplarina karsi HATE(5) veya baris halinde Neutral(2)
+        int lawRel = policeCombatActive ? 5 : 2;
+        if (allyRel != myRel)
+        {
+            for (uint32_t lg : kLawGroups)
+            {
+                PED::SET_RELATIONSHIP_BETWEEN_GROUPS(lawRel, allyRel, lg);
+                PED::SET_RELATIONSHIP_BETWEEN_GROUPS(lawRel, lg, allyRel);
+            }
+        }
+        for (uint32_t hg : g_HostileRelGroups)
+        {
+            if (hg == 0u || hg == myRel || hg == allyRel)
+                continue;
+            int rel = (!g_GuardPriorityTargets.empty() || policeCombatActive) ? 5 : 2;
+            PED::SET_RELATIONSHIP_BETWEEN_GROUPS(rel, allyRel, hg);
+            PED::SET_RELATIONSHIP_BETWEEN_GROUPS(rel, hg, allyRel);
+        }
+    }
+
     void MaintainBodyguardsTick(int playerIdx, const Ped& me, double now)
     {
         bool mandyArmed = g_MandyEngine.IsCompanionAlive() && (g_MandyWeaponIdx > 0);
@@ -3211,16 +3339,31 @@ namespace
             return;
         }
 
-        // 1. HER KARE hafif hedef tespiti: oyuncu birine ates ediyorsa, nisan alip vuruyorsa veya yumruk atiyorsa ANINDA yakala!
+        uint32_t myRel = PED::GET_PED_RELATIONSHIP_GROUP_HASH(me);
+        uint32_t allyRel = EnsureGuardAllyRelGroup(myRel);
+        int actualWanted = SafeWantedLevel(playerIdx);
+        if (actualWanted > 0)
+            g_PoliceCombatUntil = std::max(g_PoliceCombatUntil, now + 12.0);
+
+        // 1. HER KARE hafif hedef tespiti: oyuncu birine (polis dahil) ates ediyorsa veya yumruk atiyorsa ANINDA yakala!
         bool playerShooting = (PED::IS_PED_SHOOTING(me) != FALSE);
         {
+            auto handlePlayerTarget = [&](const Entity& tgt) {
+                if (!tgt.valid() || !SafeExists(tgt) || ENTITY::IS_ENTITY_A_PED(tgt) == FALSE)
+                    return;
+                RegisterGuardPriorityTarget(tgt, me, true);
+                uint32_t tRel = PED::GET_PED_RELATIONSHIP_GROUP_HASH(tgt);
+                RememberHostileRelGroup(tRel, myRel, allyRel);
+                if (IsCopOrLawPed(tgt) || actualWanted > 0)
+                    g_PoliceCombatUntil = std::max(g_PoliceCombatUntil, now + 12.0);
+            };
             alignas(16) Entity aimEnt{};
             if (SafeNativeExists(0xF47CF152597E83EEull) &&
                 PLAYER::GET_ENTITY_PLAYER_IS_FREE_AIMING_AT(playerIdx, reinterpret_cast<Any>(&aimEnt)) != FALSE &&
                 aimEnt.valid())
             {
                 if (playerShooting)
-                    RegisterGuardPriorityTarget(aimEnt, me, true);
+                    handlePlayerTarget(aimEnt);
             }
             alignas(16) Entity tgtEnt{};
             if (SafeNativeExists(0x6637598F5199C222ull) &&
@@ -3228,11 +3371,11 @@ namespace
                 tgtEnt.valid())
             {
                 if (playerShooting)
-                    RegisterGuardPriorityTarget(tgtEnt, me, true);
+                    handlePlayerTarget(tgtEnt);
             }
             Ped meleeTgt = PED::GET_MELEE_TARGET_FOR_PED(me);
             if (meleeTgt.valid())
-                RegisterGuardPriorityTarget(meleeTgt, me, true);
+                handlePlayerTarget(meleeTgt);
         }
 
         // 2. Her 0.25 saniyede bir yakin cevre taramasi + silah kilidi + saldiri/arac/takip komutlari
@@ -3242,7 +3385,6 @@ namespace
 
         Vector3 myPos = SafeCoords(me);
         Entity grp = PED::GET_PED_GROUP_INDEX(me);
-        uint32_t myRel = PED::GET_PED_RELATIONSHIP_GROUP_HASH(me);
         Vehicle myVeh = PED::GET_VEHICLE_PED_IS_USING(me, FALSE);
         bool meInVeh = (myVeh.valid() && ENTITY::DOES_ENTITY_EXIST(myVeh) != FALSE &&
                         PED::IS_PED_IN_ANY_VEHICLE(me, FALSE, FALSE, FALSE) != FALSE);
@@ -3272,20 +3414,32 @@ namespace
                 ++it;
         }
 
-        // Yakin NPC'leri tara: oyuncunun hasar verdigi HERKES + oyuncuya, Mandy'ye veya korumalara saldiran HERKES
+        // Yakin NPC'leri tara: oyuncunun hasar verdigi HERKES + saldiranlar + POLIS CATISMASINDAKI TUM POLISLER
         std::vector<Entity> nearby;
         CollectNearbyFallback(me, nearby);
+        bool policeCombatActive = (actualWanted > 0) || (now < g_PoliceCombatUntil);
+
         for (const Entity& ent : nearby)
         {
             if (!SafeExists(ent) || ent == me || IsOwnBodyguard(ent) ||
                 g_MandyEngine.IsCompanionPed(ent) || g_MandyEngine.IsHiddenOriginalPed(ent) ||
                 IsPedDeadOrDown(ent))
                 continue;
-            if (ENTITY::IS_ENTITY_A_PED(ent) == FALSE)
+            if (ENTITY::IS_ENTITY_A_PED(ent) == FALSE || PED::IS_PED_HUMAN(ent) == FALSE)
                 continue;
 
+            float entDist = Dist3D(myPos, SafeCoords(ent));
+            if (entDist > 80.0f)
+                continue;
+
+            bool isLaw = IsCopOrLawPed(ent);
+            uint32_t entRel = PED::GET_PED_RELATIONSHIP_GROUP_HASH(ent);
+            bool inHostileGrp = IsKnownHostileRelGroup(entRel);
             bool damagedByMe = (ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY(ent, me, TRUE, TRUE) != FALSE);
-            bool attackingMe = (PED::IS_PED_IN_COMBAT(ent, me) != FALSE) ||
+            bool entShooting = (PED::IS_PED_SHOOTING(ent) != FALSE);
+            bool entInCombatMe = (PED::IS_PED_IN_COMBAT(ent, me) != FALSE);
+            bool entInAnyCombat = entInCombatMe || (PED::IS_PED_IN_COMBAT(ent, Entity{}) != FALSE);
+            bool attackingMe = entInCombatMe ||
                                (ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY(me, ent, TRUE, TRUE) != FALSE);
             bool attackingAlly = false;
             for (const auto& bg : g_Bodyguards)
@@ -3305,15 +3459,61 @@ namespace
                     attackingAlly = true;
             }
 
+            // Polis / guvenlik / silahli dusman agresif tespiti (ESP kapaliyken bile calisir!)
+            bool relHostileToMe = (PED::GET_RELATIONSHIP_BETWEEN_PEDS(ent, me) >= 4u);
+            bool copShootingOrHostile = isLaw && (entShooting || entInAnyCombat || attackingMe || attackingAlly || damagedByMe || relHostileToMe);
+            if (copShootingOrHostile || (damagedByMe && (isLaw || actualWanted > 0)))
+            {
+                policeCombatActive = true;
+                g_PoliceCombatUntil = std::max(g_PoliceCombatUntil, now + 12.0);
+                RememberHostileRelGroup(entRel, myRel, allyRel);
+            }
+
+            bool wantedHostile = (actualWanted > 0) &&
+                (isLaw || inHostileGrp || relHostileToMe ||
+                 ((entShooting || entInAnyCombat) && WEAPON::IS_PED_ARMED(ent, 7) != FALSE));
+            bool policeCrossfire = policeCombatActive && (isLaw || inHostileGrp);
+
             if (damagedByMe)
+            {
+                RememberHostileRelGroup(entRel, myRel, allyRel);
                 RegisterGuardPriorityTarget(ent, me, true);
-            else if (attackingMe || attackingAlly)
+            }
+            else if (attackingMe || attackingAlly || wantedHostile || policeCrossfire)
+            {
+                RememberHostileRelGroup(entRel, myRel, allyRel);
                 RegisterGuardPriorityTarget(ent, me, false);
+            }
         }
 
         // ESP dusman listesinde canli dusman varsa onlari da destek hedefi olarak ekle
         for (const auto& ce : g_CachedEnemies)
-            RegisterGuardPriorityTarget(ce.handle, me, false);
+        {
+            if (SafeExists(ce.handle) && !IsPedDeadOrDown(ce.handle))
+            {
+                RememberHostileRelGroup(PED::GET_PED_RELATIONSHIP_GROUP_HASH(ce.handle), myRel, allyRel);
+                RegisterGuardPriorityTarget(ce.handle, me, false);
+            }
+        }
+
+        // Ilk hedef (oyuncunun dogrudan vurdugu) sabit kalsin, gerisini en yakindan uzaga sirala
+        if (g_GuardPriorityTargets.size() > 2)
+        {
+            std::sort(g_GuardPriorityTargets.begin() + 1, g_GuardPriorityTargets.end(),
+                [&](const Ped& a, const Ped& b) {
+                    return Dist3D(myPos, SafeCoords(a)) < Dist3D(myPos, SafeCoords(b));
+                });
+        }
+
+        if (g_GuardPriorityTargets.empty() && !policeCombatActive)
+        {
+            SyncAllyHostilityRelationships(allyRel, myRel, false);
+            g_HostileRelGroups.clear();
+        }
+        else
+        {
+            SyncAllyHostilityRelationships(allyRel, myRel, policeCombatActive);
+        }
 
         // Aracta koltuk cakismasini onle: Mandy varsa koltuk 0'i ona ayir
         uint32_t reservedSeats = 0u;
@@ -3328,8 +3528,11 @@ namespace
         for (size_t i = 0; i < g_Bodyguards.size(); ++i)
         {
             auto& bg = g_Bodyguards[i];
-            if (myRel != 0u)
-                PED::SET_PED_RELATIONSHIP_GROUP_HASH(bg.ped, myRel);
+            if (allyRel != 0u)
+            {
+                PED::SET_PED_RELATIONSHIP_GROUP_HASH(bg.ped, allyRel);
+                PED::SET_PED_RELATIONSHIP_GROUP_DEFAULT_HASH(bg.ped, allyRel);
+            }
             if (grp.valid())
                 PED::SET_PED_CAN_TELEPORT_TO_GROUP_LEADER(bg.ped, grp, TRUE);
 
@@ -3354,7 +3557,7 @@ namespace
             bool guardInVeh = (guardVeh.valid() && ENTITY::DOES_ENTITY_EXIST(guardVeh) != FALSE &&
                                PED::IS_PED_IN_ANY_VEHICLE(bg.ped, FALSE, FALSE, FALSE) != FALSE);
 
-            // A) Oyuncu aractaysa -> koruma da araca binsin! (aractayken de dusmana ates edebilir)
+            // A) Oyuncu aractaysa -> koruma da araca binsin! (aractayken de dusmana/polise ates edebilir)
             if (meInVeh)
             {
                 bool inSameVeh = (PED::IS_PED_IN_VEHICLE(bg.ped, myVeh, FALSE, FALSE, FALSE) != FALSE);
@@ -3370,7 +3573,10 @@ namespace
                         Ped chosen = g_GuardPriorityTargets[i % g_GuardPriorityTargets.size()];
                         if (SafeExists(chosen) && !IsPedDeadOrDown(chosen) && (bg.target != chosen || (now - bg.lastOrderTime) >= 1.5))
                         {
+                            PED::SET_PED_COMBAT_ATTRIBUTES(bg.ped, 2, TRUE);
+                            PED::SET_PED_COMBAT_ATTRIBUTES(bg.ped, 46, TRUE);
                             TASK::TASK_COMBAT_PED(bg.ped, chosen, 0, 16, 0, 0);
+                            PED::REGISTER_HATED_TARGETS_AROUND_PED(bg.ped, 75.0f, TRUE);
                             bg.target = chosen;
                             bg.lastOrderTime = now;
                         }
@@ -3446,17 +3652,19 @@ namespace
                 }
 
                 bool alreadyFightingTarget = (bg.target == chosen) && (PED::IS_PED_IN_COMBAT(bg.ped, chosen) != FALSE);
-                if (!alreadyFightingTarget && (bg.target != chosen || (now - bg.lastOrderTime) >= 1.1))
+                if (!alreadyFightingTarget && (bg.target != chosen || (now - bg.lastOrderTime) >= 1.0))
                 {
                     PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(bg.ped, TRUE);
                     PED::SET_PED_FLEE_ATTRIBUTES(bg.ped, 0, FALSE);
                     PED::SET_PED_COMBAT_ATTRIBUTES(bg.ped, 46, TRUE);
+                    PED::SET_PED_COMBAT_ATTRIBUTES(bg.ped, 5, TRUE);
                     PED::SET_PED_COMBAT_ATTRIBUTES(bg.ped, 17, FALSE);
+                    PED::SET_PED_COMBAT_ATTRIBUTES(bg.ped, 58, TRUE);
                     EquipAndLoadBodyguardWeapon(bg.ped, bg.wepHash);
                     if (bg.target != chosen)
                         TASK::CLEAR_PED_TASKS(bg.ped, TRUE, FALSE);
                     TASK::TASK_COMBAT_PED(bg.ped, chosen, 0, 16, 0, 0);
-                    PED::REGISTER_HATED_TARGETS_AROUND_PED(bg.ped, 60.0f, TRUE);
+                    PED::REGISTER_HATED_TARGETS_AROUND_PED(bg.ped, 75.0f, TRUE);
                     bg.target = chosen;
                     bg.lastOrderTime = now;
                 }
@@ -3491,10 +3699,16 @@ namespace
             }
         }
 
-        // 4. Silahli Mandy (cs_mandy) destek & silah bakimi
+        // 4. Silahli Mandy (cs_mandy) destek & silah bakimi (polis catismasi + aractan ates dahil!)
         if (mandyArmed)
         {
             Ped mandy = g_MandyEngine.companionPed;
+            if (g_MandyRelCachedPed != mandy)
+            {
+                g_MandyRelCachedPed = mandy;
+                g_MandyNaturalRelGroup = PED::GET_PED_RELATIONSHIP_GROUP_HASH(mandy);
+            }
+
             uint32_t wantWep = (g_MandyEquippedWepHash != 0u) ? g_MandyEquippedWepHash : kGuardWeapons[std::clamp(g_MandyWeaponIdx - 1, 0, kGuardWeaponCount - 1)];
             uint32_t curWep = GetCurrentWeaponSafe(mandy);
             bool holstered = (WEAPON::_IS_PED_CURRENT_WEAPON_HOLSTERED(mandy) != FALSE);
@@ -3511,23 +3725,34 @@ namespace
                 g_MandyCombatTarget = {};
             }
 
-            if (!g_GuardPriorityTargets.empty() && !meInVeh)
+            bool mandyInMyVeh = meInVeh && (PED::IS_PED_IN_VEHICLE(mandy, myVeh, FALSE, FALSE, FALSE) != FALSE);
+
+            if (!g_GuardPriorityTargets.empty() && (!meInVeh || mandyInMyVeh))
             {
                 Ped chosen = g_GuardPriorityTargets[0];
                 if (SafeExists(chosen) && !IsPedDeadOrDown(chosen))
                 {
                     g_MandyEngine.companionInCombat = true;
-                    bool alreadyFighting = (g_MandyCombatTarget == chosen) && (PED::IS_PED_IN_COMBAT(mandy, chosen) != FALSE);
-                    if (!alreadyFighting && (g_MandyCombatTarget != chosen || (now - g_MandyLastOrderTime) >= 1.1))
+                    if (allyRel != 0u)
                     {
+                        PED::SET_PED_RELATIONSHIP_GROUP_HASH(mandy, allyRel);
+                        PED::SET_PED_RELATIONSHIP_GROUP_DEFAULT_HASH(mandy, allyRel);
+                    }
+                    bool alreadyFighting = (g_MandyCombatTarget == chosen) && (PED::IS_PED_IN_COMBAT(mandy, chosen) != FALSE);
+                    if (!alreadyFighting && (g_MandyCombatTarget != chosen || (now - g_MandyLastOrderTime) >= 1.0))
+                    {
+                        PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(mandy, TRUE);
                         PED::SET_PED_FLEE_ATTRIBUTES(mandy, 0, FALSE);
                         PED::SET_PED_COMBAT_ATTRIBUTES(mandy, 46, TRUE);
+                        PED::SET_PED_COMBAT_ATTRIBUTES(mandy, 5, TRUE);
+                        PED::SET_PED_COMBAT_ATTRIBUTES(mandy, 2, TRUE);
                         PED::SET_PED_COMBAT_ATTRIBUTES(mandy, 17, FALSE);
+                        PED::SET_PED_COMBAT_ATTRIBUTES(mandy, 58, TRUE);
                         EquipAndLoadBodyguardWeapon(mandy, wantWep);
-                        if (g_MandyCombatTarget != chosen)
+                        if (!mandyInMyVeh && g_MandyCombatTarget != chosen)
                             TASK::CLEAR_PED_TASKS(mandy, TRUE, FALSE);
                         TASK::TASK_COMBAT_PED(mandy, chosen, 0, 16, 0, 0);
-                        PED::REGISTER_HATED_TARGETS_AROUND_PED(mandy, 60.0f, TRUE);
+                        PED::REGISTER_HATED_TARGETS_AROUND_PED(mandy, 75.0f, TRUE);
                         g_MandyCombatTarget = chosen;
                         g_MandyLastOrderTime = now;
                     }
@@ -3535,6 +3760,12 @@ namespace
             }
             else
             {
+                if (g_MandyEngine.companionInCombat && g_MandyNaturalRelGroup != 0u)
+                {
+                    // Catisma bitince GREET / TAUNT iletisimi icin dogal iliski grubuna geri don
+                    PED::SET_PED_RELATIONSHIP_GROUP_HASH(mandy, g_MandyNaturalRelGroup);
+                    PED::SET_PED_RELATIONSHIP_GROUP_DEFAULT_HASH(mandy, g_MandyNaturalRelGroup);
+                }
                 g_MandyEngine.companionInCombat = false;
                 g_MandyCombatTarget = {};
                 PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(mandy, FALSE);
@@ -3567,14 +3798,45 @@ namespace
             return;
         }
 
-        static constexpr uint64_t kGuardModels[3] = {
+        static constexpr uint64_t kMaleGuardModels[2] = {
             0x396657C76EE9A2D0ull, // Pro Security Guard M
-            0x805B0BB8D215893Full, // Vice City SWAT Light M
-            0x5AFE11B347F51E5Bull  // Security Guard F
+            0x805B0BB8D215893Full  // Vice City SWAT Light M
         };
+        static constexpr uint64_t kFemaleGuardModel = 0x5AFE11B347F51E5Bull; // Security Guard F
 
         int slot = static_cast<int>(g_Bodyguards.size());
-        uint64_t modelKey = kGuardModels[slot % 3];
+        static uint32_t s_GuardSpawnSeq = 0u;
+        ++s_GuardSpawnSeq;
+        uint64_t rnd = GetTickCount64() ^ (static_cast<uint64_t>(s_GuardSpawnSeq) * 2654435761ull);
+
+        uint64_t modelKey = kFemaleGuardModel;
+        bool spawnedFemale = false;
+        int gMode = std::clamp(g_BodyguardGenderIdx, 0, 2);
+        if (gMode == 1)
+        {
+            modelKey = kFemaleGuardModel;
+            spawnedFemale = true;
+        }
+        else if (gMode == 2)
+        {
+            modelKey = kMaleGuardModels[(static_cast<uint32_t>(slot) + s_GuardSpawnSeq) % 2u];
+            spawnedFemale = false;
+        }
+        else
+        {
+            // Rastgele: dengeli %50 Kadin / %50 Erkek
+            if ((rnd & 1ull) != 0ull)
+            {
+                modelKey = kFemaleGuardModel;
+                spawnedFemale = true;
+            }
+            else
+            {
+                modelKey = kMaleGuardModels[(rnd >> 1) & 1ull];
+                spawnedFemale = false;
+            }
+        }
+
         int wIdx = std::clamp(g_BodyguardWeaponIdx, 0, kGuardWeaponCount - 1);
         uint32_t wepHash = kGuardWeapons[wIdx];
 
@@ -3612,8 +3874,12 @@ namespace
             return;
 
         uint32_t myRel = PED::GET_PED_RELATIONSHIP_GROUP_HASH(me);
-        if (myRel != 0u)
-            PED::SET_PED_RELATIONSHIP_GROUP_HASH(guard, myRel);
+        uint32_t allyRel = EnsureGuardAllyRelGroup(myRel);
+        if (allyRel != 0u)
+        {
+            PED::SET_PED_RELATIONSHIP_GROUP_HASH(guard, allyRel);
+            PED::SET_PED_RELATIONSHIP_GROUP_DEFAULT_HASH(guard, allyRel);
+        }
 
         Entity grp = PED::GET_PED_GROUP_INDEX(me);
         if (grp.valid())
@@ -3639,6 +3905,7 @@ namespace
         PED::SET_PED_COMBAT_ATTRIBUTES(guard, 2, TRUE);   // Aractan ates edebilir
         PED::SET_PED_COMBAT_ATTRIBUTES(guard, 3, TRUE);   // Aractan inebilir
         PED::SET_PED_COMBAT_ATTRIBUTES(guard, 17, FALSE); // Asla kacma
+        PED::SET_PED_COMBAT_ATTRIBUTES(guard, 58, TRUE);  // Catismadan asla kacma
         PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(guard, TRUE);
         PED::SET_PED_KEEP_TASK(guard, TRUE);
 
@@ -3660,10 +3927,11 @@ namespace
         bg.lastEquipTime = NowSeconds();
         g_Bodyguards.push_back(bg);
 
-        char msg[180] = {};
-        std::snprintf(msg, sizeof(msg), "[SadoMOD v2] SİLAHLI KORUMA ÇAĞRILDI (%d/%d • %s)",
-            static_cast<int>(g_Bodyguards.size()), kMaxBodyguards, kGuardWepNames[wIdx]);
-        ShowToast(msg, 0x2EE88AFFu, 3.2);
+        char msg[192] = {};
+        std::snprintf(msg, sizeof(msg), "[SadoMOD v2] SİLAHLI KORUMA ÇAĞRILDI (%d/%d • %s • %s)",
+            static_cast<int>(g_Bodyguards.size()), kMaxBodyguards,
+            spawnedFemale ? "Kadın" : "Erkek", kGuardWepNames[wIdx]);
+        ShowToast(msg, spawnedFemale ? 0xF472B6FFu : 0x2EE88AFFu, 3.2);
     }
 
     void ScanHostileEnemies(int playerIdx, const Ped& me, double now)
@@ -4936,14 +5204,15 @@ namespace
                 g_PendingSpawnBodyguard = true;
             return;
         case 9:
+            g_BodyguardGenderIdx = (g_BodyguardGenderIdx + dir + 3) % 3;
+            break;
+        case 10:
             if (dir > 0)
                 g_PendingClearBodyguards = true;
             return;
-        case 10:
-            g_PendingMandyTransform = g_CachedIsMandy ? 2 : 1;
-            return;
         case 11:
-            g_MandyReturnCharMode = (g_MandyReturnCharMode + dir + 3) % 3;
+            if (dir > 0)
+                g_PendingSpawnMandy = true;
             return;
         case 12:
             g_MandyWeaponIdx = (g_MandyWeaponIdx + dir + (kGuardWeaponCount + 1)) % (kGuardWeaponCount + 1);
@@ -4952,20 +5221,22 @@ namespace
             break;
         case 13:
             if (dir > 0)
-                g_PendingSpawnMandy = true;
-            return;
-        case 14:
-            if (dir > 0)
                 g_PendingDismissMandy = true;
             return;
+        case 14:
+            g_PendingMandyTransform = g_CachedIsMandy ? 2 : 1;
+            return;
         case 15:
-            g_MoneyAmountIdx = (g_MoneyAmountIdx + dir + 8) % 8;
+            g_MandyReturnCharMode = (g_MandyReturnCharMode + dir + 3) % 3;
             return;
         case 16:
+            g_MoneyAmountIdx = (g_MoneyAmountIdx + dir + 8) % 8;
+            return;
+        case 17:
             if (dir > 0)
                 g_PendingMoneyOp = 1;
             return;
-        case 17:
+        case 18:
             if (dir > 0)
                 g_PendingMoneyOp = 2;
             return;
@@ -5123,7 +5394,7 @@ namespace
             *outCol = 0xFBBF24FFu;
             break;
         case 11: {
-            static const char* const tNames[] = { "Klasik", "Yan Menü", "Üst Sekme", "Sağ Kenar" };
+            static const char* const tNames[] = { "Klasik", "Yan Menü", "Üst Sekme", "Kompakt" };
             *outLabel = "Ayarlar (Stil, Renk & Boyut)";
             *outDesc = "4 arayüz görünüm stili, arka plan rengi, arka plan opaklığı ve menü boyutu.";
             std::snprintf(outVal, valCap, "%s ▸", tNames[std::clamp(g_UiThemeMode, 0, 3)]);
@@ -5202,28 +5473,32 @@ namespace
         case 8: {
             int alive = CountAliveBodyguards();
             *outLabel = "Silahlı Koruma Çağır";
-            *outDesc = "Sizi takip eden ve düşmanlara ateş eden silahlı koruma çağırır (en fazla 3 koruma).";
+            *outDesc = "Sizi takip eden, polis dahil tüm düşmanlara ateş eden silahlı koruma çağırır (en fazla 3 koruma).";
             std::snprintf(outVal, valCap, "+ ÇAĞIR (%d/%d)", alive, kMaxBodyguards);
             *outCol = (alive < kMaxBodyguards) ? 0x00E599FFu : 0xFBBF24FFu;
             break;
         }
-        case 9:
+        case 9: {
+            static const char* const kGenders[3] = { "‹ Rastgele ›", "‹ Kadın ›", "‹ Erkek ›" };
+            int gi = std::clamp(g_BodyguardGenderIdx, 0, 2);
+            *outLabel = "Koruma Cinsiyeti";
+            *outDesc = "Silahlı Koruma Çağır'a bastığınızda çağrılacak korumanın cinsiyetini seçin (Rastgele, Kadın veya Erkek).";
+            std::snprintf(outVal, valCap, "%s", kGenders[gi]);
+            *outCol = (gi == 1) ? 0xF472B6FFu : (gi == 2 ? 0x60A5FAFFu : 0x38BDF8FFu);
+            break;
+        }
+        case 10:
             *outLabel = "Korumaları Gönder";
             *outDesc = "Çağrılmış tüm silahlı korumaları gruptan çıkarır ve sahneden kaldırır.";
             std::snprintf(outVal, valCap, "⏎ GÖNDER");
             *outCol = 0xFF7B7BFFu;
             break;
-        case 10:
-            *outLabel = "Mandy'ye Dönüş";
-            *outDesc = "Açıkken Mandy olarak oynarsınız (Kıyafet, Stil ve Vücut ayarları uygulanabilir); kapalıyken seçili ana karaktere döner.";
-            setBool(g_CachedIsMandy);
-            break;
         case 11: {
-            static const char* const v[] = { "‹ Önceki Karakter ›", "‹ Lucia ›", "‹ Jason ›" };
-            *outLabel = "Seçili Karakter";
-            *outDesc = "Mandy'ye Dönüş'ü kapattığınızda dönülecek ana karakteri seçin (Sol / Sağ).";
-            std::snprintf(outVal, valCap, "%s", v[std::clamp(g_MandyReturnCharMode, 0, 2)]);
-            *outCol = (g_MandyReturnCharMode == 1) ? 0xF472B6FFu : (g_MandyReturnCharMode == 2 ? 0x60A5FAFFu : 0x38BDF8FFu);
+            bool alive = g_MandyEngine.IsCompanionAlive();
+            *outLabel = "Mandy'yi Yanına Çağır";
+            *outDesc = "Mandy karakterini (cs_mandy) hemen yanınıza çağırır; araca biner/iner, seçili silahla sizi korur.";
+            std::snprintf(outVal, valCap, "%s", alive ? "⏎ YANINA GETİR" : "+ ÇAĞIR");
+            *outCol = alive ? 0xF472B6FFu : 0x00E599FFu;
             break;
         }
         case 12: {
@@ -5236,26 +5511,31 @@ namespace
                 "‹ Makineli Tüfek ›"
             };
             *outLabel = "Mandy'nin Silahı";
-            *outDesc = "Yanınıza çağırdığınız Mandy'nin eline silah verin (silahlıyken düşmanlara ateş edip sizi korur).";
+            *outDesc = "Yanınıza çağırdığınız Mandy'nin eline silah verin (silahlıyken polis dahil düşmanlara ateş edip sizi korur).";
             std::snprintf(outVal, valCap, "%s", kMandyWeps[std::clamp(g_MandyWeaponIdx, 0, 5)]);
             *outCol = (g_MandyWeaponIdx > 0) ? 0xF472B6FFu : 0x94A3B8FFu;
             break;
         }
-        case 13: {
-            bool alive = g_MandyEngine.IsCompanionAlive();
-            *outLabel = "Mandy'yi Yanına Çağır";
-            *outDesc = "Mandy karakterini (cs_mandy) hemen yanınıza çağırır; araca biner/iner, seçili silahla sizi korur.";
-            std::snprintf(outVal, valCap, "%s", alive ? "⏎ YANINA GETİR" : "+ ÇAĞIR");
-            *outCol = alive ? 0xF472B6FFu : 0x00E599FFu;
-            break;
-        }
-        case 14:
+        case 13:
             *outLabel = "Mandy'yi Gönder";
             *outDesc = "Yanınıza çağırdığınız Mandy karakterini sahneden kaldırır.";
             std::snprintf(outVal, valCap, "⏎ GÖNDER");
             *outCol = g_MandyEngine.IsCompanionAlive() ? 0xFF7B7BFFu : 0x94A3B8FFu;
             break;
+        case 14:
+            *outLabel = "Mandy'ye Dönüş";
+            *outDesc = "Açıkken Mandy olarak oynarsınız (Kıyafet, Stil ve Vücut ayarları uygulanabilir); kapalıyken seçili ana karaktere döner.";
+            setBool(g_CachedIsMandy);
+            break;
         case 15: {
+            static const char* const v[] = { "‹ Önceki Karakter ›", "‹ Lucia ›", "‹ Jason ›" };
+            *outLabel = "Seçili Karakter";
+            *outDesc = "Mandy'ye Dönüş'ü kapattığınızda dönülecek ana karakteri seçin (Sol / Sağ).";
+            std::snprintf(outVal, valCap, "%s", v[std::clamp(g_MandyReturnCharMode, 0, 2)]);
+            *outCol = (g_MandyReturnCharMode == 1) ? 0xF472B6FFu : (g_MandyReturnCharMode == 2 ? 0x60A5FAFFu : 0x38BDF8FFu);
+            break;
+        }
+        case 16: {
             static char sMoneyDesc[192] = {};
             char wBuf[32] = {}, bBuf[32] = {}, sBuf[32] = {};
             FormatMoneyTr(g_CachedWalletMoney, wBuf, sizeof(wBuf));
@@ -5274,13 +5554,13 @@ namespace
             *outCol = 0xFBBF24FFu;
             break;
         }
-        case 16:
+        case 17:
             *outLabel = "Cüzdana Para Çek (Nakit)";
             *outDesc = "ATM'ye gitmeden seçili tutarı anında elindeki nakit cüzdana aktarır (gerçek oyun işlemi).";
             std::snprintf(outVal, valCap, "⏎ NAKİT ÇEK");
             *outCol = 0x2EE88AFFu;
             break;
-        case 17:
+        case 18:
             *outLabel = "Bankaya Para Yatır (BuckMe)";
             *outDesc = "Seçili tutarı doğrudan BuckMe banka hesabına yatırır.";
             std::snprintf(outVal, valCap, "⏎ YATIR");
@@ -7843,7 +8123,7 @@ namespace
                 "[SadoMOD] ARAYÜZ: KLASİK (ESKİ TASARIM)",
                 "[SadoMOD] ARAYÜZ: MODERN (SOL YAN MENÜ)",
                 "[SadoMOD] ARAYÜZ: ÜST SEKMELİ (YATAY)",
-                "[SadoMOD] ARAYÜZ: SAĞ KENAR (KOMPAKT)"
+                "[SadoMOD] ARAYÜZ: KOMPAKT (KENAR)"
             };
             g_UiThemeMode = (g_UiThemeMode + dir + 4) % 4;
             g_ModernSidebarFocus = false;
@@ -7857,49 +8137,60 @@ namespace
             SaveSettings();
             break;
         }
-        case 1:
+        case 1: {
+            static const char* const kPosToasts[3] = {
+                "[SadoMOD] MENÜ KONUMU: SOL KENAR",
+                "[SadoMOD] MENÜ KONUMU: ORTA",
+                "[SadoMOD] MENÜ KONUMU: SAĞ KENAR"
+            };
+            g_UiMenuPosIndex = (g_UiMenuPosIndex + dir + 3) % 3;
+            ShowToast(kPosToasts[g_UiMenuPosIndex], ComputeUiPalette().accentCol, 2.2);
+            SaveSettings();
+            break;
+        }
+        case 2:
             g_UiScaleIndex = (g_UiScaleIndex + dir + 4) % 4;
             SaveSettings();
             break;
-        case 2:
+        case 3:
             g_UiBgColorIndex = (g_UiBgColorIndex + dir + 9) % 9;
             SaveSettings();
             break;
-        case 3:
+        case 4:
             g_UiBgOpacityIndex = std::clamp(g_UiBgOpacityIndex + dir, 0, 7);
             SaveSettings();
             break;
-        case 4:
+        case 5:
             g_UiTextColorIndex = (g_UiTextColorIndex + dir + 5) % 5;
             SaveSettings();
             break;
-        case 5:
+        case 6:
             g_UiFontIndex = (g_UiFontIndex + dir + 4) % 4;
             SaveSettings();
             break;
-        case 6:
+        case 7:
             g_UiCursorSizeIndex = (g_UiCursorSizeIndex + dir + 5) % 5;
             SaveSettings();
             break;
-        case 7:
+        case 8:
             g_UiCursorColorIndex = (g_UiCursorColorIndex + dir + 7) % 7;
             SaveSettings();
             break;
-        case 8:
+        case 9:
             if (g_UiSoundsEnabled)
                 PlayMenuSfx(sado_sfx::SFX_OFF, true);
             g_UiSoundsEnabled = !g_UiSoundsEnabled;
             SaveSettings();
             break;
-        case 9:
+        case 10:
             g_UiWheelSoundsEnabled = !g_UiWheelSoundsEnabled;
             SaveSettings();
             break;
-        case 10:
+        case 11:
             g_UiSoundVolIndex = std::clamp(g_UiSoundVolIndex + dir, 0, 4);
             SaveSettings();
             break;
-        case 11:
+        case 12:
             g_MenuToggleKeyIndex = (g_MenuToggleKeyIndex + 1) % 2;
             SaveSettings();
             ShowToast(g_MenuToggleKeyIndex == 1
@@ -7934,15 +8225,27 @@ namespace
                 "‹ Klasik (Eski) ›",
                 "‹ Modern (Yan Menü) ›",
                 "‹ Üst Sekmeli (Yatay) ›",
-                "‹ Sağ Kenar (Kompakt) ›"
+                "‹ Kompakt (Kenar) ›"
             };
             *outLabel = "Arayüz Tasarımı";
-            *outDesc = "4 görünüm stili arasında anında geç: Klasik, Modern Yan Menü, Üst Sekmeli Yatay veya Sağ Kenar.";
+            *outDesc = "4 görünüm stili arasında anında geç: Klasik, Modern Yan Menü, Üst Sekmeli Yatay veya Kompakt (Kenar).";
             std::snprintf(outVal, valCap, "%s", kStyles[std::clamp(g_UiThemeMode, 0, 3)]);
             *outCol = ComputeUiPalette().accentCol;
             break;
         }
         case 1: {
+            static const char* const kPosNames[3] = {
+                "‹ Sol Kenar ›",
+                "‹ Orta ›",
+                "‹ Sağ Kenar ›"
+            };
+            *outLabel = "Menü Konumu";
+            *outDesc = "Menüyü ekranın Sol kenarına, Ortasına veya Sağ kenarına alır (üst çubuktaki 3 hızlı butonla da anında değişir).";
+            std::snprintf(outVal, valCap, "%s", kPosNames[std::clamp(g_UiMenuPosIndex, 0, 2)]);
+            *outCol = ComputeUiPalette().accentCol;
+            break;
+        }
+        case 2: {
             static const char* const v[] = { "‹ Kompakt ›", "‹ Orta ›", "‹ Büyük ›", "‹ Çok Büyük ›" };
             *outLabel = "Menü Boyutu";
             *outDesc = "Menü penceresinin ve yazıların ekran boyutunu ayarlar.";
@@ -7950,7 +8253,7 @@ namespace
             *outCol = 0x38BDF8FFu;
             break;
         }
-        case 2: {
+        case 3: {
             static const char* const kColors[9] = {
                 "‹ Gece Laciverti ›",
                 "‹ Saf Siyah ›",
@@ -7968,13 +8271,13 @@ namespace
             *outCol = ComputeUiPalette().accentCol;
             break;
         }
-        case 3:
+        case 4:
             *outLabel = "Arka Plan Opaklığı";
             *outDesc = "Menü arka planının saydamlık/opaklık düzeyini ayarlar (%30 saydam – %96 koyu).";
             std::snprintf(outVal, valCap, "‹ %%%d ›", static_cast<int>(CurrentUiBgOpacityPct()));
             *outCol = 0x38BDF8FFu;
             break;
-        case 4: {
+        case 5: {
             static const char* const kTxtNames[5] = {
                 "‹ Beyaz ›", "‹ Sarı ›", "‹ Turuncu ›", "‹ Yeşil ›", "‹ Mavi ›"
             };
@@ -7984,7 +8287,7 @@ namespace
             *outCol = ComputeUiPalette().textPrimary;
             break;
         }
-        case 5: {
+        case 6: {
             static const char* const kFontNames[4] = {
                 "‹ Segoe UI (Standart) ›",
                 "‹ Bahnschrift (Modern) ›",
@@ -7997,7 +8300,7 @@ namespace
             *outCol = (g_UiFontIndex >= 2) ? 0x2EE88AFFu : 0x38BDF8FFu;
             break;
         }
-        case 6: {
+        case 7: {
             static const char* const kCurSizes[5] = {
                 "‹ Normal ›", "‹ Orta ›", "‹ Büyük ›", "‹ Çok Büyük ›", "‹ Dev ›"
             };
@@ -8007,7 +8310,7 @@ namespace
             *outCol = GetCustomCursorColorRGBA();
             break;
         }
-        case 7: {
+        case 8: {
             static const char* const kCurCols[7] = {
                 "‹ Beyaz ›", "‹ Parlak Sarı ›", "‹ Parlak Yeşil ›",
                 "‹ Turkuaz ›", "‹ Kırmızı ›", "‹ Neon Pembe ›", "‹ Turuncu ›"
@@ -8018,19 +8321,19 @@ namespace
             *outCol = GetCustomCursorColorRGBA();
             break;
         }
-        case 8:
+        case 9:
             *outLabel = "Ses Efektleri";
             *outDesc = "Menüdeki sekme geçişi, aç/kapat ve değer artırma/azaltma ses efektlerini açar veya kapatır.";
             std::snprintf(outVal, valCap, "%s", g_UiSoundsEnabled ? "● AÇIK" : "○ KAPALI");
             *outCol = g_UiSoundsEnabled ? 0x2EE88AFFu : 0x94A3B8FFu;
             break;
-        case 9:
+        case 10:
             *outLabel = "Tekerlek Sesleri";
             *outDesc = "Menü seçeneklerinde fare tekerleği ile yukarı/aşağı gezerken özel tekerlek seslerini çalar.";
             std::snprintf(outVal, valCap, "%s", g_UiWheelSoundsEnabled ? "● AÇIK" : "○ KAPALI");
             *outCol = g_UiWheelSoundsEnabled ? 0x2EE88AFFu : 0x94A3B8FFu;
             break;
-        case 10: {
+        case 11: {
             static const char* const kVolLabels[5] = {
                 "‹ Kapalı ›", "‹ %25 ›", "‹ %50 ›", "‹ %75 ›", "‹ %100 ›"
             };
@@ -8040,7 +8343,7 @@ namespace
             *outCol = (g_UiSoundsEnabled && g_UiSoundVolIndex > 0) ? 0x2EE88AFFu : 0x94A3B8FFu;
             break;
         }
-        case 11:
+        case 12:
             *outLabel = "Menü Açma Tuşu";
             *outDesc = "SadoMOD menüsünü açıp kapatmak için kullanılacak kısayol tuşunu seçin (F5 veya F1).";
             std::snprintf(outVal, valCap, "‹ %s ›", CurrentMenuToggleKeyName());
@@ -8088,6 +8391,7 @@ namespace
         float winX, winY, winW, winH;
         float headerH, pad, gap;
         float closeX, closeY, closeW, closeH;
+        RectF posBtns[3]; // 0=Sol, 1=Orta, 2=Sag hizli konum butonlari
         float statusY, statusH;
         float tabBarX, tabBarY, tabBarW, tabBarH;
         RectF tabRects[kModernCatCount];
@@ -8096,6 +8400,24 @@ namespace
         int visSlots;
         float titleSz, tabSz, rowSz, smallSz;
     };
+
+    inline float ResolveMenuWinX(float winW, int posIdx)
+    {
+        int p = std::clamp(posIdx, 0, 2);
+        if (p == 0) return 0.016f;
+        if (p == 2) return 1.0f - winW - 0.016f;
+        return 0.50f - winW * 0.5f;
+    }
+
+    inline void FillHeaderPosButtons(ModernUiLayout& L)
+    {
+        float bw = L.closeW * 0.86f;
+        float bgap = 0.003f;
+        float rightEdge = L.closeX - 0.007f;
+        L.posBtns[2] = { rightEdge - bw, L.closeY, bw, L.closeH };
+        L.posBtns[1] = { L.posBtns[2].x - bgap - bw, L.closeY, bw, L.closeH };
+        L.posBtns[0] = { L.posBtns[1].x - bgap - bw, L.closeY, bw, L.closeH };
+    }
 
     ModernUiLayout ComputeModernLayout()
     {
@@ -8121,7 +8443,7 @@ namespace
             static constexpr float kSm[4]  = { 0.0175f, 0.0195f, 0.0218f, 0.0240f };
 
             L.winW = kW[sc]; L.winH = kH[sc];
-            L.winX = 0.50f - L.winW * 0.5f;
+            L.winX = ResolveMenuWinX(L.winW, g_UiMenuPosIndex);
             L.winY = 0.50f - L.winH * 0.5f;
             L.headerH = kHdr[sc]; L.pad = 0.013f; L.gap = 0.010f;
             L.statusH = kSt[sc];
@@ -8130,6 +8452,7 @@ namespace
             L.closeW = 0.032f; L.closeH = L.headerH * 0.58f;
             L.closeX = L.winX + L.winW - L.pad - L.closeW;
             L.closeY = L.winY + (L.headerH - L.closeH) * 0.5f;
+            FillHeaderPosButtons(L);
 
             L.tabBarX = L.winX + L.pad;
             L.tabBarY = L.winY + L.headerH + 0.008f;
@@ -8174,7 +8497,7 @@ namespace
             static constexpr float kSm[4]  = { 0.0160f, 0.0180f, 0.0200f, 0.0220f };
 
             L.winW = kW[sc]; L.winH = kH[sc];
-            L.winX = 1.0f - L.winW - 0.016f;
+            L.winX = ResolveMenuWinX(L.winW, g_UiMenuPosIndex);
             L.winY = 0.50f - L.winH * 0.5f;
             L.headerH = kHdr[sc]; L.pad = 0.011f; L.gap = 0.009f;
             L.statusH = kSt[sc];
@@ -8183,6 +8506,7 @@ namespace
             L.closeW = 0.028f; L.closeH = L.headerH * 0.58f;
             L.closeX = L.winX + L.winW - L.pad - L.closeW;
             L.closeY = L.winY + (L.headerH - L.closeH) * 0.5f;
+            FillHeaderPosButtons(L);
 
             L.tabBarX = L.winX + L.pad;
             L.tabBarY = L.winY + L.headerH + L.pad * 0.85f;
@@ -8225,7 +8549,7 @@ namespace
         static constexpr float kSmallSz[4]  = { 0.0175f, 0.0195f, 0.0218f, 0.0240f };
 
         L.winW = kWinW[sc]; L.winH = kWinH[sc];
-        L.winX = 0.50f - L.winW * 0.5f;
+        L.winX = ResolveMenuWinX(L.winW, g_UiMenuPosIndex);
         L.winY = 0.50f - L.winH * 0.5f;
         L.headerH = kHeaderH[sc]; L.pad = 0.014f; L.gap = 0.012f;
         L.statusH = kStatusH[sc];
@@ -8234,6 +8558,7 @@ namespace
         L.closeW = 0.032f; L.closeH = L.headerH * 0.58f;
         L.closeX = L.winX + L.winW - L.pad - L.closeW;
         L.closeY = L.winY + (L.headerH - L.closeH) * 0.5f;
+        FillHeaderPosButtons(L);
 
         L.tabBarX = L.winX + L.pad;
         L.tabBarY = L.winY + L.headerH + L.pad * 0.95f;
@@ -8470,15 +8795,47 @@ namespace
                 activeSearch->empty() ? 0x8CA0B8FFu : 0xFBBF24FFu, 0);
         }
 
-        // Sag ust kisayollar + kapatma 'X' butonu
+        // Sag ust kisayollar + Sol/Orta/Sag hizli konum butonlari + kapatma 'X' butonu
         bool hoverClose = hasMouse && ms.x >= L.closeX && ms.x <= (L.closeX + L.closeW) &&
                                       ms.y >= L.closeY && ms.y <= (L.closeY + L.closeH);
+        int hoverPosBtn = -1;
+        for (int pi = 0; pi < 3; ++pi)
+        {
+            const RectF& pr = L.posBtns[pi];
+            bool hPos = hasMouse && ms.x >= pr.x && ms.x <= (pr.x + pr.w) && ms.y >= pr.y && ms.y <= (pr.y + pr.h);
+            bool aPos = (std::clamp(g_UiMenuPosIndex, 0, 2) == pi);
+            if (hPos) hoverPosBtn = pi;
+            drawRect(pr.x, pr.y, pr.w, pr.h, aPos ? P.selBg : (hPos ? P.hoverBg : P.pillBg));
+            DrawOutlineBox(pr.x, pr.y, pr.w, pr.h, aPos ? 1.4f : 1.0f, aPos ? P.accentCol : (hPos ? P.textPrimary : P.borderCol));
+            // Mini pencere hizalama ikonu (Sol / Orta / Sag)
+            float ix = pr.x + pr.w * 0.17f;
+            float iy = pr.y + pr.h * 0.24f;
+            float iw = pr.w * 0.66f;
+            float ih = pr.h * 0.52f;
+            DrawOutlineBox(ix, iy, iw, ih, 1.0f, aPos ? P.textPrimary : P.textMuted);
+            float barW = iw * 0.42f;
+            float barX = (pi == 0) ? (ix + PxX(1.2f))
+                       : (pi == 2) ? (ix + iw - barW - PxX(1.2f))
+                                   : (ix + (iw - barW) * 0.5f);
+            drawRect(barX, iy + PxY(1.2f), barW, std::max(PxY(2.0f), ih - PxY(2.4f)),
+                aPos ? P.accentCol : (hPos ? P.textPrimary : P.textMuted));
+        }
+
         char hdrHint[96] = {};
         if (L.rightDrawer)
             std::snprintf(hdrHint, sizeof(hdrHint), "Tab: Sekme | Esc: Kapat");
         else
             std::snprintf(hdrHint, sizeof(hdrHint), "%s: Menü  |  Tab: Sekme  |  Esc: Kapat", CurrentMenuToggleKeyName());
-        DrawTextShadow(hdrHint, L.closeX - 0.010f, L.winY + (L.headerH - L.smallSz) * 0.48f, L.smallSz, P.textMuted, 2);
+        float hintRightX = L.posBtns[0].x - 0.010f;
+        float hintLeftLimit = activeSearch && !L.rightDrawer
+            ? (L.winX + L.winW * 0.49f)
+            : (L.winX + L.pad + MeasureUiTextWidth("SadoMOD v2", L.titleSz) + 0.014f);
+        float availHintW = hintRightX - hintLeftLimit;
+        if (MeasureUiTextWidth(hdrHint, L.smallSz) > availHintW)
+            std::snprintf(hdrHint, sizeof(hdrHint), "Tab | Esc");
+        if (MeasureUiTextWidth(hdrHint, L.smallSz) <= availHintW)
+            DrawTextShadow(hdrHint, hintRightX, L.winY + (L.headerH - L.smallSz) * 0.48f, L.smallSz, P.textMuted, 2);
+
         drawRect(L.closeX, L.closeY, L.closeW, L.closeH, hoverClose ? 0x991B1BE8u : P.pillBg);
         DrawOutlineBox(L.closeX, L.closeY, L.closeW, L.closeH, 1.0f, hoverClose ? 0xEF4444FFu : P.borderCol);
         DrawTextShadow("X", L.closeX + L.closeW * 0.5f, L.closeY + (L.closeH - L.smallSz) * 0.42f, L.smallSz, P.textPrimary, 1);
@@ -8629,11 +8986,18 @@ namespace
         // ---- ALT ACIKLAMA / DURUM KARTI ----
         drawRect(L.winX + L.pad, L.statusY, L.winW - L.pad * 2.0f, L.statusH, P.cardBg);
         DrawOutlineBox(L.winX + L.pad, L.statusY, L.winW - L.pad * 2.0f, L.statusH, 1.0f, P.borderCol);
-        const char* statusLine = g_ModernSidebarFocus
-            ? (L.horizontalTabs
-                ? "Sekme çubuğu seçili: ←→ ile sekme seçin, ↓ / Enter ile içeriğe geçin."
-                : "Kategori seçili: ↑↓ ile kategori seçin, → / Enter ile sağ panele geçin.")
-            : ((activeDesc && activeDesc[0] != '\0') ? activeDesc : "↑↓ Seç  •  Enter / ←→ Değiştir  •  Tab: Sekme Değiştir  •  Fare destekli.");
+        static const char* const kPosHoverHints[3] = {
+            "Tek tıkla menüyü ekranın SOL kenarına al.",
+            "Tek tıkla menüyü ekranın ORTASINA al.",
+            "Tek tıkla menüyü ekranın SAĞ kenarına al."
+        };
+        const char* statusLine = (hoverPosBtn >= 0)
+            ? kPosHoverHints[hoverPosBtn]
+            : (g_ModernSidebarFocus
+                ? (L.horizontalTabs
+                    ? "Sekme çubuğu seçili: ←→ ile sekme seçin, ↓ / Enter ile içeriğe geçin."
+                    : "Kategori seçili: ↑↓ ile kategori seçin, → / Enter ile sağ panele geçin.")
+                : ((activeDesc && activeDesc[0] != '\0') ? activeDesc : "↑↓ Seç  •  Enter / ←→ Değiştir  •  Tab: Sekme Değiştir  •  Fare destekli."));
         DrawTextShadow(statusLine, L.winX + L.pad + 0.012f, L.statusY + (L.statusH - L.smallSz) * 0.46f, L.smallSz, P.textMuted, 0);
 
         if (hasMouse && !g_SmoothCursor.IsVisibleOnScreen())
@@ -8832,7 +9196,7 @@ namespace
         int visSlots = std::min(maxVis, totalItems);
         float rowsTotalH = rowH * visSlots;
         float totalH = headerH + subH + rowsTotalH + descH + footerH;
-        float xLeft = 0.50f - panelW * 0.5f;
+        float xLeft = ResolveMenuWinX(panelW, g_UiMenuPosIndex);
         float xRight = xLeft + panelW;
         float headerY = std::max(0.05f, (1.0f - totalH) * 0.46f);
 
@@ -10455,6 +10819,31 @@ namespace
                         return;
                     }
 
+                    // Ust bar Sol / Orta / Sag hizli konum butonlari
+                    if (leftClick)
+                    {
+                        static const char* const kPosToasts[3] = {
+                            "[SadoMOD] MENÜ KONUMU: SOL KENAR",
+                            "[SadoMOD] MENÜ KONUMU: ORTA",
+                            "[SadoMOD] MENÜ KONUMU: SAĞ KENAR"
+                        };
+                        for (int pi = 0; pi < 3; ++pi)
+                        {
+                            const RectF& pr = L.posBtns[pi];
+                            if (ms.x >= pr.x && ms.x <= (pr.x + pr.w) && ms.y >= pr.y && ms.y <= (pr.y + pr.h))
+                            {
+                                if (g_UiMenuPosIndex != pi)
+                                {
+                                    g_UiMenuPosIndex = pi;
+                                    SaveSettings();
+                                    PlayMenuSfx(sado_sfx::SFX_TAB);
+                                    ShowToast(kPosToasts[pi], ComputeUiPalette().accentCol, 2.0);
+                                }
+                                return;
+                            }
+                        }
+                    }
+
                     // Kategori sekmesine tiklama (dikey veya yatay)
                     if (leftClick)
                     {
@@ -10826,6 +11215,8 @@ namespace
             g_MandyEquippedWepHash = 0u;
             g_MandyCombatTarget = {};
             g_MandyEngine.companionInCombat = false;
+            g_MandyNaturalRelGroup = 0u;
+            g_MandyRelCachedPed = {};
             if (g_MandyEngine.DismissCompanion())
                 ShowToast("[SadoMOD v2] MANDY GÖNDERİLDİ.", 0xFBBF24FFu);
             else
@@ -11303,6 +11694,12 @@ namespace
             g_FirstPersonEnabled = false;
         }
         DismissAllBodyguards(false);
+        if (g_GuardRelGroupOwned && g_GuardRelGroup != 0u)
+        {
+            PED::REMOVE_RELATIONSHIP_GROUP(g_GuardRelGroup);
+            g_GuardRelGroup = 0u;
+            g_GuardRelGroupOwned = false;
+        }
         g_MandyEngine.Shutdown(playerIdx);
         if (g_GodModeEnabled)
             DisableGodMode(me);

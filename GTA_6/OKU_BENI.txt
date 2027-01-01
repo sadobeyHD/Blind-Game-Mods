@@ -40,8 +40,9 @@ NVIDIA DLSS Frame Generation (Streamline / MFGUnlocker) ile tam uyumludur.
   OZELLIKLER
 ------------------------------------------------------------------------
   * 4 farkli Arayuz Gorunum Stili: Modern (Sol Yan Menu), Ust Sekmeli
-    (Yatay), Sag Kenar (Kompakt — oyun ortasini acik birakir) ve Klasik
-    (Eski tasarim) + 9 Arka Plan Temasi (Okyanus Degrade ve Visne Degrade
+    (Yatay), Kompakt (Kenar — oyun ortasini acik birakir) ve Klasik
+    (Eski tasarim) + Menu Konumu (Sol / Orta / Sag — Ayarlardan veya ust
+    cubuktaki 3 hizli konum butonuyla tek tikla degisir) + 9 Arka Plan Temasi (Okyanus Degrade ve Visne Degrade
     cam degrade temalari dahil) + %30-%96 Arka Plan Opakligi +
     5 Yazi Rengi (Beyaz/Sari/Turuncu/Yesil/Mavi) + 4 Yazi Fontu (Segoe UI,
     Bahnschrift Modern, Segoe UI Kalin, Verdana Kalin) + 4 kademeli Menu
@@ -55,11 +56,12 @@ NVIDIA DLSS Frame Generation (Streamline / MFGUnlocker) ile tam uyumludur.
     Hasarsiz Arac Tamiri, 1. Sahis Kamera [F4], 3m-30m Yuksek Ziplama +
     Patlayici Inis, Ozel Dovus Hareketleri [1-5: Agir Darbe, Yakalama &
     Bogusma, Kosarak Yere Calma/Tackle, 3'lu Kombo, Geriye Ters Takla],
-    5 silah secenekli / oyuncunun saldirdigi hedefe aninda ates eden ve
-    aracina otomatik binip inen 3'e kadar Silahli Koruma, Mandy'ye Donus
-    Acik/Kapali + Secili Karakter [Onceki/Lucia/Jason], Mandy'nin Silahi
-    [Silahsiz + 5 silah] ve Mandy'yi Yanina Cagir/Gonder [cs_mandy,
-    GREET/TAUNT iletisimli, araca binen ve catisan takipci], Canli Bakiye
+    5 silah secenekli / Koruma Cinsiyeti (Rastgele, Kadin, Erkek) secimli /
+    polis dahil oyuncunun catistigi hedeflere aninda ates eden ve aracina
+    otomatik binip inen 3'e kadar Silahli Koruma, Mandy'yi Yanina Cagir,
+    Mandy'nin Silahi [Silahsiz + 5 silah, polis catismasi + aractan ates],
+    Mandy'yi Gonder, Mandy'ye Donus Acik/Kapali + Secili Karakter
+    [Onceki/Lucia/Jason], Canli Bakiye
     ile Cuzdana Para Cekme & BuckMe Bankaya Yatirma), Silahlar (Sinirsiz
     Mermi, 106 Silah, Elimdeki Silahi Birak), Vucut (En ustte "Mandy'ye
     Uygula (Yanindaki)" anahtari ile Lucia / Mandy / Jason), Kiyafet (En
