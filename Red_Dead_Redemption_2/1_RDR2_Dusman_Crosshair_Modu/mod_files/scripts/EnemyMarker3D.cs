@@ -563,6 +563,7 @@ namespace EnemyMarker3DMod
         private int _lastWheelTick = 0;
         private bool _prevF10Down = false;
         private int _lastFlyToggleTick = 0;
+        private int _lastCrosshairToggleTick = 0;
 
         // Settings file paths
         private string _iniPath;
@@ -1208,21 +1209,17 @@ namespace EnemyMarker3DMod
                 return;
             }
 
-            // F10: Serbest Ucus Ac/Kapat (F6 oyunun Fotograf Modu ile cakistigi icin F10)
-            if (e.KeyCode == Keys.F10)
+            // F7: Serbest Ucus Ac/Kapat
+            if (e.KeyCode == Keys.F7)
             {
                 ToggleFlyMode();
                 return;
             }
 
-            // F7: Nisangah Stilleri Hizli Gecis
-            if (e.KeyCode == Keys.F7)
+            // F10: Nisangah (Crosshair) Stilleri Hizli Gecis
+            if (e.KeyCode == Keys.F10)
             {
-                _crosshairStyle = (_crosshairStyle + 1) % 6;
-                SaveSettings();
-                string[] cNames = new string[] { "Daire", "Arti (+)", "Daire + Arti", "Nokta + Daire", "T-Stil", "Kapali" };
-                ShowToast("[SadoMOD] Nisangah: " + cNames[_crosshairStyle],
-                    _crosshairStyle == 5 ? new Rgba(148, 163, 184, 255) : new Rgba(46, 232, 138, 255));
+                CycleCrosshairStyle();
                 return;
             }
 
@@ -1619,8 +1616,8 @@ namespace EnemyMarker3DMod
                         break;
                     case 4:
                         string[] cStyles = new string[] { "Daire", "Arti (+)", "Daire+Arti", "Nokta+Daire", "T-Stil", "Kapali" };
-                        label = "Nisangah (F7)";
-                        desc = "Ekran ortasi yuksek kontrastli nisangah stili (F7 ile hizli gecis).";
+                        label = "Nisangah (F10)";
+                        desc = "Ekran ortasi yuksek kontrastli nisangah stili (F10 ile hizli gecis).";
                         valText = "< " + cStyles[ClampInt(_crosshairStyle, 0, 5)] + " >";
                         valCol = (_crosshairStyle == 5) ? slate : cyan;
                         break;
@@ -1659,7 +1656,7 @@ namespace EnemyMarker3DMod
                 switch (idx)
                 {
                     case 0:
-                        label = "Serbest Ucus (Noclip) (F10)";
+                        label = "Serbest Ucus (Noclip) (F7)";
                         desc = "Yaya veya atla duvarlardan gecerek uc (WASD + Space/Ctrl + Shift 3x + Alt yavas).";
                         valText = _flyModeEnabled ? "[ACIK]" : "[KAPALI]";
                         valCol = _flyModeEnabled ? green : slate;
@@ -3103,6 +3100,19 @@ namespace EnemyMarker3DMod
             }
         }
 
+        private void CycleCrosshairStyle()
+        {
+            int now = Environment.TickCount;
+            if (now - _lastCrosshairToggleTick < 220) return;
+            _lastCrosshairToggleTick = now;
+
+            _crosshairStyle = (_crosshairStyle + 1) % 6;
+            SaveSettings();
+            string[] cNames = new string[] { "Daire", "Arti (+)", "Daire + Arti", "Nokta + Daire", "T-Stil", "Kapali" };
+            ShowToast("[SadoMOD] Nisangah: " + cNames[_crosshairStyle],
+                _crosshairStyle == 5 ? new Rgba(148, 163, 184, 255) : new Rgba(46, 232, 138, 255));
+        }
+
         private void ToggleFlyMode()
         {
             int now = Environment.TickCount;
@@ -3117,7 +3127,7 @@ namespace EnemyMarker3DMod
             }
             else
             {
-                ShowToast("[SadoMOD] Serbest Ucus (Noclip): ACIK  |  WASD + Space/Ctrl + Shift (3x) + F10 Kapat", new Rgba(46, 232, 138, 255), 3600);
+                ShowToast("[SadoMOD] Serbest Ucus (Noclip): ACIK  |  WASD + Space/Ctrl + Shift (3x) + F7 Kapat", new Rgba(46, 232, 138, 255), 3600);
             }
         }
 
@@ -3245,14 +3255,14 @@ namespace EnemyMarker3DMod
             bool f10Down = IsVkPressed((int)Keys.F10);
             if (f10Down && !_prevF10Down)
             {
-                ToggleFlyMode();
+                CycleCrosshairStyle();
             }
             _prevF10Down = f10Down;
 
             if (!_welcomeShown && (now - _initTick) >= 1500)
             {
                 _welcomeShown = true;
-                ShowToastAccent(string.Format("SADOMOD v2 RDR2 AKTIF!  |  {0}: Menu  •  F2: At  •  F3: Dusman  •  F7: Nisangah  •  F9: Hava  •  F10: Ucus", CurrentToggleKeyName()), 4500);
+                ShowToastAccent(string.Format("SADOMOD v2 RDR2 AKTIF!  |  {0}: Menu  •  F2: At  •  F3: Dusman  •  F7: Ucus  •  F9: Hava  •  F10: Nisangah", CurrentToggleKeyName()), 4500);
             }
 
             if (_menuOpen)
@@ -3924,7 +3934,7 @@ namespace EnemyMarker3DMod
         {
             if (!_flyModeEnabled || _menuOpen) return;
             string hud = string.Format(CultureInfo.InvariantCulture,
-                "SERBEST UCUS [{0:0.0}x  •  Saydamlik %{1}]  |  WASD: Hareket  |  Space/Ctrl: Yukari/Asagi  |  Shift: 3x  |  F10: Kapat",
+                "SERBEST UCUS [{0:0.0}x  •  Saydamlik %{1}]  |  WASD: Hareket  |  Space/Ctrl: Yukari/Asagi  |  Shift: 3x  |  F7: Kapat",
                 _flySpeedFactor, _flyTransparency);
             const float w = 0.74f;
             const float h = 0.038f;

@@ -15,9 +15,9 @@ Kisayol Tuslari:
 - Tab / Shift+Tab         : Sekmeler (Kategoriler) arasi hizli gecis
 - F2                      : Atini Yanina Cagir (Isinla)
 - F3                      : Dusman Isaretci (ESP) Ac / Kapat
-- F10                     : Serbest Ucus (Noclip) Ac / Kapat
-- F7                      : Nisangah (Crosshair) Stilleri Arasi Hizli Gecis
+- F7                      : Serbest Ucus (Noclip) Ac / Kapat
 - F9                      : Hava Durumu Hizli Gecis (16 RDR2 havasi)
+- F10                     : Nisangah (Crosshair) Stilleri Arasi Hizli Gecis
 
 Menu Kontrolleri (Klavye + Fare Destekli):
 - Yukari / Asagi Ok (Numpad 8 / 2)   : Satir Sec
@@ -47,7 +47,7 @@ Menu Kontrolleri (Klavye + Fare Destekli):
      4 Boyut, Kalinlik, 5 Renk ve Her Zaman / Sadece Silah modu
 
 4) Ucus (Serbest Ucus / Noclip)
-   - Yaya veya at ustunde duvarlardan gecerek 360 derece ucus (F10)
+   - Yaya veya at ustunde duvarlardan gecerek 360 derece ucus (F7)
    - 0.5x - 10.0x Ucus Hizi (Shift 3x, Alt yavas) + %0 - %100 Ucus Saydamligi
 
 5) At & Arac
