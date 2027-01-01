@@ -9144,7 +9144,7 @@ namespace
         constexpr float h = 0.044f;
         float x = 0.50f - w * 0.5f;
         bool flyHudShown = (!g_MenuOpen && (g_FlyModeEnabled || g_SadoNoclip.Enabled()));
-        float y = flyHudShown ? 0.880f : 0.928f;
+        float y = flyHudShown ? 0.825f : 0.825f;
 
         drawRect(x + PxX(2.0f), y + PxY(2.0f), w, h, 0x00000066u);
         drawRect(x, y, w, h, 0x0B0F17F0u);
