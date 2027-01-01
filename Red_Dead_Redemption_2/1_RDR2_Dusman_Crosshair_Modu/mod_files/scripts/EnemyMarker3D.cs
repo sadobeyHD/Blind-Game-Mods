@@ -396,6 +396,7 @@ namespace EnemyMarker3DMod
         private int _uiBgColorIndex = 0;        // 0..8 (7=Okyanus Degrade, 8=Visne Degrade)
         private int _uiBgOpacityIndex = 7;      // 0..7 (%30..%96)
         private int _uiTextColorIndex = 0;      // 0=Beyaz, 1=Sari, 2=Turuncu, 3=Yesil, 4=Mavi
+        private int _uiFontIndex = 0;           // 0=Segoe UI, 1=Segoe UI Kalin, 2=Arial Kalin, 3=Tahoma
         private int _uiCursorSizeIndex = 2;     // 0=Normal..4=Dev
         private int _uiCursorColorIndex = 1;    // 0=Beyaz, 1=Sari..6=Turuncu
         private bool _uiSoundsEnabled = true;
@@ -745,7 +746,8 @@ namespace EnemyMarker3DMod
             Marshal.WriteInt32(_sharedUiPtr, off + 4, FloatToIntBits(y));
             Marshal.WriteInt32(_sharedUiPtr, off + 8, FloatToIntBits(scale));
             Marshal.WriteInt32(_sharedUiPtr, off + 12, (int)PackRgba(c));
-            Marshal.WriteInt32(_sharedUiPtr, off + 16, centered ? 1 : 0);
+            int textFlags = (centered ? 1 : 0) | ((ClampInt(_uiFontIndex, 0, 3) & 0xF) << 8);
+            Marshal.WriteInt32(_sharedUiPtr, off + 16, textFlags);
 
             int maxChars = Math.Min(text.Length, SharedUiMaxTextBytes - 1);
             int byteCount = Encoding.UTF8.GetBytes(text, 0, maxChars, _utf8Scratch, 0);
@@ -837,6 +839,7 @@ namespace EnemyMarker3DMod
                     else if (k == "ui_bg_color" && hasInt) _uiBgColorIndex = ClampInt(iv, 0, 8);
                     else if (k == "ui_bg_opacity" && hasInt) _uiBgOpacityIndex = ClampInt(iv, 0, 7);
                     else if (k == "ui_text_color" && hasInt) _uiTextColorIndex = ClampInt(iv, 0, 4);
+                    else if (k == "ui_font" && hasInt) _uiFontIndex = ClampInt(iv, 0, 3);
                     else if (k == "ui_cursor_size" && hasInt) _uiCursorSizeIndex = ClampInt(iv, 0, 4);
                     else if (k == "ui_cursor_color" && hasInt) _uiCursorColorIndex = ClampInt(iv, 0, 6);
                     else if (k == "ui_sounds" && hasInt) _uiSoundsEnabled = (iv != 0);
@@ -888,6 +891,7 @@ namespace EnemyMarker3DMod
                 lines.Add("ui_bg_color=" + _uiBgColorIndex);
                 lines.Add("ui_bg_opacity=" + _uiBgOpacityIndex);
                 lines.Add("ui_text_color=" + _uiTextColorIndex);
+                lines.Add("ui_font=" + _uiFontIndex);
                 lines.Add("ui_cursor_size=" + _uiCursorSizeIndex);
                 lines.Add("ui_cursor_color=" + _uiCursorColorIndex);
                 lines.Add("ui_sounds=" + (_uiSoundsEnabled ? 1 : 0));
@@ -1135,7 +1139,7 @@ namespace EnemyMarker3DMod
                 case CAT_HORSE_VEH: return 7;
                 case CAT_MAP:       return 4 + IconicPlaces.Length;
                 case CAT_WEATHER:   return 12;
-                case CAT_SETTINGS:  return 11;
+                case CAT_SETTINGS:  return 12;
                 default: return 0;
             }
         }
@@ -1335,7 +1339,7 @@ namespace EnemyMarker3DMod
             if (cat == CAT_HORSE_VEH) return (idx == 1 || idx == 2 || idx == 4 || idx == 6);
             if (cat == CAT_MAP) return (idx == 0 || idx == 2 || idx >= 4);
             if (cat == CAT_WEATHER) return (idx == 3 || idx == 8 || idx == 11);
-            if (cat == CAT_SETTINGS) return (idx == 10);
+            if (cat == CAT_SETTINGS) return (idx == 11);
             return false;
         }
 
@@ -1909,38 +1913,45 @@ namespace EnemyMarker3DMod
                         valCol = pal.TextPrimary;
                         break;
                     case 5:
+                        string[] fonts = new string[] { "Segoe UI", "Segoe UI Kalin", "Arial Kalin", "Tahoma" };
+                        label = "Yazi Fontu";
+                        desc = "Menu yazi tipi: 2 normal (Segoe UI, Tahoma) ve 2 kalin (Segoe UI Kalin, Arial Kalin).";
+                        valText = "< " + fonts[ClampInt(_uiFontIndex, 0, 3)] + " >";
+                        valCol = pal.AccentCol;
+                        break;
+                    case 6:
                         string[] csz = new string[] { "Normal", "Orta", "Buyuk", "Cok Buyuk", "Dev" };
                         label = "Fare Imleci Boyutu";
                         desc = "Menu acikken gorunen yuksek kontrastli fare imlecinin boyutu.";
                         valText = "< " + csz[ClampInt(_uiCursorSizeIndex, 0, 4)] + " >";
                         valCol = GetCustomCursorColor();
                         break;
-                    case 6:
+                    case 7:
                         string[] ccl = new string[] { "Beyaz", "Parlak Sari", "Parlak Yesil", "Turkuaz", "Kirmizi", "Neon Pembe", "Turuncu" };
                         label = "Fare Imleci Rengi";
                         desc = "Menu acikken gorunen yuksek kontrastli fare imlecinin rengi.";
                         valText = "< " + ccl[ClampInt(_uiCursorColorIndex, 0, 6)] + " >";
                         valCol = GetCustomCursorColor();
                         break;
-                    case 7:
+                    case 8:
                         label = "Ses Efektleri";
                         desc = "Menudeki gezinme, ac/kapat ve degistirme ses efektlerini acar/kapatir.";
                         valText = _uiSoundsEnabled ? "[ACIK]" : "[KAPALI]";
                         valCol = _uiSoundsEnabled ? green : slate;
                         break;
-                    case 8:
+                    case 9:
                         label = "Tekerlek Sesleri";
                         desc = "Fare tekerlegi ile menude gezerken kaydirma seslerini calar.";
                         valText = _uiWheelSoundsEnabled ? "[ACIK]" : "[KAPALI]";
                         valCol = _uiWheelSoundsEnabled ? green : slate;
                         break;
-                    case 9:
+                    case 10:
                         label = "Menu Acma Tusu";
                         desc = "SadoMOD menusunu acip kapatmak icin kisayol tusu (F5 veya F1).";
                         valText = "< " + CurrentToggleKeyName() + " >";
                         valCol = gold;
                         break;
-                    case 10:
+                    case 11:
                         label = "Ayarlari Varsayilana Sifirla";
                         desc = "Tum gorunum, renk ve boyut ayarlarini fabrika degerlerine dondurur.";
                         valText = "[SIFIRLA]";
@@ -2254,19 +2265,20 @@ namespace EnemyMarker3DMod
                     case 2: _uiBgColorIndex = (_uiBgColorIndex + dir + BgThemes.Length) % BgThemes.Length; break;
                     case 3: _uiBgOpacityIndex = ClampInt(_uiBgOpacityIndex + dir, 0, OpacityPcts.Length - 1); break;
                     case 4: _uiTextColorIndex = (_uiTextColorIndex + dir + 5) % 5; break;
-                    case 5: _uiCursorSizeIndex = (_uiCursorSizeIndex + dir + 5) % 5; break;
-                    case 6: _uiCursorColorIndex = (_uiCursorColorIndex + dir + CursorColors.Length) % CursorColors.Length; break;
-                    case 7: _uiSoundsEnabled = !_uiSoundsEnabled; break;
-                    case 8: _uiWheelSoundsEnabled = !_uiWheelSoundsEnabled; break;
-                    case 9:
+                    case 5: _uiFontIndex = (_uiFontIndex + dir + 4) % 4; break;
+                    case 6: _uiCursorSizeIndex = (_uiCursorSizeIndex + dir + 5) % 5; break;
+                    case 7: _uiCursorColorIndex = (_uiCursorColorIndex + dir + CursorColors.Length) % CursorColors.Length; break;
+                    case 8: _uiSoundsEnabled = !_uiSoundsEnabled; break;
+                    case 9: _uiWheelSoundsEnabled = !_uiWheelSoundsEnabled; break;
+                    case 10:
                         _menuToggleKeyIndex = (_menuToggleKeyIndex + 1) % 2;
                         ShowToast("[SadoMOD] Menu Acma Tusu: " + CurrentToggleKeyName(), new Rgba(251, 191, 36, 255));
                         break;
-                    case 10:
+                    case 11:
                         if (dir > 0)
                         {
                             _uiThemeMode = 1; _uiScaleIndex = 1; _uiBgColorIndex = 0; _uiBgOpacityIndex = 7;
-                            _uiTextColorIndex = 0; _uiCursorSizeIndex = 2; _uiCursorColorIndex = 1;
+                            _uiTextColorIndex = 0; _uiFontIndex = 0; _uiCursorSizeIndex = 2; _uiCursorColorIndex = 1;
                             _uiSoundsEnabled = true; _uiWheelSoundsEnabled = true; _menuToggleKeyIndex = 0;
                             ShowToastAccent("[SadoMOD] Arayuz ayarlari varsayilana sifirlandi!");
                         }
