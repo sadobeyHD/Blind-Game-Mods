@@ -375,6 +375,11 @@ namespace sado_mandy
             ENTITY::SET_ENTITY_HEALTH(spawned, 500, Entity{}, FALSE, FALSE);
             PED::SET_PED_FLEE_ATTRIBUTES(spawned, 0, FALSE);
             PED::SET_PED_KEEP_TASK(spawned, FALSE);
+            for (int fi = 0; fi < 4; ++fi)
+            {
+                if (PED::GET_PED_CONFIG_FLAG(spawned, kFightBlockFlags[fi]) != FALSE)
+                    PED::SET_PED_CONFIG_FLAG(spawned, kFightBlockFlags[fi], FALSE);
+            }
             EnableSocialInteraction(spawned, true, me);
 
             // Eger oyuncu cagirirken zaten aractaysa dogrudan yan koltuga oturt
@@ -669,8 +674,10 @@ namespace sado_mandy
                 }
                 else if ((now - lastCompanionFollow) >= 0.8)
                 {
-                    // Iletisimi (GREET / TAUNT) asla bloklama!
-                    PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(companionPed, FALSE);
+                    // Iletisimi (GREET / TAUNT) sadece catisma disinda acik tut;
+                    // catisma sirasinda FALSE yapmak Mandy'nin polis sireni/atesinde kacmasina yol acar!
+                    if (!companionInCombat)
+                        PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(companionPed, FALSE);
 
                     Vehicle myVeh = PED::GET_VEHICLE_PED_IS_USING(me, FALSE);
                     bool meInVeh = (myVeh.valid() && ENTITY::DOES_ENTITY_EXIST(myVeh) != FALSE &&
