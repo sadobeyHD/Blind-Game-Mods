@@ -78,7 +78,7 @@ namespace
     constexpr ULONGLONG kScanIntervalMs = 350;
     constexpr double kHostileMemorySec = 4.0;
     constexpr int kMenuItemCount = 12;
-    constexpr int kPlayerMenuItemCount = 19;
+    constexpr int kPlayerMenuItemCount = 21;
     constexpr int kVisualMenuItemCount = 8;
     constexpr int kFlyMenuItemCount = 3;
     constexpr int kWeatherMenuItemCount = 15;
@@ -389,6 +389,13 @@ namespace
     Ped  g_MandyRelCachedPed{};
     double g_PoliceCombatUntil = 0.0;
     std::vector<uint32_t> g_HostileRelGroups;
+    bool   g_PlayerInCover = false;
+    Vector3 g_PlayerCoverAnchor{};
+    double g_PlayerCoverLastSignal = 0.0;
+    double g_MandyLastCoverOrder = 0.0;
+    double g_MandyLastFleeCancel = 0.0;
+    bool   g_MandyDefensiveSet = false;
+    Vector3 g_MandyDefensivePos{};
     sado_jump::Engine g_SuperJumpEngine;
     struct ActiveBodyguard
     {
@@ -412,6 +419,17 @@ namespace
     // Mandy (cs_mandy): Yanina Cagirma + Silah Destegi (Oyuncu) + Karaktere Donusum (Gorunum)
     sado_mandy::Engine g_MandyEngine;
     int  g_MandyWeaponIdx = 0;        // 0=Silahsiz, 1=Taarruz, 2=Hafif Makineli, 3=Pompali, 4=Tabanca, 5=Makineli Tufek
+    bool g_MandyGodModeEnabled = true;// Yanindaki Mandy olumsuzlugu (hasar ve ragdoll korumali)
+    bool g_MandyGodWasApplied = false;
+    bool g_MandyConvoyMode = false;   // Araca binince Mandy kendi spor arabasiyla konvoy halinde takip etsin
+    Vehicle g_MandyConvoyVeh{};
+    double g_MandyConvoyLastOrder = 0.0;
+    double g_MandyWeaponReadyUntil = 0.0;
+    bool   g_MandyInActionStance = false;
+    double g_MandyLastAimFace = 0.0;
+    double g_MandyCalmUntil = 0.0;
+    std::atomic<bool> g_CoverKeyTapped{ false };
+    bool   g_MandyPulledToCover = false;
     uint32_t g_MandyEquippedWepHash = 0u;
     Ped  g_MandyCombatTarget{};
     double g_MandyLastEquipTime = 0.0;
@@ -795,6 +813,12 @@ namespace
         std::fprintf(f, "guard_weapon=%d\n", g_BodyguardWeaponIdx);
         std::fprintf(f, "guard_gender=%d\n", g_BodyguardGenderIdx);
         std::fprintf(f, "mandy_weapon=%d\n", g_MandyWeaponIdx);
+        std::fprintf(f, "mandy_god=%d\n", g_MandyGodModeEnabled ? 1 : 0);
+        std::fprintf(f, "mandy_convoy=%d\n", g_MandyConvoyMode ? 1 : 0);
+        if (g_MandyEngine.learnedPhoneScenarioHash != 0u)
+            std::fprintf(f, "mandy_phone_scen=%d\n", static_cast<int>(g_MandyEngine.learnedPhoneScenarioHash));
+        for (int i = 0; i < g_MandyEngine.learnedIdleCount; ++i)
+            std::fprintf(f, "mandy_idle_scen_%d=%d\n", i, static_cast<int>(g_MandyEngine.learnedIdleHashes[i]));
         std::fclose(f);
     }
 
@@ -880,6 +904,10 @@ namespace
                 else if (std::strcmp(key, "guard_weapon") == 0) g_BodyguardWeaponIdx = std::clamp(val, 0, 4);
                 else if (std::strcmp(key, "guard_gender") == 0) g_BodyguardGenderIdx = std::clamp(val, 0, 2);
                 else if (std::strcmp(key, "mandy_weapon") == 0) g_MandyWeaponIdx = std::clamp(val, 0, 5);
+                else if (std::strcmp(key, "mandy_god") == 0) g_MandyGodModeEnabled = (val != 0);
+                else if (std::strcmp(key, "mandy_convoy") == 0) g_MandyConvoyMode = (val != 0);
+                else if (std::strcmp(key, "mandy_phone_scen") == 0) { uint32_t u = static_cast<uint32_t>(val); if (u != 0u && u != 0x6C8555B7u) g_MandyEngine.learnedPhoneScenarioHash = u; }
+                else if (std::strncmp(key, "mandy_idle_scen_", 16) == 0) { uint32_t u = static_cast<uint32_t>(val); if (u != 0u && u != 0x6C8555B7u) g_MandyEngine.RememberIdleScenarioHash(u); }
             }
         }
         std::fclose(f);
@@ -952,6 +980,8 @@ namespace
             return;
         g_KeyboardHookSeen.store(true, std::memory_order_relaxed);
         bool down = (isUpNow == FALSE);
+        if (key == 'Q' && down && !wasDownBefore && !g_MenuOpen)
+            g_CoverKeyTapped.store(true, std::memory_order_release);
         g_KeyDown[key].store(down, std::memory_order_relaxed);
         g_PrevAsyncKey[key] = down;
 
@@ -3041,10 +3071,7 @@ namespace
         WEAPON::SET_PED_CURRENT_WEAPON_VISIBLE(guard, TRUE, TRUE, FALSE);
         WEAPON::_SET_PED_WEAPON_ATTACH_POINT_VISIBILITY(guard, 0, TRUE);
 
-        // 3. Sarjoru tam doldur ve sinirsiz sarjor ac
-        int maxClip = WEAPON::GET_MAX_AMMO_IN_CLIP(guard, targetWep);
-        if (maxClip > 0)
-            WEAPON::SET_AMMO_IN_CLIP(guard, targetWep, maxClip);
+        // 3. Sarjoru tam doldur ve sinirsiz sarjor ac (SET_AMMO_IN_CLIP Build 1.0.2.1'de hash ile fault verdigi icin _REFILL kullanilir)
         WEAPON::_REFILL_AMMO_IN_CURRENT_PED_WEAPON(guard);
         WEAPON::SET_PED_INFINITE_AMMO_CLIP(guard, TRUE);
     }
@@ -3180,6 +3207,34 @@ namespace
         }
     }
 
+    void ApplyMandyGodMode(const Ped& mandy, bool on)
+    {
+        if (!SafeExists(mandy))
+            return;
+        if (on)
+        {
+            ENTITY::SET_ENTITY_INVINCIBLE(mandy, TRUE);
+            ENTITY::SET_ENTITY_CAN_BE_DAMAGED(mandy, FALSE);
+            PED::SET_PED_CAN_RAGDOLL(mandy, FALSE);
+            PED::SET_PED_CAN_RAGDOLL_FROM_PLAYER_IMPACT(mandy, FALSE);
+            PED::SET_RAGDOLL_BLOCKING_FLAGS(mandy, kRagdollBlockAll);
+            int maxHp = ENTITY::GET_ENTITY_MAX_HEALTH(mandy, FALSE);
+            if (maxHp < 500) maxHp = 500;
+            if (ENTITY::GET_ENTITY_HEALTH(mandy) < maxHp)
+                ENTITY::SET_ENTITY_HEALTH(mandy, maxHp, Entity{}, FALSE, FALSE);
+            g_MandyGodWasApplied = true;
+        }
+        else
+        {
+            ENTITY::SET_ENTITY_INVINCIBLE(mandy, FALSE);
+            ENTITY::SET_ENTITY_CAN_BE_DAMAGED(mandy, TRUE);
+            PED::SET_PED_CAN_RAGDOLL(mandy, TRUE);
+            PED::SET_PED_CAN_RAGDOLL_FROM_PLAYER_IMPACT(mandy, TRUE);
+            PED::CLEAR_RAGDOLL_BLOCKING_FLAGS(mandy, static_cast<Hash>(kRagdollBlockAll));
+            g_MandyGodWasApplied = false;
+        }
+    }
+
     void EquipOrDisarmMandyFiber(bool showToastMsg)
     {
         if (!g_MandyEngine.IsCompanionAlive())
@@ -3191,11 +3246,7 @@ namespace
             g_MandyEquippedWepHash = 0u;
             g_MandyCombatTarget = {};
             g_MandyEngine.companionInCombat = false;
-            if (g_MandyNaturalRelGroup != 0u && g_MandyRelCachedPed == mandy)
-            {
-                PED::SET_PED_RELATIONSHIP_GROUP_HASH(mandy, g_MandyNaturalRelGroup);
-                PED::SET_PED_RELATIONSHIP_GROUP_DEFAULT_HASH(mandy, g_MandyNaturalRelGroup);
-            }
+            g_MandyWeaponReadyUntil = 0.0;
             WEAPON::SET_PED_INFINITE_AMMO_CLIP(mandy, FALSE);
             uint32_t unarmed = WEAPON::_GET_DEFAULT_UNARMED_WEAPON_HASH(mandy);
             if (unarmed != 0u)
@@ -3231,6 +3282,7 @@ namespace
 
         g_MandyEquippedWepHash = GiveAndEquipBodyguardWeaponFiber(mandy, desiredWep);
         g_MandyLastEquipTime = NowSeconds();
+        g_MandyWeaponReadyUntil = g_MandyLastEquipTime + 6.0;
         if (showToastMsg)
         {
             char msg[160] = {};
@@ -3273,9 +3325,18 @@ namespace
         return false;
     }
 
-    void RememberHostileRelGroup(uint32_t grp, uint32_t myRel, uint32_t allyRel)
+    bool IsProtectedAllyGroup(uint32_t grp, uint32_t myRel, uint32_t myDefRel, uint32_t allyRel)
     {
-        if (grp == 0u || grp == myRel || grp == allyRel)
+        if (grp == 0u || grp == myRel || grp == myDefRel || grp == allyRel)
+            return true;
+        if (grp == Joaat("PLAYER") || grp == Joaat("PLAYER_LUCIA") || grp == Joaat("PLAYER_JASON"))
+            return true;
+        return false;
+    }
+
+    void RememberHostileRelGroup(uint32_t grp, uint32_t myRel, uint32_t myDefRel, uint32_t allyRel)
+    {
+        if (IsProtectedAllyGroup(grp, myRel, myDefRel, allyRel))
             return;
         if (!IsKnownHostileRelGroup(grp))
         {
@@ -3285,7 +3346,7 @@ namespace
         }
     }
 
-    uint32_t EnsureGuardAllyRelGroup(uint32_t myRel)
+    uint32_t EnsureGuardAllyRelGroup(uint32_t myRel, uint32_t myDefRel = 0u)
     {
         if (g_GuardRelGroup == 0u && SafeNativeExists(0xD6A6DBC9C781CF9Aull))
         {
@@ -3302,16 +3363,22 @@ namespace
         if (allyRel != 0u)
         {
             PED::SET_RELATIONSHIP_BETWEEN_GROUPS(0, allyRel, allyRel);
-            if (myRel != 0u && myRel != allyRel)
+            const uint32_t friendlyGroups[5] = {
+                myRel, myDefRel, Joaat("PLAYER"), Joaat("PLAYER_LUCIA"), Joaat("PLAYER_JASON")
+            };
+            for (uint32_t fg : friendlyGroups)
             {
-                PED::SET_RELATIONSHIP_BETWEEN_GROUPS(0, allyRel, myRel);
-                PED::SET_RELATIONSHIP_BETWEEN_GROUPS(0, myRel, allyRel);
+                if (fg != 0u && fg != allyRel)
+                {
+                    PED::SET_RELATIONSHIP_BETWEEN_GROUPS(0, allyRel, fg);
+                    PED::SET_RELATIONSHIP_BETWEEN_GROUPS(0, fg, allyRel);
+                }
             }
         }
         return allyRel;
     }
 
-    void SyncAllyHostilityRelationships(uint32_t allyRel, uint32_t myRel, bool policeCombatActive)
+    void SyncAllyHostilityRelationships(uint32_t allyRel, uint32_t myRel, uint32_t myDefRel, bool policeCombatActive)
     {
         if (allyRel == 0u)
             return;
@@ -3333,17 +3400,255 @@ namespace
         {
             for (uint32_t lg : kLawGroups)
             {
+                if (IsProtectedAllyGroup(lg, myRel, myDefRel, allyRel))
+                    continue;
                 PED::SET_RELATIONSHIP_BETWEEN_GROUPS(lawRel, allyRel, lg);
                 PED::SET_RELATIONSHIP_BETWEEN_GROUPS(lawRel, lg, allyRel);
             }
         }
         for (uint32_t hg : g_HostileRelGroups)
         {
-            if (hg == 0u || hg == myRel || hg == allyRel)
+            if (IsProtectedAllyGroup(hg, myRel, myDefRel, allyRel))
                 continue;
             int rel = (!g_GuardPriorityTargets.empty() || policeCombatActive) ? 5 : 2;
             PED::SET_RELATIONSHIP_BETWEEN_GROUPS(rel, allyRel, hg);
             PED::SET_RELATIONSHIP_BETWEEN_GROUPS(rel, hg, allyRel);
+        }
+        // Oyuncu iliskisini her zaman Companion(0) kilitle!
+        EnsureGuardAllyRelGroup(myRel, myDefRel);
+    }
+
+    void CollectAllNearbyPedsFast(const Ped& me, std::vector<Entity>& out)
+    {
+        out.clear();
+        static bool s_WorldPoolBroken = false;
+        if (!s_WorldPoolBroken)
+        {
+            Entity pool[256] = {};
+            int n = worldGetAll(VH_WORLD_PEDS, pool, 256);
+            if (n > 0)
+            {
+                int lim = std::min(n, 256);
+                out.reserve(static_cast<size_t>(lim));
+                for (int i = 0; i < lim; ++i)
+                    if (pool[i].valid())
+                        out.push_back(pool[i]);
+                return;
+            }
+            s_WorldPoolBroken = true;
+        }
+        CollectNearbyFallback(me, out);
+    }
+
+    void ExtractTargetsFromEntity(const Entity& ent, const Ped& me, std::vector<Ped>& out)
+    {
+        if (!ent.valid() || !SafeExists(ent))
+            return;
+        if (ENTITY::IS_ENTITY_A_PED(ent) != FALSE)
+        {
+            if (ent != me && !IsOwnBodyguard(ent) && !g_MandyEngine.IsCompanionPed(ent) &&
+                !g_MandyEngine.IsHiddenOriginalPed(ent) && !IsPedDeadOrDown(ent) &&
+                PED::IS_PED_HUMAN(ent) != FALSE)
+            {
+                out.push_back(ent);
+            }
+        }
+        else if (ENTITY::IS_ENTITY_A_VEHICLE(ent) != FALSE)
+        {
+            int maxP = VEHICLE::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(ent);
+            if (maxP < 0) maxP = 0;
+            if (maxP > 6) maxP = 6;
+            for (int s = -1; s < maxP; ++s)
+            {
+                Ped occ = VEHICLE::GET_PED_IN_VEHICLE_SEAT(ent, s);
+                if (occ.valid() && SafeExists(occ) && occ != me && !IsOwnBodyguard(occ) &&
+                    !g_MandyEngine.IsCompanionPed(occ) && !g_MandyEngine.IsHiddenOriginalPed(occ) &&
+                    !IsPedDeadOrDown(occ) && PED::IS_PED_HUMAN(occ) != FALSE)
+                {
+                    out.push_back(occ);
+                }
+            }
+        }
+    }
+
+    void FindAimedTargets(int playerIdx, const Ped& me, std::vector<Ped>& out, float minCos = 0.985f)
+    {
+        out.clear();
+        alignas(16) Entity aimEnt{};
+        if (SafeNativeExists(0xF47CF152597E83EEull) &&
+            PLAYER::GET_ENTITY_PLAYER_IS_FREE_AIMING_AT(playerIdx, reinterpret_cast<Any>(&aimEnt)) != FALSE &&
+            aimEnt.valid())
+        {
+            ExtractTargetsFromEntity(aimEnt, me, out);
+        }
+        alignas(16) Entity tgtEnt{};
+        if (SafeNativeExists(0x6637598F5199C222ull) &&
+            PLAYER::GET_PLAYER_TARGET_ENTITY(playerIdx, reinterpret_cast<Any>(&tgtEnt)) != FALSE &&
+            tgtEnt.valid())
+        {
+            ExtractTargetsFromEntity(tgtEnt, me, out);
+        }
+        if (!out.empty())
+            return;
+
+        // Kamera nisangah konisi yedegi (serbest atis, polis araci icindekiler veya Polis Aranmasi kapaliyken %100 yakalar!)
+        Vector3 camPos = CAM::GET_GAMEPLAY_CAM_COORD();
+        Vector3 camRot = vh::invoke<Vector3>(0xA7D6A859FDAD2D4Aull, 2); // radyan
+        float cp = std::cos(camRot.x), sp = std::sin(camRot.x);
+        float cy = std::cos(camRot.z), sy = std::sin(camRot.z);
+        float fx = -sy * cp;
+        float fy =  cy * cp;
+        float fz =  sp;
+
+        std::vector<Entity> peds;
+        CollectAllNearbyPedsFast(me, peds);
+        Ped bestPed{};
+        float bestScore = -1.0f;
+        for (const Entity& p : peds)
+        {
+            if (!SafeExists(p) || p == me || IsOwnBodyguard(p) ||
+                g_MandyEngine.IsCompanionPed(p) || g_MandyEngine.IsHiddenOriginalPed(p) ||
+                IsPedDeadOrDown(p) || PED::IS_PED_HUMAN(p) == FALSE)
+                continue;
+            Vector3 pp = SafeCoords(p);
+            float dx = pp.x - camPos.x;
+            float dy = pp.y - camPos.y;
+            float dz = (pp.z + 0.55f) - camPos.z;
+            float dist = std::sqrt(dx * dx + dy * dy + dz * dz);
+            if (dist < 1.2f || dist > 75.0f)
+                continue;
+            float invD = 1.0f / dist;
+            float dot = (dx * fx + dy * fy + dz * fz) * invD;
+            if (dot >= minCos)
+            {
+                float score = dot - dist * 0.00025f;
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    bestPed = p;
+                }
+            }
+        }
+        if (bestPed.valid())
+        {
+            out.push_back(bestPed);
+            Vehicle v = PED::GET_VEHICLE_PED_IS_USING(bestPed, FALSE);
+            if (v.valid() && ENTITY::DOES_ENTITY_EXIST(v) != FALSE)
+                ExtractTargetsFromEntity(v, me, out);
+        }
+    }
+
+    void CleanupMandyConvoyVehicle()
+    {
+        if (g_MandyConvoyVeh.valid() && SafeExists(g_MandyConvoyVeh))
+        {
+            ENTITY::SET_ENTITY_AS_MISSION_ENTITY(g_MandyConvoyVeh, TRUE, TRUE);
+            Entity ref = g_MandyConvoyVeh;
+            ENTITY::DELETE_ENTITY(reinterpret_cast<Any>(&ref));
+        }
+        g_MandyConvoyVeh = {};
+        g_MandyConvoyLastOrder = 0.0;
+    }
+
+    void MaintainMandyConvoyFiber(const Ped& me, double now)
+    {
+        g_MandyEngine.companionConvoyMode = g_MandyConvoyMode;
+        if (!g_MandyConvoyMode || !g_MandyEngine.IsCompanionAlive())
+        {
+            if (!g_MandyConvoyMode && g_MandyConvoyVeh.valid())
+                CleanupMandyConvoyVehicle();
+            return;
+        }
+
+        Ped mandy = g_MandyEngine.companionPed;
+        Vehicle myVeh = PED::GET_VEHICLE_PED_IS_USING(me, FALSE);
+        bool meInVeh = (myVeh.valid() && ENTITY::DOES_ENTITY_EXIST(myVeh) != FALSE &&
+                        PED::IS_PED_IN_ANY_VEHICLE(me, FALSE, FALSE, FALSE) != FALSE);
+        bool isGroundVeh = meInVeh &&
+                           (ENTITY::IS_ENTITY_IN_WATER(myVeh) == FALSE) &&
+                           (ENTITY::GET_ENTITY_HEIGHT_ABOVE_GROUND(myVeh, FALSE) <= 5.0f);
+
+        if (isGroundVeh)
+        {
+            // Eger oyuncu kara aracindaysa Mandy kendi Invetero Coquette D10 spor arabasiyla konvoy olarak gelsin!
+            static constexpr uint64_t kConvoyCarModel = 0x96f79e5e3405b7e9ULL; // Invetero Coquette D10
+            Vector3 vp = SafeCoords(myVeh);
+            float hdg = ENTITY::GET_ENTITY_HEADING(myVeh);
+            float rad = hdg * 0.01745329252f;
+            float fwdX = -std::sin(rad), fwdY = std::cos(rad);
+
+            bool needSpawn = !g_MandyConvoyVeh.valid() || !SafeExists(g_MandyConvoyVeh) ||
+                             (ENTITY::IS_ENTITY_DEAD(g_MandyConvoyVeh) != FALSE);
+            if (!needSpawn && Dist3D(vp, SafeCoords(g_MandyConvoyVeh)) > 110.0f &&
+                PED::IS_PED_IN_VEHICLE(mandy, g_MandyConvoyVeh, FALSE, FALSE, FALSE) == FALSE)
+            {
+                CleanupMandyConvoyVehicle();
+                needSpawn = true;
+            }
+
+            if (needSpawn)
+            {
+                Vector3 sp{ vp.x - fwdX * 8.5f, vp.y - fwdY * 8.5f, vp.z + 0.4f, 0.0f };
+                Vehicle cv{};
+                if (spawnVehicle(kConvoyCarModel, sp, hdg, &cv) && SafeExists(cv))
+                {
+                    g_MandyConvoyVeh = cv;
+                    ENTITY::SET_ENTITY_AS_MISSION_ENTITY(cv, TRUE, TRUE);
+                    VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY(cv, TRUE, 0, FALSE);
+                    VEHICLE::SET_VEHICLE_ENGINE_ON(cv, TRUE, TRUE, FALSE);
+                    ENTITY::SET_ENTITY_INVINCIBLE(cv, g_MandyGodModeEnabled ? TRUE : FALSE);
+                    TASK::CLEAR_PED_TASKS_IMMEDIATELY(mandy, FALSE, FALSE);
+                    PED::SET_PED_INTO_VEHICLE(mandy, cv, -1);
+                    g_MandyConvoyLastOrder = 0.0;
+                }
+            }
+
+            if (SafeExists(g_MandyConvoyVeh))
+            {
+                ENTITY::SET_ENTITY_INVINCIBLE(g_MandyConvoyVeh, g_MandyGodModeEnabled ? TRUE : FALSE);
+                bool inConvoyCar = (PED::IS_PED_IN_VEHICLE(mandy, g_MandyConvoyVeh, FALSE, FALSE, FALSE) != FALSE);
+                if (!inConvoyCar)
+                {
+                    TASK::CLEAR_PED_TASKS_IMMEDIATELY(mandy, FALSE, FALSE);
+                    PED::SET_PED_INTO_VEHICLE(mandy, g_MandyConvoyVeh, -1);
+                    g_MandyConvoyLastOrder = 0.0;
+                }
+
+                float carDist = Dist3D(vp, SafeCoords(g_MandyConvoyVeh));
+                if (carDist > 95.0f)
+                {
+                    Vector3 warpPos{ vp.x - fwdX * 12.0f, vp.y - fwdY * 12.0f, vp.z + 0.4f, 0.0f };
+                    ENTITY::SET_ENTITY_COORDS_NO_OFFSET(g_MandyConvoyVeh, warpPos, FALSE, FALSE, FALSE, -1.0f);
+                    ENTITY::SET_ENTITY_HEADING(g_MandyConvoyVeh, hdg);
+                    VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY(g_MandyConvoyVeh, TRUE, 0, FALSE);
+                    g_MandyConvoyLastOrder = 0.0;
+                }
+
+                if ((now - g_MandyConvoyLastOrder) >= 2.0)
+                {
+                    PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(mandy, TRUE);
+                    TASK::TASK_VEHICLE_ESCORT(mandy, g_MandyConvoyVeh, myVeh, -1, 48.0f, 786603u, 9.0f);
+                    if (g_MandyWeaponIdx > 0 && !g_GuardPriorityTargets.empty() &&
+                        SafeExists(g_GuardPriorityTargets[0]) && g_GuardPriorityTargets[0] != me &&
+                        PED::IS_PED_A_PLAYER(g_GuardPriorityTargets[0]) == FALSE)
+                    {
+                        PED::SET_PED_COMBAT_ATTRIBUTES(mandy, 2, TRUE);
+                        TASK::TASK_VEHICLE_SHOOT_AT_PED(mandy, g_GuardPriorityTargets[0], 20.0f);
+                    }
+                    g_MandyConvoyLastOrder = now;
+                }
+            }
+        }
+        else if (!meInVeh)
+        {
+            // Oyuncu yaya -> Mandy konvoy aracindan inip yanina gelsin
+            if (SafeExists(g_MandyConvoyVeh) &&
+                PED::IS_PED_IN_VEHICLE(mandy, g_MandyConvoyVeh, FALSE, FALSE, FALSE) != FALSE &&
+                (now - g_MandyConvoyLastOrder) >= 1.8)
+            {
+                TASK::TASK_LEAVE_VEHICLE(mandy, g_MandyConvoyVeh, 0, Entity{}, 0, 0);
+                g_MandyConvoyLastOrder = now;
+            }
         }
     }
 
@@ -3358,44 +3663,145 @@ namespace
         }
 
         uint32_t myRel = PED::GET_PED_RELATIONSHIP_GROUP_HASH(me);
-        uint32_t allyRel = EnsureGuardAllyRelGroup(myRel);
+        uint32_t myDefRel = PED::GET_PED_RELATIONSHIP_GROUP_DEFAULT_HASH(me);
+        uint32_t allyRel = EnsureGuardAllyRelGroup(myRel, myDefRel);
+        if (allyRel != 0u)
+            ENTITY::SET_ENTITY_CAN_BE_DAMAGED_BY_RELATIONSHIP_GROUP(me, FALSE, allyRel);
+
+        // HER KARE ANLIK DOST ATESI KALKANI: Mandy veya korumalar ASLA oyuncuya ates edemez / saldiramaz!
+        auto cancelFriendlyAggro = [&](const Ped& ally) {
+            if (!SafeExists(ally)) return;
+            if (ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY(ally, me, TRUE, TRUE) != FALSE)
+                ENTITY::CLEAR_ENTITY_LAST_DAMAGE_ENTITY(ally);
+            if (PED::IS_PED_IN_COMBAT(ally, me) != FALSE)
+            {
+                TASK::CLEAR_PED_TASKS_IMMEDIATELY(ally, FALSE, FALSE);
+                ENTITY::CLEAR_ENTITY_LAST_DAMAGE_ENTITY(ally);
+                PED::SET_PED_COMBAT_ATTRIBUTES(ally, 46, FALSE);
+                PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(ally, TRUE);
+                EnsureGuardAllyRelGroup(myRel, myDefRel);
+                if (g_MandyEngine.IsCompanionPed(ally))
+                {
+                    g_MandyCalmUntil = now + 2.5;
+                    g_MandyCombatTarget = {};
+                }
+            }
+        };
+        if (mandyAlive)
+            cancelFriendlyAggro(g_MandyEngine.companionPed);
+        for (const auto& bg : g_Bodyguards)
+            cancelFriendlyAggro(bg.ped);
+        g_MandyEngine.companionCalmBlock = (now < g_MandyCalmUntil);
+
         int actualWanted = SafeWantedLevel(playerIdx);
         if (actualWanted > 0)
             g_PoliceCombatUntil = std::max(g_PoliceCombatUntil, now + 15.0);
 
-        // 1. HER KARE hafif hedef tespiti: oyuncu birine (polis dahil) ates ediyorsa veya yumruk atiyorsa ANINDA yakala!
+        // 1. HER KARE hafif hedef tespiti + dogrulanmis siper durumu takibi + Nisanla Hedef Goster (G)
         bool playerShooting = (PED::IS_PED_SHOOTING(me) != FALSE);
+        bool playerAiming = (PLAYER::IS_PLAYER_FREE_AIMING(playerIdx) != FALSE);
+        bool meInVehFast = (PED::IS_PED_IN_ANY_VEHICLE(me, FALSE, FALSE, FALSE) != FALSE);
+        bool qCoverTap = g_CoverKeyTapped.exchange(false, std::memory_order_acq_rel);
+
+        if (meInVehFast)
         {
-            auto handlePlayerTarget = [&](const Entity& tgt) {
-                if (!tgt.valid() || !SafeExists(tgt) || ENTITY::IS_ENTITY_A_PED(tgt) == FALSE)
+            g_PlayerInCover = false;
+            g_MandyPulledToCover = false;
+        }
+        else
+        {
+            bool coverSignal = (PED::IS_PED_GOING_INTO_COVER(me) != 0) ||
+                               (PED::IS_PED_AIMING_FROM_COVER(me) != 0);
+            if (coverSignal)
+            {
+                if (!g_PlayerInCover) g_MandyPulledToCover = false;
+                g_PlayerInCover = true;
+                g_PlayerCoverAnchor = SafeCoords(me);
+                g_PlayerCoverLastSignal = now;
+            }
+            else if (qCoverTap && ENTITY::GET_ENTITY_SPEED(me) < 2.6f)
+            {
+                if (g_PlayerInCover && (now - g_PlayerCoverLastSignal) > 0.45)
+                {
+                    g_PlayerInCover = false;
+                    g_MandyPulledToCover = false;
+                }
+                else
+                {
+                    g_PlayerInCover = true;
+                    g_PlayerCoverAnchor = SafeCoords(me);
+                    g_PlayerCoverLastSignal = now;
+                    g_MandyPulledToCover = false;
+                }
+            }
+            else if (g_PlayerInCover)
+            {
+                float moved = Dist3D(SafeCoords(me), g_PlayerCoverAnchor);
+                if (moved > 2.3f || ENTITY::GET_ENTITY_SPEED(me) > 2.9f || PED::IS_PED_JUMPING(me) != FALSE)
+                {
+                    g_PlayerInCover = false;
+                    g_MandyPulledToCover = false;
+                }
+            }
+        }
+
+        {
+            auto registerAttackedPed = [&](const Ped& tgt, bool frontPrio) {
+                if (!tgt.valid() || !SafeExists(tgt) || tgt == me ||
+                    ENTITY::IS_ENTITY_A_PED(tgt) == FALSE || PED::IS_PED_A_PLAYER(tgt) != FALSE)
                     return;
-                RegisterGuardPriorityTarget(tgt, me, true);
+                RegisterGuardPriorityTarget(tgt, me, frontPrio);
                 uint32_t tRel = PED::GET_PED_RELATIONSHIP_GROUP_HASH(tgt);
                 uint32_t tDef = PED::GET_PED_RELATIONSHIP_GROUP_DEFAULT_HASH(tgt);
-                RememberHostileRelGroup(tRel, myRel, allyRel);
-                RememberHostileRelGroup(tDef, myRel, allyRel);
+                RememberHostileRelGroup(tRel, myRel, myDefRel, allyRel);
+                RememberHostileRelGroup(tDef, myRel, myDefRel, allyRel);
+                if (!IsProtectedAllyGroup(tRel, myRel, myDefRel, allyRel))
+                {
+                    PED::SET_RELATIONSHIP_BETWEEN_GROUPS(5, allyRel, tRel);
+                    PED::SET_RELATIONSHIP_BETWEEN_GROUPS(5, tRel, allyRel);
+                }
+                if (!IsProtectedAllyGroup(tDef, myRel, myDefRel, allyRel))
+                {
+                    PED::SET_RELATIONSHIP_BETWEEN_GROUPS(5, allyRel, tDef);
+                    PED::SET_RELATIONSHIP_BETWEEN_GROUPS(5, tDef, allyRel);
+                }
                 if (IsCopOrLawPed(tgt) || actualWanted > 0 || WEAPON::IS_PED_ARMED(tgt, 7) != FALSE)
                     g_PoliceCombatUntil = std::max(g_PoliceCombatUntil, now + 15.0);
             };
-            alignas(16) Entity aimEnt{};
-            if (SafeNativeExists(0xF47CF152597E83EEull) &&
-                PLAYER::GET_ENTITY_PLAYER_IS_FREE_AIMING_AT(playerIdx, reinterpret_cast<Any>(&aimEnt)) != FALSE &&
-                aimEnt.valid())
+
+            // A) Oyuncu ates ediyorsa -> Polis Aranmasi acik/kapali fark etmeksizin nisan aldigi NPC/polis/aractakileri ANINDA kilitle!
+            if (playerShooting)
             {
-                if (playerShooting)
-                    handlePlayerTarget(aimEnt);
+                std::vector<Ped> shotTargets;
+                FindAimedTargets(playerIdx, me, shotTargets, 0.982f);
+                for (size_t ti = 0; ti < shotTargets.size(); ++ti)
+                    registerAttackedPed(shotTargets[ti], ti == 0);
             }
-            alignas(16) Entity tgtEnt{};
-            if (SafeNativeExists(0x6637598F5199C222ull) &&
-                PLAYER::GET_PLAYER_TARGET_ENTITY(playerIdx, reinterpret_cast<Any>(&tgtEnt)) != FALSE &&
-                tgtEnt.valid())
+
+            // B) Nisanla Hedef Goster (G): nisan alirken G'ye basinca hedefi aninda Mandy & korumalara ver (her zaman aktif)!
+            bool gMarkPressed = ConsumeKeyJustPressed('G');
+            if (!g_MenuOpen && playerAiming && gMarkPressed)
             {
-                if (playerShooting)
-                    handlePlayerTarget(tgtEnt);
+                std::vector<Ped> markTargets;
+                FindAimedTargets(playerIdx, me, markTargets, 0.980f);
+                if (!markTargets.empty())
+                {
+                    for (size_t ti = 0; ti < markTargets.size(); ++ti)
+                        registerAttackedPed(markTargets[ti], ti == 0);
+                    g_MandyLastOrderTime = 0.0;
+                    PlayMenuSfx(sado_sfx::SFX_ON);
+                    ShowToast("[SadoMOD v2] HEDEF İŞARETLENDİ — MANDY VE KORUMALAR SALDIRIYOR!", 0xFF4D6DFFu, 2.2);
+                }
+                else
+                {
+                    PlayMenuSfx(sado_sfx::SFX_OFF);
+                    ShowToast("[SadoMOD v2] Nişangah üzerinde hedef bulunamadı.", 0xFBBF24FFu, 1.8);
+                }
             }
+
             Ped meleeTgt = PED::GET_MELEE_TARGET_FOR_PED(me);
             if (meleeTgt.valid())
-                handlePlayerTarget(meleeTgt);
+                registerAttackedPed(meleeTgt, true);
         }
 
         // 2. Her 0.25 saniyede bir yakin cevre taramasi + silah kilidi + saldiri/arac/takip komutlari
@@ -3435,9 +3841,9 @@ namespace
                 ++it;
         }
 
-        // Yakin NPC'leri tara: oyuncunun hasar verdigi HERKES (tek atista olen polis dahil!) + saldiranlar + POLISLER
+        // Yakin NPC'leri tara: worldGetAll ile 256 ped havuzundan tam tarama (Polis Aranmasi acik/kapali fark etmez!)
         std::vector<Entity> nearby;
-        CollectNearbyFallback(me, nearby);
+        CollectAllNearbyPedsFast(me, nearby);
         bool policeCombatActive = (actualWanted > 0) || (now < g_PoliceCombatUntil);
 
         // Ilk gecis: tek atista olen veya yaralanan polislerin gercek iliski grubunu yakala
@@ -3453,8 +3859,8 @@ namespace
                 bool isLaw = IsCopOrLawPed(ent);
                 uint32_t entRel = PED::GET_PED_RELATIONSHIP_GROUP_HASH(ent);
                 uint32_t entDef = PED::GET_PED_RELATIONSHIP_GROUP_DEFAULT_HASH(ent);
-                RememberHostileRelGroup(entRel, myRel, allyRel);
-                RememberHostileRelGroup(entDef, myRel, allyRel);
+                RememberHostileRelGroup(entRel, myRel, myDefRel, allyRel);
+                RememberHostileRelGroup(entDef, myRel, myDefRel, allyRel);
                 if (isLaw || actualWanted > 0 || WEAPON::IS_PED_ARMED(ent, 7) != FALSE)
                 {
                     policeCombatActive = true;
@@ -3504,6 +3910,34 @@ namespace
                     attackingAlly = true;
             }
 
+            // Canli NPC Telefon & Bosta Senaryo Ogrenici: etraftaki Vice City NPC'lerinden gercek GTA 6 senaryo hash'lerini otomatik yakala!
+            if (mandyAlive)
+            {
+                if (g_MandyEngine.learnedPhoneScenarioHash == 0u &&
+                    PED::IS_PED_RUNNING_MOBILE_PHONE_TASK(ent, FALSE) != FALSE)
+                {
+                    uint32_t ph = static_cast<uint32_t>(TASK::_GET_SCENARIO_POINT_TYPE_PED_IS_USING(ent));
+                    if (ph != 0u && ph != 0x6C8555B7u)
+                    {
+                        g_MandyEngine.learnedPhoneScenarioHash = ph;
+                        g_MandyEngine.learnedHashesDirty = true;
+                    }
+                }
+                else if (PED::IS_PED_IN_ANY_VEHICLE(ent, FALSE, FALSE, FALSE) == FALSE &&
+                         PED::IS_PED_USING_ANY_SCENARIO(ent, FALSE) != FALSE &&
+                         ENTITY::GET_ENTITY_SPEED(ent) < 0.25f)
+                {
+                    uint32_t ih = static_cast<uint32_t>(TASK::_GET_SCENARIO_POINT_TYPE_PED_IS_USING(ent));
+                    if (ih != 0u && ih != 0x6C8555B7u)
+                        g_MandyEngine.RememberIdleScenarioHash(ih);
+                }
+                if (g_MandyEngine.learnedHashesDirty)
+                {
+                    g_MandyEngine.learnedHashesDirty = false;
+                    SaveSettings();
+                }
+            }
+
             // Polis / guvenlik / silahli dusman agresif tespiti (ESP kapaliyken bile calisir!)
             bool relHostileToMe = (PED::GET_RELATIONSHIP_BETWEEN_PEDS(ent, me) >= 4u);
             bool copShootingOrHostile = isLaw && (entShooting || entInAnyCombat || attackingMe || attackingAlly || damagedByMe || relHostileToMe);
@@ -3511,8 +3945,8 @@ namespace
             {
                 policeCombatActive = true;
                 g_PoliceCombatUntil = std::max(g_PoliceCombatUntil, now + 15.0);
-                RememberHostileRelGroup(entRel, myRel, allyRel);
-                RememberHostileRelGroup(entDef, myRel, allyRel);
+                RememberHostileRelGroup(entRel, myRel, myDefRel, allyRel);
+                RememberHostileRelGroup(entDef, myRel, myDefRel, allyRel);
             }
 
             bool wantedHostile = (actualWanted > 0) &&
@@ -3522,14 +3956,14 @@ namespace
 
             if (damagedByMe)
             {
-                RememberHostileRelGroup(entRel, myRel, allyRel);
-                RememberHostileRelGroup(entDef, myRel, allyRel);
+                RememberHostileRelGroup(entRel, myRel, myDefRel, allyRel);
+                RememberHostileRelGroup(entDef, myRel, myDefRel, allyRel);
                 RegisterGuardPriorityTarget(ent, me, true);
             }
             else if (attackingMe || attackingAlly || wantedHostile || policeCrossfire)
             {
-                RememberHostileRelGroup(entRel, myRel, allyRel);
-                RememberHostileRelGroup(entDef, myRel, allyRel);
+                RememberHostileRelGroup(entRel, myRel, myDefRel, allyRel);
+                RememberHostileRelGroup(entDef, myRel, myDefRel, allyRel);
                 RegisterGuardPriorityTarget(ent, me, false);
             }
         }
@@ -3539,7 +3973,7 @@ namespace
         {
             if (SafeExists(ce.handle) && !IsPedDeadOrDown(ce.handle))
             {
-                RememberHostileRelGroup(PED::GET_PED_RELATIONSHIP_GROUP_HASH(ce.handle), myRel, allyRel);
+                RememberHostileRelGroup(PED::GET_PED_RELATIONSHIP_GROUP_HASH(ce.handle), myRel, myDefRel, allyRel);
                 RegisterGuardPriorityTarget(ce.handle, me, false);
             }
         }
@@ -3555,12 +3989,12 @@ namespace
 
         if (g_GuardPriorityTargets.empty() && !policeCombatActive)
         {
-            SyncAllyHostilityRelationships(allyRel, myRel, false);
+            SyncAllyHostilityRelationships(allyRel, myRel, myDefRel, false);
             g_HostileRelGroups.clear();
         }
         else
         {
-            SyncAllyHostilityRelationships(allyRel, myRel, policeCombatActive);
+            SyncAllyHostilityRelationships(allyRel, myRel, myDefRel, policeCombatActive);
         }
 
         // Aracta koltuk cakismasini onle: Mandy varsa koltuk 0'i ona ayir
@@ -3580,9 +4014,16 @@ namespace
             {
                 PED::SET_PED_RELATIONSHIP_GROUP_HASH(bg.ped, allyRel);
                 PED::SET_PED_RELATIONSHIP_GROUP_DEFAULT_HASH(bg.ped, allyRel);
+                ENTITY::SET_ENTITY_CAN_BE_DAMAGED_BY_RELATIONSHIP_GROUP(bg.ped, FALSE, allyRel);
             }
+            if (myRel != 0u)
+                ENTITY::SET_ENTITY_CAN_BE_DAMAGED_BY_RELATIONSHIP_GROUP(bg.ped, FALSE, myRel);
             if (grp.valid())
+            {
+                if (PED::IS_PED_GROUP_MEMBER(bg.ped, grp, FALSE) == FALSE)
+                    PED::SET_PED_AS_GROUP_MEMBER(bg.ped, grp);
                 PED::SET_PED_CAN_TELEPORT_TO_GROUP_LEADER(bg.ped, grp, TRUE);
+            }
 
             // Silahi her zaman elinde ve dolu tut (NPC'lerin silahi kilifa sokmasini engeller)
             uint32_t curWep = GetCurrentWeaponSafe(bg.ped);
@@ -3704,10 +4145,12 @@ namespace
                 {
                     PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(bg.ped, TRUE);
                     PED::SET_PED_FLEE_ATTRIBUTES(bg.ped, 0, FALSE);
+                    PED::SET_PED_COMBAT_ATTRIBUTES(bg.ped, 0, TRUE);
                     PED::SET_PED_COMBAT_ATTRIBUTES(bg.ped, 46, TRUE);
                     PED::SET_PED_COMBAT_ATTRIBUTES(bg.ped, 5, TRUE);
                     PED::SET_PED_COMBAT_ATTRIBUTES(bg.ped, 17, FALSE);
                     PED::SET_PED_COMBAT_ATTRIBUTES(bg.ped, 58, TRUE);
+                    PED::SET_PED_COMBAT_MOVEMENT(bg.ped, g_PlayerInCover ? 1 : 2);
                     EquipAndLoadBodyguardWeapon(bg.ped, bg.wepHash);
                     if (bg.target != chosen)
                         TASK::CLEAR_PED_TASKS(bg.ped, TRUE, FALSE);
@@ -3747,7 +4190,7 @@ namespace
             }
         }
 
-        // 4. Mandy (cs_mandy) koruma/catisma destegi (polis catismasi + aractan ates + yakindovus dahil!)
+        // 4. Mandy (cs_mandy) koruma/catisma destegi (oyuncu hasar korumasi + polis catismasi + aractan ates + yakindovus!)
         if (mandyAlive)
         {
             Ped mandy = g_MandyEngine.companionPed;
@@ -3757,19 +4200,42 @@ namespace
                 g_MandyNaturalRelGroup = PED::GET_PED_RELATIONSHIP_GROUP_HASH(mandy);
             }
 
-            uint32_t wantWep = 0u;
-            if (mandyArmed)
+            // Mandy her zaman senin muttefikin ve grubunun uyesi kalsin — oyuncunun ona saldirmasi/hasar vermesi imkansiz!
+            if (allyRel != 0u)
             {
-                wantWep = (g_MandyEquippedWepHash != 0u) ? g_MandyEquippedWepHash : kGuardWeapons[std::clamp(g_MandyWeaponIdx - 1, 0, kGuardWeaponCount - 1)];
-                uint32_t curWep = GetCurrentWeaponSafe(mandy);
-                bool holstered = (WEAPON::_IS_PED_CURRENT_WEAPON_HOLSTERED(mandy) != FALSE);
-                if ((curWep != wantWep || holstered) && (now - g_MandyLastEquipTime) >= 0.85)
-                {
-                    g_MandyLastEquipTime = now;
-                    EquipAndLoadBodyguardWeapon(mandy, wantWep);
-                }
-                WEAPON::SET_PED_INFINITE_AMMO_CLIP(mandy, TRUE);
+                PED::SET_PED_RELATIONSHIP_GROUP_HASH(mandy, allyRel);
+                PED::SET_PED_RELATIONSHIP_GROUP_DEFAULT_HASH(mandy, allyRel);
+                ENTITY::SET_ENTITY_CAN_BE_DAMAGED_BY_RELATIONSHIP_GROUP(mandy, FALSE, allyRel);
             }
+            if (myRel != 0u)
+                ENTITY::SET_ENTITY_CAN_BE_DAMAGED_BY_RELATIONSHIP_GROUP(mandy, FALSE, myRel);
+            bool mandyUsingOwnScenario = !g_MandyEngine.companionInCombat &&
+                (g_MandyEngine.autoMood == sado_mandy::Engine::MOOD_SIT_BENCH ||
+                 g_MandyEngine.autoMood == sado_mandy::Engine::MOOD_IDLE_PHONE ||
+                 g_MandyEngine.autoMood == sado_mandy::Engine::MOOD_IDLE_HANGOUT);
+            if (grp.valid())
+            {
+                if (mandyUsingOwnScenario)
+                {
+                    // Koltukta otururken veya telefon senaryosundayken RAGE grup formasyon AI'si senaryoyu iptal etmesin!
+                    if (PED::IS_PED_IN_GROUP(mandy, TRUE) != FALSE)
+                        PED::REMOVE_PED_FROM_GROUP(mandy);
+                }
+                else
+                {
+                    if (PED::IS_PED_GROUP_MEMBER(mandy, grp, FALSE) == FALSE)
+                        PED::SET_PED_AS_GROUP_MEMBER(mandy, grp);
+                    PED::SET_PED_CAN_TELEPORT_TO_GROUP_LEADER(mandy, grp, TRUE);
+                }
+            }
+            if (g_MandyGodModeEnabled)
+                ApplyMandyGodMode(mandy, true);
+            else if (g_MandyGodWasApplied)
+                ApplyMandyGodMode(mandy, false);
+
+            bool playerInWater = (PED::IS_PED_SWIMMING(me) != FALSE) ||
+                                 (ENTITY::IS_ENTITY_IN_WATER(me) != FALSE && ENTITY::GET_ENTITY_SUBMERGED_LEVEL(me) > 0.35f);
+            bool playerHasGunOut = (WEAPON::IS_PED_ARMED(me, 4) != FALSE);
 
             if (g_MandyCombatTarget.valid() && (!SafeExists(g_MandyCombatTarget) || IsPedDeadOrDown(g_MandyCombatTarget) ||
                 Dist3D(myPos, SafeCoords(g_MandyCombatTarget)) > 85.0f))
@@ -3778,12 +4244,12 @@ namespace
             }
 
             bool mandyInMyVeh = meInVeh && (PED::IS_PED_IN_VEHICLE(mandy, myVeh, FALSE, FALSE, FALSE) != FALSE);
-            // Silahliyken 85m icindeki tum hedeflere (aractan dahil), silahsızken yakin hedeflere (30m) saldirsin!
+            // Silahliyken 85m icindeki tum hedeflere (aractan dahil), silahsızken yakin hedeflere (30m) saldirsin! (ASLA oyuncuya degil!)
             Ped chosen{};
             if (!g_GuardPriorityTargets.empty() && (!meInVeh || (mandyInMyVeh && mandyArmed)))
             {
                 Ped cand = g_GuardPriorityTargets[0];
-                if (SafeExists(cand) && !IsPedDeadOrDown(cand))
+                if (SafeExists(cand) && cand != me && PED::IS_PED_A_PLAYER(cand) == FALSE && !IsPedDeadOrDown(cand))
                 {
                     float maxDist = mandyArmed ? 85.0f : 30.0f;
                     if (Dist3D(myPos, SafeCoords(cand)) <= maxDist)
@@ -3791,61 +4257,229 @@ namespace
                 }
             }
 
+            // Akilli Silah Cek / Kilifa Koy: tehdit, nisan, siper veya senin elinde silah varken silahini ceker;
+            // bariscil yuruyus / yuzme / sohbette dogal olarak silahini indirir!
+            uint32_t wantWep = 0u;
+            if (mandyArmed)
+            {
+                wantWep = (g_MandyEquippedWepHash != 0u) ? g_MandyEquippedWepHash : kGuardWeapons[std::clamp(g_MandyWeaponIdx - 1, 0, kGuardWeaponCount - 1)];
+                bool needWeaponDrawn = !playerInWater &&
+                    (chosen.valid() || playerAiming || playerShooting || playerHasGunOut ||
+                     actualWanted > 0 || policeCombatActive || g_PlayerInCover);
+                if (needWeaponDrawn)
+                    g_MandyWeaponReadyUntil = now + 4.5;
+
+                if (now <= g_MandyWeaponReadyUntil && !playerInWater)
+                {
+                    uint32_t curWep = GetCurrentWeaponSafe(mandy);
+                    bool holstered = (WEAPON::_IS_PED_CURRENT_WEAPON_HOLSTERED(mandy) != FALSE);
+                    if ((curWep != wantWep || holstered) && (now - g_MandyLastEquipTime) >= 0.85)
+                    {
+                        g_MandyLastEquipTime = now;
+                        EquipAndLoadBodyguardWeapon(mandy, wantWep);
+                    }
+                    WEAPON::SET_PED_INFINITE_AMMO_CLIP(mandy, TRUE);
+                }
+                else if ((now - g_MandyLastEquipTime) >= 1.2)
+                {
+                    uint32_t unarmed = WEAPON::_GET_DEFAULT_UNARMED_WEAPON_HASH(mandy);
+                    uint32_t curWep = GetCurrentWeaponSafe(mandy);
+                    if (unarmed != 0u && curWep != unarmed)
+                    {
+                        WEAPON::SET_CURRENT_PED_WEAPON(mandy, unarmed, TRUE, 0, FALSE, FALSE, 0);
+                        g_MandyLastEquipTime = now;
+                    }
+                }
+            }
+
+            // Oyuncu siperdeyken Mandy'in savunma/siper alanini yanina kilitle ("ben siper aliyorsam o da yanima gelip alacak")
+            float mandyDistToMe = Dist3D(myPos, SafeCoords(mandy));
+            if (g_PlayerInCover && !meInVeh)
+            {
+                if (!g_MandyDefensiveSet || Dist3D(myPos, g_MandyDefensivePos) > 3.0f)
+                {
+                    PED::SET_PED_COMBAT_ATTRIBUTES(mandy, 0, TRUE);
+                    PED::SET_PED_COMBAT_MOVEMENT(mandy, 1); // Defensive (siper kullan!)
+                    PED::SET_PED_SPHERE_DEFENSIVE_AREA(mandy, myPos, 5.5f, FALSE, FALSE, FALSE);
+                    g_MandyDefensivePos = myPos;
+                    g_MandyDefensiveSet = true;
+                }
+            }
+            else if (g_MandyDefensiveSet)
+            {
+                PED::REMOVE_PED_DEFENSIVE_AREA(mandy, FALSE);
+                PED::SET_PED_COMBAT_MOVEMENT(mandy, 2); // WillAdvance
+                g_MandyDefensiveSet = false;
+                if (!chosen.valid())
+                    TASK::CLEAR_PED_TASKS(mandy, TRUE, FALSE);
+            }
+
             if (chosen.valid())
             {
                 g_MandyEngine.companionInCombat = true;
-                if (allyRel != 0u)
+                if (!g_MandyInActionStance)
                 {
-                    PED::SET_PED_RELATIONSHIP_GROUP_HASH(mandy, allyRel);
-                    PED::SET_PED_RELATIONSHIP_GROUP_DEFAULT_HASH(mandy, allyRel);
+                    PED::SET_PED_USING_ACTION_MODE(mandy, TRUE, -1);
+                    g_MandyInActionStance = true;
                 }
                 for (int fi = 0; fi < 4; ++fi)
                 {
                     if (PED::GET_PED_CONFIG_FLAG(mandy, sado_mandy::kFightBlockFlags[fi]) != FALSE)
                         PED::SET_PED_CONFIG_FLAG(mandy, sado_mandy::kFightBlockFlags[fi], FALSE);
                 }
-                bool alreadyFighting = (g_MandyCombatTarget == chosen) && (PED::IS_PED_IN_COMBAT(mandy, chosen) != FALSE);
-                if (!alreadyFighting && (g_MandyCombatTarget != chosen || (now - g_MandyLastOrderTime) >= 1.0))
+
+                // Oyuncu siper aldiginda Mandy uzaktaysa (>4.5m) tek sefer yanindaki sipere cek, sonra siperden catissin!
+                if (g_PlayerInCover && !mandyInMyVeh && !g_MandyPulledToCover && mandyDistToMe > 4.5f)
                 {
                     PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(mandy, TRUE);
-                    PED::SET_PED_KEEP_TASK(mandy, TRUE);
-                    PED::SET_PED_COMBAT_ABILITY(mandy, 2);
-                    PED::SET_PED_ACCURACY(mandy, 90);
-                    PED::SET_PED_SHOOT_RATE(mandy, 100);
-                    PED::SET_PED_COMBAT_MOVEMENT(mandy, 2);
-                    PED::SET_PED_COMBAT_RANGE(mandy, 2);
-                    PED::SET_PED_TARGET_LOSS_RESPONSE(mandy, 1);
-                    PED::SET_PED_FLEE_ATTRIBUTES(mandy, 0, FALSE);
-                    PED::SET_PED_COMBAT_ATTRIBUTES(mandy, 46, TRUE);
-                    PED::SET_PED_COMBAT_ATTRIBUTES(mandy, 5, TRUE);
-                    PED::SET_PED_COMBAT_ATTRIBUTES(mandy, 2, TRUE);
-                    PED::SET_PED_COMBAT_ATTRIBUTES(mandy, 17, FALSE);
-                    PED::SET_PED_COMBAT_ATTRIBUTES(mandy, 58, TRUE);
-                    if (mandyArmed && wantWep != 0u)
-                        EquipAndLoadBodyguardWeapon(mandy, wantWep);
-                    if (!mandyInMyVeh && g_MandyCombatTarget != chosen)
-                        TASK::CLEAR_PED_TASKS(mandy, TRUE, FALSE);
-                    TASK::TASK_COMBAT_PED(mandy, chosen, 0, 16, 0, 0);
-                    PED::REGISTER_HATED_TARGETS_AROUND_PED(mandy, 75.0f, TRUE);
-                    g_MandyCombatTarget = chosen;
-                    g_MandyLastOrderTime = now;
+                    TASK::CLEAR_PED_TASKS(mandy, TRUE, FALSE);
+                    TASK::TASK_GO_TO_ENTITY(mandy, me, 3000, 1.8f, 3.2f);
+                    g_MandyPulledToCover = true;
+                    g_MandyLastCoverOrder = now;
+                    g_MandyCombatTarget = {};
+                    g_MandyLastOrderTime = now + 0.6;
+                }
+                else if (!mandyInMyVeh && !g_PlayerInCover && mandyDistToMe > 18.0f && (now - g_MandyLastCoverOrder) >= 2.5)
+                {
+                    // "Ben nereye o oraya": catismada bile 18m'den fazla geride kalirsa oyuncunun yanina kossun!
+                    TASK::TASK_GO_TO_ENTITY(mandy, me, 3000, 3.5f, 3.2f);
+                    g_MandyLastCoverOrder = now;
+                    g_MandyCombatTarget = {};
+                    g_MandyLastOrderTime = now + 0.5;
+                }
+                else
+                {
+                    bool isFleeing = (PED::IS_PED_FLEEING(mandy) != FALSE) && ((now - g_MandyLastFleeCancel) >= 1.5);
+                    bool alreadyFighting = (g_MandyCombatTarget == chosen) && (PED::IS_PED_IN_COMBAT(mandy, chosen) != FALSE) && !isFleeing;
+                    if (!alreadyFighting && (g_MandyCombatTarget != chosen || isFleeing || (now - g_MandyLastOrderTime) >= 1.0))
+                    {
+                        PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(mandy, TRUE);
+                        PED::SET_PED_KEEP_TASK(mandy, TRUE);
+                        PED::SET_PED_COMBAT_ABILITY(mandy, 2);
+                        PED::SET_PED_ACCURACY(mandy, 90);
+                        PED::SET_PED_SHOOT_RATE(mandy, 100);
+                        PED::SET_PED_COMBAT_MOVEMENT(mandy, g_PlayerInCover ? 1 : 2);
+                        PED::SET_PED_COMBAT_RANGE(mandy, 2);
+                        PED::SET_PED_TARGET_LOSS_RESPONSE(mandy, 1);
+                        PED::SET_PED_FLEE_ATTRIBUTES(mandy, 0, FALSE);
+                        PED::SET_PED_COMBAT_ATTRIBUTES(mandy, 0, TRUE);
+                        PED::SET_PED_COMBAT_ATTRIBUTES(mandy, 46, TRUE);
+                        PED::SET_PED_COMBAT_ATTRIBUTES(mandy, 5, TRUE);
+                        PED::SET_PED_COMBAT_ATTRIBUTES(mandy, 2, TRUE);
+                        PED::SET_PED_COMBAT_ATTRIBUTES(mandy, 17, FALSE);
+                        PED::SET_PED_COMBAT_ATTRIBUTES(mandy, 58, TRUE);
+                        if (mandyArmed && wantWep != 0u)
+                            EquipAndLoadBodyguardWeapon(mandy, wantWep);
+                        if (!mandyInMyVeh && (g_MandyCombatTarget != chosen || isFleeing))
+                            TASK::CLEAR_PED_TASKS(mandy, TRUE, FALSE);
+                        TASK::TASK_COMBAT_PED(mandy, chosen, 0, 16, 0, 0);
+                        PED::REGISTER_HATED_TARGETS_AROUND_PED(mandy, 75.0f, TRUE);
+                        g_MandyCombatTarget = chosen;
+                        g_MandyLastOrderTime = now;
+                        if (isFleeing)
+                            g_MandyLastFleeCancel = now;
+                    }
+                }
+            }
+            else if (g_PlayerInCover && !meInVeh)
+            {
+                // Hedef yokken oyuncu siper aldiysa Mandy de yanina gelip siper alsin / egilsin!
+                g_MandyEngine.companionInCombat = true;
+                PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(mandy, TRUE);
+                PED::SET_PED_FLEE_ATTRIBUTES(mandy, 0, FALSE);
+                if (!g_MandyInActionStance)
+                {
+                    PED::SET_PED_USING_ACTION_MODE(mandy, TRUE, -1);
+                    g_MandyInActionStance = true;
+                }
+                if (mandyDistToMe > 2.8f)
+                {
+                    if ((now - g_MandyLastCoverOrder) >= 1.5)
+                    {
+                        TASK::TASK_GO_TO_ENTITY(mandy, me, 3500, 1.5f, 3.0f);
+                        g_MandyLastCoverOrder = now;
+                    }
+                }
+                else if ((now - g_MandyLastCoverOrder) >= 2.0)
+                {
+                    TASK::TASK_DUCK(mandy, 2400);
+                    g_MandyLastCoverOrder = now;
+                }
+            }
+            else if (playerAiming && !meInVeh && !playerInWater)
+            {
+                // Oyuncu nisan aldiginda Mandy tetikte aksiyon durusuna gecip ayni aciyi kollar!
+                g_MandyEngine.companionInCombat = true;
+                PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(mandy, TRUE);
+                if (!g_MandyInActionStance)
+                {
+                    PED::SET_PED_USING_ACTION_MODE(mandy, TRUE, -1);
+                    g_MandyInActionStance = true;
+                }
+                if (mandyDistToMe > 4.2f)
+                {
+                    if ((now - g_MandyLastAimFace) >= 1.4)
+                    {
+                        TASK::TASK_GO_TO_ENTITY(mandy, me, 2800, 2.2f, 2.8f);
+                        g_MandyLastAimFace = now;
+                    }
+                }
+                else if ((now - g_MandyLastAimFace) >= 0.85)
+                {
+                    Vector3 camPos = CAM::GET_GAMEPLAY_CAM_COORD();
+                    Vector3 camRot = vh::invoke<Vector3>(0xA7D6A859FDAD2D4Aull, 2);
+                    float cp = std::cos(camRot.x);
+                    Vector3 lookPt{
+                        camPos.x + (-std::sin(camRot.z) * cp) * 28.0f,
+                        camPos.y + ( std::cos(camRot.z) * cp) * 28.0f,
+                        camPos.z + ( std::sin(camRot.x)) * 28.0f,
+                        0.0f
+                    };
+                    TASK::TASK_TURN_PED_TO_FACE_COORD(mandy, lookPt, 1200);
+                    g_MandyLastAimFace = now;
+                }
+            }
+            else if (actualWanted > 0 || policeCombatActive)
+            {
+                // Polis aranmasi / catisma surerken Mandy korkup kacmasin; tetikte seninle birlikte hareket etsin
+                g_MandyEngine.companionInCombat = true;
+                g_MandyCombatTarget = {};
+                PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(mandy, TRUE);
+                PED::SET_PED_FLEE_ATTRIBUTES(mandy, 0, FALSE);
+                if (!g_MandyInActionStance)
+                {
+                    PED::SET_PED_USING_ACTION_MODE(mandy, TRUE, -1);
+                    g_MandyInActionStance = true;
+                }
+                if (PED::IS_PED_FLEEING(mandy) != FALSE && (now - g_MandyLastFleeCancel) >= 1.5)
+                {
+                    TASK::CLEAR_PED_TASKS(mandy, TRUE, FALSE);
+                    g_MandyLastFleeCancel = now;
+                }
+                if (!meInVeh && mandyDistToMe > 3.5f && (now - g_MandyLastCoverOrder) >= 1.2)
+                {
+                    TASK::TASK_FOLLOW_TO_OFFSET_OF_ENTITY(
+                        mandy, me, Vector3{ 1.3f, -1.4f, 0.0f, 0.0f },
+                        2.8f, -1, 1.6f, TRUE, TRUE, FALSE, FALSE, FALSE);
+                    g_MandyLastCoverOrder = now;
                 }
             }
             else
             {
                 if (g_MandyEngine.companionInCombat)
-                {
-                    if (g_MandyNaturalRelGroup != 0u)
-                    {
-                        // Catisma bitince GREET / TAUNT iletisimi icin dogal iliski grubuna geri don
-                        PED::SET_PED_RELATIONSHIP_GROUP_HASH(mandy, g_MandyNaturalRelGroup);
-                        PED::SET_PED_RELATIONSHIP_GROUP_DEFAULT_HASH(mandy, g_MandyNaturalRelGroup);
-                    }
                     PED::SET_PED_KEEP_TASK(mandy, FALSE);
+                if (g_MandyInActionStance)
+                {
+                    PED::SET_PED_USING_ACTION_MODE(mandy, FALSE, -1);
+                    g_MandyInActionStance = false;
                 }
+                // Bariscil modda AlwaysFight(46) kapali kalsin ki kazara carpma/yakindan atis/TAUNT sonucu oyuncuya ASLA saldirmasin!
+                PED::SET_PED_COMBAT_ATTRIBUTES(mandy, 46, FALSE);
                 g_MandyEngine.companionInCombat = false;
                 g_MandyCombatTarget = {};
-                PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(mandy, FALSE);
+                bool keepScenarioLock = (g_MandyEngine.autoMood == sado_mandy::Engine::MOOD_SIT_BENCH ||
+                                         g_MandyEngine.autoMood == sado_mandy::Engine::MOOD_IDLE_PHONE);
+                PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(mandy, (now < g_MandyCalmUntil || keepScenarioLock) ? TRUE : FALSE);
             }
         }
         else
@@ -3956,7 +4590,10 @@ namespace
         {
             PED::SET_PED_RELATIONSHIP_GROUP_HASH(guard, allyRel);
             PED::SET_PED_RELATIONSHIP_GROUP_DEFAULT_HASH(guard, allyRel);
+            ENTITY::SET_ENTITY_CAN_BE_DAMAGED_BY_RELATIONSHIP_GROUP(guard, FALSE, allyRel);
         }
+        if (myRel != 0u)
+            ENTITY::SET_ENTITY_CAN_BE_DAMAGED_BY_RELATIONSHIP_GROUP(guard, FALSE, myRel);
 
         Entity grp = PED::GET_PED_GROUP_INDEX(me);
         if (grp.valid())
@@ -5297,23 +5934,42 @@ namespace
                 g_PendingReequipMandy = true;
             break;
         case 13:
+            g_MandyGodModeEnabled = !g_MandyGodModeEnabled;
+            if (g_MandyEngine.IsCompanionAlive())
+                ApplyMandyGodMode(g_MandyEngine.companionPed, g_MandyGodModeEnabled);
+            ShowToast(g_MandyGodModeEnabled
+                ? "[SadoMOD v2] MANDY - ÖLÜMSÜZLÜK: AÇIK"
+                : "[SadoMOD v2] MANDY - ÖLÜMSÜZLÜK: KAPALI",
+                g_MandyGodModeEnabled ? 0x2EE88AFFu : 0xFBBF24FFu, 2.4);
+            break;
+        case 14:
+            g_MandyConvoyMode = !g_MandyConvoyMode;
+            g_MandyEngine.companionConvoyMode = g_MandyConvoyMode;
+            if (!g_MandyConvoyMode)
+                CleanupMandyConvoyVehicle();
+            ShowToast(g_MandyConvoyMode
+                ? "[SadoMOD v2] MANDY KONVOY MODU: AÇIK (Kendi spor arabasıyla takip eder)"
+                : "[SadoMOD v2] MANDY KONVOY MODU: KAPALI (Yan koltuğuna biner)",
+                g_MandyConvoyMode ? 0xF472B6FFu : 0x38BDF8FFu, 2.8);
+            break;
+        case 15:
             if (dir > 0)
                 g_PendingDismissMandy = true;
             return;
-        case 14:
+        case 16:
             g_PendingMandyTransform = g_CachedIsMandy ? 2 : 1;
             return;
-        case 15:
+        case 17:
             g_MandyReturnCharMode = (g_MandyReturnCharMode + dir + 3) % 3;
             return;
-        case 16:
+        case 18:
             g_MoneyAmountIdx = (g_MoneyAmountIdx + dir + 8) % 8;
             return;
-        case 17:
+        case 19:
             if (dir > 0)
                 g_PendingMoneyOp = 1;
             return;
-        case 18:
+        case 20:
             if (dir > 0)
                 g_PendingMoneyOp = 2;
             return;
@@ -5594,17 +6250,27 @@ namespace
             break;
         }
         case 13:
+            *outLabel = "Mandy - Ölümsüzlük";
+            *outDesc = "Açıkken yanınıza çağırdığınız Mandy çatışmada hiç hasar almaz, yere düşmez ve ölmez.";
+            setBool(g_MandyGodModeEnabled);
+            break;
+        case 14:
+            *outLabel = "Mandy - Konvoy Modu";
+            *outDesc = "Açıkken kara araçlarında Mandy kendi spor arabasıyla (Coquette D10) konvoy halinde gelir; tekne/helikopterde yanına biner.";
+            setBool(g_MandyConvoyMode);
+            break;
+        case 15:
             *outLabel = "Mandy'i Gönder";
             *outDesc = "Yanınıza çağırdığınız Mandy karakterini sahneden kaldırır.";
             std::snprintf(outVal, valCap, "⏎ GÖNDER");
             *outCol = g_MandyEngine.IsCompanionAlive() ? 0xFF7B7BFFu : 0x94A3B8FFu;
             break;
-        case 14:
+        case 16:
             *outLabel = "Mandy'ye Dönüş";
             *outDesc = "Açıkken Mandy olarak oynarsınız (Kıyafet, Stil ve Vücut ayarları uygulanabilir); kapalıyken seçili ana karaktere döner.";
             setBool(g_CachedIsMandy);
             break;
-        case 15: {
+        case 17: {
             static const char* const v[] = { "‹ Önceki Karakter ›", "‹ Lucia ›", "‹ Jason ›" };
             *outLabel = "Seçili Karakter";
             *outDesc = "Mandy'ye Dönüş'ü kapattığınızda dönülecek ana karakteri seçin (Sol / Sağ).";
@@ -5612,7 +6278,7 @@ namespace
             *outCol = (g_MandyReturnCharMode == 1) ? 0xF472B6FFu : (g_MandyReturnCharMode == 2 ? 0x60A5FAFFu : 0x38BDF8FFu);
             break;
         }
-        case 16: {
+        case 18: {
             static char sMoneyDesc[192] = {};
             char wBuf[32] = {}, bBuf[32] = {}, sBuf[32] = {};
             FormatMoneyTr(g_CachedWalletMoney, wBuf, sizeof(wBuf));
@@ -5631,13 +6297,13 @@ namespace
             *outCol = 0xFBBF24FFu;
             break;
         }
-        case 17:
+        case 19:
             *outLabel = "Cüzdana Para Çek (Nakit)";
             *outDesc = "ATM'ye gitmeden seçili tutarı anında elindeki nakit cüzdana aktarır (gerçek oyun işlemi).";
             std::snprintf(outVal, valCap, "⏎ NAKİT ÇEK");
             *outCol = 0x2EE88AFFu;
             break;
-        case 18:
+        case 20:
             *outLabel = "Bankaya Para Yatır (BuckMe)";
             *outDesc = "Seçili tutarı doğrudan BuckMe banka hesabına yatırır.";
             std::snprintf(outVal, valCap, "⏎ YATIR");
@@ -11286,6 +11952,7 @@ namespace
             ReequipAllBodyguardsFiber();
         }
         MaintainBodyguardsTick(playerIdx, me, now);
+        MaintainMandyConvoyFiber(me, now);
 
         if (g_PendingDismissMandy)
         {
@@ -11293,8 +11960,11 @@ namespace
             g_MandyEquippedWepHash = 0u;
             g_MandyCombatTarget = {};
             g_MandyEngine.companionInCombat = false;
+            g_MandyInActionStance = false;
+            g_MandyWeaponReadyUntil = 0.0;
             g_MandyNaturalRelGroup = 0u;
             g_MandyRelCachedPed = {};
+            CleanupMandyConvoyVehicle();
             if (g_MandyEngine.DismissCompanion())
                 ShowToast("[SadoMOD v2] MANDY GÖNDERİLDİ.", 0xFBBF24FFu);
             else
@@ -11307,22 +11977,49 @@ namespace
             size_t mSize = 0;
             GetBuild1021GameImageCached(mBase, mSize);
             int res = g_MandyEngine.SpawnOrSummonCompanionFiber(me, mBase, mSize);
-            if (res == 1)
+            if (res == 1 || res == 2)
             {
-                if (g_MandyWeaponIdx > 0)
-                    EquipOrDisarmMandyFiber(false);
-                if (g_MandyWeaponIdx > 0)
+                g_MandyCombatTarget = {};
+                g_MandyEngine.companionInCombat = false;
+                g_MandyInActionStance = false;
+                g_MandyWeaponReadyUntil = 0.0;
+                g_MandyPulledToCover = false;
+                if (g_MandyEngine.IsCompanionAlive())
                 {
-                    char msg[180] = {};
-                    std::snprintf(msg, sizeof(msg), "[SadoMOD v2] MANDY YANINIZA ÇAĞRILDI! (%s)",
-                        kGuardWepNames[std::clamp(g_MandyWeaponIdx - 1, 0, kGuardWeaponCount - 1)]);
-                    ShowToast(msg, 0xF472B6FFu, 3.2);
+                    Ped mp = g_MandyEngine.companionPed;
+                    uint32_t myRel = PED::GET_PED_RELATIONSHIP_GROUP_HASH(me);
+                    uint32_t myDefRel = PED::GET_PED_RELATIONSHIP_GROUP_DEFAULT_HASH(me);
+                    uint32_t allyRel = EnsureGuardAllyRelGroup(myRel, myDefRel);
+                    if (allyRel != 0u)
+                    {
+                        PED::SET_PED_RELATIONSHIP_GROUP_HASH(mp, allyRel);
+                        PED::SET_PED_RELATIONSHIP_GROUP_DEFAULT_HASH(mp, allyRel);
+                        ENTITY::SET_ENTITY_CAN_BE_DAMAGED_BY_RELATIONSHIP_GROUP(mp, FALSE, allyRel);
+                        ENTITY::SET_ENTITY_CAN_BE_DAMAGED_BY_RELATIONSHIP_GROUP(me, FALSE, allyRel);
+                    }
+                    if (myRel != 0u)
+                        ENTITY::SET_ENTITY_CAN_BE_DAMAGED_BY_RELATIONSHIP_GROUP(mp, FALSE, myRel);
+                    ApplyMandyGodMode(mp, g_MandyGodModeEnabled);
+                    if (g_MandyWeaponIdx > 0)
+                        EquipOrDisarmMandyFiber(false);
+                }
+                if (res == 1)
+                {
+                    if (g_MandyWeaponIdx > 0)
+                    {
+                        char msg[180] = {};
+                        std::snprintf(msg, sizeof(msg), "[SadoMOD v2] MANDY YANINIZA ÇAĞRILDI! (%s)",
+                            kGuardWepNames[std::clamp(g_MandyWeaponIdx - 1, 0, kGuardWeaponCount - 1)]);
+                        ShowToast(msg, 0xF472B6FFu, 3.2);
+                    }
+                    else
+                        ShowToast("[SadoMOD v2] MANDY YANINIZA ÇAĞRILDI!", 0xF472B6FFu, 3.0);
                 }
                 else
-                    ShowToast("[SadoMOD v2] MANDY YANINIZA ÇAĞRILDI!", 0xF472B6FFu, 3.0);
+                {
+                    ShowToast("[SadoMOD v2] MANDY YANINIZA GETİRİLDİ!", 0xF472B6FFu, 2.5);
+                }
             }
-            else if (res == 2)
-                ShowToast("[SadoMOD v2] MANDY YANINIZA GETİRİLDİ!", 0xF472B6FFu, 2.5);
             else
                 ShowToast("[SadoMOD v2] MANDY ÇAĞRILAMADI (Model yüklenemedi).", 0xFF5A5AFFu);
         }
@@ -11778,6 +12475,7 @@ namespace
             g_GuardRelGroup = 0u;
             g_GuardRelGroupOwned = false;
         }
+        CleanupMandyConvoyVehicle();
         g_MandyEngine.Shutdown(playerIdx);
         if (g_GodModeEnabled)
             DisableGodMode(me);

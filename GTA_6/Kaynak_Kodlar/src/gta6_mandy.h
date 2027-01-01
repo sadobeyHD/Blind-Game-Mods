@@ -9,6 +9,7 @@
 // ============================================================================
 #include <cstdint>
 #include <cmath>
+#include <cstdio>
 #include <algorithm>
 #include <vector>
 
@@ -266,12 +267,68 @@ namespace sado_mandy
             WEAPON::SET_CURRENT_PED_WEAPON(np, unarmed, TRUE, 0, FALSE, FALSE, 0);
     }
 
+    inline uint32_t JoaatMandy(const char* s)
+    {
+        uint32_t h = 0u;
+        for (; s && *s; ++s)
+        {
+            char c = *s;
+            if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + ('a' - 'A'));
+            h += static_cast<uint8_t>(c);
+            h += (h << 10);
+            h ^= (h >> 6);
+        }
+        h += (h << 3);
+        h ^= (h >> 11);
+        h += (h << 15);
+        return h;
+    }
+
     class Engine
     {
     public:
+        enum AutoMood { MOOD_NONE = 0, MOOD_FOLLOW, MOOD_SWIM, MOOD_SIT_BENCH, MOOD_IDLE_FACE, MOOD_IDLE_PHONE, MOOD_IDLE_HANGOUT, MOOD_INTERACT };
+
         Ped companionPed{};
         bool companionInCombat = false;
+        bool companionConvoyMode = false;
+        bool companionCalmBlock = false; // Oyuncuya kazara saldiri/tepki olmasin diye gecici olay bloklama
+        AutoMood autoMood = MOOD_NONE;
+        double playerStillSince = 0.0;
+        double lastIdleCycle = 0.0;
+        int    idleSubPhase = 0;
+        double stuckZSince = 0.0;
+        float  lastFollowSpeed = 0.0f;
+        Vector3 idleAnchor{};
+        uint32_t learnedPhoneScenarioHash = 0u;
+        uint32_t learnedIdleHashes[8] = {};
+        int      learnedIdleCount = 0;
+        uint32_t learnedSitScenarioHash = 0u;
+        int    phoneProbeIdx = 0;
+        uint32_t activePhoneTryHash = 0u;
+        double phoneTryTime = 0.0;
+        double benchSitStartTime = 0.0;
+        int    benchSitStage = 0;
+        Entity lastPlayerSeatPt{};
+        Entity foundAdjSeatPt{};
+        bool   foundObjSeat = false;
+        uint64_t lastChairModel64 = 0ull;
+        Vector3 foundAdjSeatPos{};
+        float  foundAdjSeatHdg = 0.0f;
         double lastCompanionFollow = 0.0;
+        bool   learnedHashesDirty = false;
+
+        void RememberIdleScenarioHash(uint32_t h)
+        {
+            if (h == 0u || h == 0x6C8555B7u) return;
+            for (int i = 0; i < learnedIdleCount; ++i)
+                if (learnedIdleHashes[i] == h) return;
+            if (learnedIdleCount < 8)
+            {
+                learnedIdleHashes[learnedIdleCount++] = h;
+                learnedHashesDirty = true;
+            }
+        }
         double lastCompanionVehOrder = 0.0;
         double companionVehWaitStart = 0.0;
         Vehicle lastTargetVeh{};
@@ -337,6 +394,40 @@ namespace sado_mandy
                     ENTITY::SET_ENTITY_HEADING(companionPed, faceHeading);
                 }
                 ENTITY::SET_ENTITY_VISIBLE(companionPed, TRUE);
+                uint32_t myRel = PED::GET_PED_RELATIONSHIP_GROUP_HASH(me);
+                if (myRel != 0u)
+                    ENTITY::SET_ENTITY_CAN_BE_DAMAGED_BY_RELATIONSHIP_GROUP(companionPed, FALSE, myRel);
+                Entity grp = PED::GET_PED_GROUP_INDEX(me);
+                if (grp.valid())
+                {
+                    if (PED::IS_PED_GROUP_MEMBER(companionPed, grp, FALSE) == FALSE)
+                        PED::SET_PED_AS_GROUP_MEMBER(companionPed, grp);
+                    PED::SET_PED_CAN_TELEPORT_TO_GROUP_LEADER(companionPed, grp, TRUE);
+                }
+                PED::SET_PED_FLEE_ATTRIBUTES(companionPed, 0, FALSE);
+                PED::SET_PED_COMBAT_ATTRIBUTES(companionPed, 0, TRUE);
+                PED::SET_PED_COMBAT_ATTRIBUTES(companionPed, 46, TRUE);
+                PED::SET_PED_COMBAT_ATTRIBUTES(companionPed, 17, FALSE);
+                PED::SET_PED_COMBAT_ATTRIBUTES(companionPed, 58, TRUE);
+                for (int fi = 0; fi < 4; ++fi)
+                {
+                    if (PED::GET_PED_CONFIG_FLAG(companionPed, kFightBlockFlags[fi]) != FALSE)
+                        PED::SET_PED_CONFIG_FLAG(companionPed, kFightBlockFlags[fi], FALSE);
+                }
+                companionInCombat = false;
+                autoMood = MOOD_NONE;
+                playerStillSince = 0.0;
+                lastIdleCycle = 0.0;
+                idleSubPhase = 0;
+                stuckZSince = 0.0;
+                lastFollowSpeed = 0.0f;
+                benchSitStartTime = 0.0;
+                benchSitStage = 0;
+                lastPlayerSeatPt = Entity{};
+                foundAdjSeatPt = Entity{};
+                foundObjSeat = false;
+                activePhoneTryHash = 0u;
+                phoneTryTime = 0.0;
                 lastCompanionFollow = 0.0;
                 lastCompanionVehOrder = 0.0;
                 companionVehWaitStart = 0.0;
@@ -370,10 +461,17 @@ namespace sado_mandy
                 PED::SET_PED_AS_GROUP_MEMBER(spawned, grp);
                 PED::SET_PED_CAN_TELEPORT_TO_GROUP_LEADER(spawned, grp, TRUE);
             }
+            uint32_t myRel = PED::GET_PED_RELATIONSHIP_GROUP_HASH(me);
+            if (myRel != 0u)
+                ENTITY::SET_ENTITY_CAN_BE_DAMAGED_BY_RELATIONSHIP_GROUP(spawned, FALSE, myRel);
 
             PED::SET_PED_MAX_HEALTH(spawned, 500);
             ENTITY::SET_ENTITY_HEALTH(spawned, 500, Entity{}, FALSE, FALSE);
             PED::SET_PED_FLEE_ATTRIBUTES(spawned, 0, FALSE);
+            PED::SET_PED_COMBAT_ATTRIBUTES(spawned, 0, TRUE);
+            PED::SET_PED_COMBAT_ATTRIBUTES(spawned, 46, TRUE);
+            PED::SET_PED_COMBAT_ATTRIBUTES(spawned, 17, FALSE);
+            PED::SET_PED_COMBAT_ATTRIBUTES(spawned, 58, TRUE);
             PED::SET_PED_KEEP_TASK(spawned, FALSE);
             for (int fi = 0; fi < 4; ++fi)
             {
@@ -389,6 +487,19 @@ namespace sado_mandy
                 PED::SET_PED_INTO_VEHICLE(spawned, myVeh, freeSeat);
 
             companionPed = spawned;
+            autoMood = MOOD_NONE;
+            playerStillSince = 0.0;
+            lastIdleCycle = 0.0;
+            idleSubPhase = 0;
+            stuckZSince = 0.0;
+            lastFollowSpeed = 0.0f;
+            benchSitStartTime = 0.0;
+            benchSitStage = 0;
+            lastPlayerSeatPt = Entity{};
+            foundAdjSeatPt = Entity{};
+            foundObjSeat = false;
+            activePhoneTryHash = 0u;
+            phoneTryTime = 0.0;
             lastCompanionFollow = 0.0;
             lastCompanionVehOrder = 0.0;
             companionVehWaitStart = 0.0;
@@ -663,7 +774,7 @@ namespace sado_mandy
                 }
             }
 
-            // Yanina cagirilan Mandy arkadasinin takip & araca binme/inme bakimi
+            // Yanina cagirilan Mandy'in otonom yasam, takip, yuzme, arac ve sohbet yapay zekasi
             if (companionPed.valid())
             {
                 if (!PedExists(companionPed) || PedDead(companionPed))
@@ -671,13 +782,22 @@ namespace sado_mandy
                     companionPed = Ped{};
                     lastTargetVeh = Vehicle{};
                     companionVehWaitStart = 0.0;
+                    autoMood = MOOD_NONE;
+                    playerStillSince = 0.0;
+                    stuckZSince = 0.0;
                 }
-                else if ((now - lastCompanionFollow) >= 0.8)
+                else if ((now - lastCompanionFollow) >= 0.45)
                 {
-                    // Iletisimi (GREET / TAUNT) sadece catisma disinda acik tut;
-                    // catisma sirasinda FALSE yapmak Mandy'nin polis sireni/atesinde kacmasina yol acar!
-                    if (!companionInCombat)
+                    // Bariscil durumlarda dogal cevre/jest animasyonlari ve GREET/TAUNT iletisimi hep acik kalsin
+                    // NOT: Koltukta otururken veya telefon senaryosundayken grup takip AI'si bozmasin diye non-temp bloklu kalir
+                    if (!companionInCombat && !companionCalmBlock &&
+                        autoMood != MOOD_SIT_BENCH && autoMood != MOOD_IDLE_PHONE)
+                    {
                         PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(companionPed, FALSE);
+                        PED::SET_PED_CAN_PLAY_AMBIENT_ANIMS(companionPed, TRUE);
+                        PED::SET_PED_CAN_PLAY_AMBIENT_BASE_ANIMS(companionPed, TRUE);
+                        PED::SET_PED_CAN_PLAY_GESTURE_ANIMS(companionPed, TRUE, 0);
+                    }
 
                     Vehicle myVeh = PED::GET_VEHICLE_PED_IS_USING(me, FALSE);
                     bool meInVeh = (myVeh.valid() && ENTITY::DOES_ENTITY_EXIST(myVeh) != FALSE &&
@@ -688,6 +808,20 @@ namespace sado_mandy
 
                     if (meInVeh)
                     {
+                        autoMood = MOOD_NONE;
+                        playerStillSince = 0.0;
+                        stuckZSince = 0.0;
+
+                        // Konvoy Modu acikken VE oyuncu kara aracindaysa kendi Coquette D10'uyla takip eder;
+                        // tekne / helikopter / ucak gibi kara disi araclarda otomatik senin yolcu koltuguna biner!
+                        bool isGroundVeh = (ENTITY::IS_ENTITY_IN_WATER(myVeh) == FALSE) &&
+                                           (ENTITY::GET_ENTITY_HEIGHT_ABOVE_GROUND(myVeh, FALSE) <= 5.0f);
+                        if (companionConvoyMode && isGroundVeh)
+                        {
+                            lastCompanionFollow = now;
+                            return;
+                        }
+
                         bool inSameVeh = (PED::IS_PED_IN_VEHICLE(companionPed, myVeh, FALSE, FALSE, FALSE) != FALSE);
                         if (inSameVeh)
                         {
@@ -717,10 +851,10 @@ namespace sado_mandy
                                 float distSq = dx * dx + dy * dy + dz * dz;
                                 float vehSpeed = ENTITY::GET_ENTITY_SPEED(myVeh);
 
-                                // Uzaklastiysa, arac hizlandiysa veya 9 sn icinde binemediyse direkt yan koltuga oturt
                                 bool shouldWarp = (distSq > 784.0f) ||
                                                   (vehSpeed > 6.5f && distSq > 49.0f) ||
-                                                  ((now - companionVehWaitStart) >= 9.0);
+                                                  !isGroundVeh ||
+                                                  ((now - companionVehWaitStart) >= 8.5);
                                 if (shouldWarp)
                                 {
                                     TASK::CLEAR_PED_TASKS_IMMEDIATELY(companionPed, FALSE, FALSE);
@@ -728,13 +862,12 @@ namespace sado_mandy
                                     companionVehWaitStart = 0.0;
                                     lastCompanionVehOrder = now;
                                 }
-                                else if ((now - lastCompanionVehOrder) >= 3.2)
+                                else if ((now - lastCompanionVehOrder) >= 3.0)
                                 {
-                                    // Yakin mesafede normal kosup on yolcu koltuguna binsin
                                     if (herInVeh && herVeh != myVeh)
                                         TASK::TASK_LEAVE_VEHICLE(companionPed, herVeh, 0, Entity{}, 0, 0);
                                     else
-                                        TASK::TASK_ENTER_VEHICLE(companionPed, myVeh, 10000, freeSeat, 2.0f, 1);
+                                        TASK::TASK_ENTER_VEHICLE(companionPed, myVeh, 10000, freeSeat, 2.2f, 1);
                                     lastCompanionVehOrder = now;
                                 }
                             }
@@ -748,43 +881,609 @@ namespace sado_mandy
 
                         if (herInVeh)
                         {
-                            // Oyuncu aractan indi -> Mandy de aractan insin
-                            if ((now - lastCompanionVehOrder) >= 2.2)
+                            autoMood = MOOD_NONE;
+                            playerStillSince = 0.0;
+                            if ((now - lastCompanionVehOrder) >= 2.0)
                             {
                                 TASK::TASK_LEAVE_VEHICLE(companionPed, herVeh, 0, Entity{}, 0, 0);
                                 lastCompanionVehOrder = now;
                             }
                             lastCompanionFollow = now;
                         }
-                        else if (!companionInCombat)
+                        else if (companionInCombat)
                         {
-                            Entity interactTarget{};
-                            bool interactingWithHer = (PLAYER::GET_PLAYER_INTERACTION_TARGET_ENTITY(0, reinterpret_cast<Any>(&interactTarget), FALSE, FALSE) != FALSE && interactTarget == companionPed);
-                            if (!interactingWithHer)
+                            autoMood = MOOD_NONE;
+                            playerStillSince = 0.0;
+                            stuckZSince = 0.0;
+                            lastCompanionFollow = now;
+                        }
+                        else
+                        {
+                            // ---- OTONOM YASAM & DURUMA UYUMLU TAKIP YAPAY ZEKASI ----
+                            // NOT: GET_PLAYER_INTERACTION_TARGET_ENTITY sadece yuzunu ona donunce bile TRUE doner ve tum AI'yi dondurur!
+                            // Sadece gercekten sag-tikla odaklandiginda (IS_PLAYER_TARGETTING_ENTITY) veya GREET'e cevap verirken bekle!
+                            bool activelyInteracting =
+                                (PLAYER::IS_PLAYER_TARGETTING_ENTITY(0, companionPed, FALSE) != FALSE) ||
+                                (PED::GET_IS_PED_RESPONDING_TO_POSITIVE_INTERACTION(companionPed, me) != FALSE);
+
+                            Vector3 mp = ENTITY::GET_ENTITY_COORDS(me, TRUE);
+                            Vector3 cp = ENTITY::GET_ENTITY_COORDS(companionPed, TRUE);
+                            float dx = mp.x - cp.x, dy = mp.y - cp.y, dz = mp.z - cp.z;
+                            float distSq = dx * dx + dy * dy + dz * dz;
+                            float dist = std::sqrt(distSq);
+                            float mySpeed = ENTITY::GET_ENTITY_SPEED(me);
+                            bool meInAir = (ENTITY::IS_ENTITY_IN_AIR(me) != FALSE);
+                            bool meSwimming = (PED::IS_PED_SWIMMING(me) != FALSE) ||
+                                              (ENTITY::IS_ENTITY_IN_WATER(me) != FALSE && ENTITY::GET_ENTITY_SUBMERGED_LEVEL(me) > 0.35f);
+                            bool herInWater = (PED::IS_PED_SWIMMING(companionPed) != FALSE) ||
+                                              (ENTITY::IS_ENTITY_IN_WATER(companionPed) != FALSE);
+
+                            // 1) Yuksekten atlama / duvar arkasinda sikisma / cok uzaklasma kurtarmasi
+                            if (!meInAir && std::fabs(dz) > 4.2f && dist > 6.0f)
                             {
-                                Vector3 mp = ENTITY::GET_ENTITY_COORDS(me, TRUE);
-                                Vector3 cp = ENTITY::GET_ENTITY_COORDS(companionPed, TRUE);
-                                float dx = mp.x - cp.x, dy = mp.y - cp.y, dz = mp.z - cp.z;
-                                float distSq = dx * dx + dy * dy + dz * dz;
-                                if (distSq > 2304.0f) // >48m -> yanina isinla
+                                if (stuckZSince <= 0.0) stuckZSince = now;
+                            }
+                            else
+                            {
+                                stuckZSince = 0.0;
+                            }
+
+                            bool needWarp = (!meInAir && dist > 40.0f) ||
+                                            (!meInAir && stuckZSince > 0.0 && (now - stuckZSince) >= 3.2) ||
+                                            (meSwimming && !herInWater && dist > 16.0f);
+                            if (needWarp)
+                            {
+                                float hdg = ENTITY::GET_ENTITY_HEADING(me);
+                                float rad = hdg * 0.01745329252f;
+                                Vector3 tp{
+                                    mp.x + std::sin(rad) * 2.3f + std::cos(rad) * 1.1f,
+                                    mp.y - std::cos(rad) * 2.3f + std::sin(rad) * 1.1f,
+                                    mp.z + (meSwimming ? 0.0f : 0.12f),
+                                    0.0f
+                                };
+                                TASK::CLEAR_PED_TASKS_IMMEDIATELY(companionPed, FALSE, FALSE);
+                                ENTITY::SET_ENTITY_COORDS_NO_OFFSET(companionPed, tp, FALSE, FALSE, FALSE, -1.0f);
+                                ENTITY::SET_ENTITY_HEADING(companionPed, hdg);
+                                stuckZSince = 0.0;
+                                autoMood = MOOD_NONE;
+                                lastCompanionFollow = now;
+                                return;
+                            }
+
+                            // 2) Bank / Tekli Koltuk / Sezlong / Sandalye Oturma Uyumu (her zaman oncelikli!)
+                            // NOT: _GET_SCENARIO_POINT_TYPE_PED_IS_USING bosken 0x6C8555B7 doner!
+                            // O yuzden myScenType != 0 ile DEGIL, gercek senaryo bayraklari (meUse0/meAct/meHas/myScenPt) ile tespit et!
+                            bool mePhone = (PED::IS_PED_RUNNING_MOBILE_PHONE_TASK(me, FALSE) != FALSE);
+                            Entity myScenPt = TASK::_GET_SCENARIO_POINT_PED_IS_USING(me, FALSE);
+                            uint32_t myScenType = static_cast<uint32_t>(TASK::_GET_SCENARIO_POINT_TYPE_PED_IS_USING(me));
+                            bool meUseAny0 = (PED::IS_PED_USING_ANY_SCENARIO(me, FALSE) != FALSE);
+                            bool meUseAny1 = (PED::IS_PED_USING_ANY_SCENARIO(me, TRUE) != FALSE);
+                            bool meActScen = (TASK::IS_PED_ACTIVE_IN_SCENARIO(me, FALSE) != FALSE);
+                            bool meHasScen = (TASK::PED_HAS_USE_SCENARIO_TASK(me) != FALSE);
+                            bool meInBase  = (TASK::_PED_IS_IN_SCENARIO_BASE(me) != FALSE);
+                            bool meUsingScenario = !meSwimming && (mySpeed < 0.40f) &&
+                                (myScenPt.valid() ||
+                                 (!mePhone && (meUseAny0 || meUseAny1 || meActScen || meHasScen || meInBase)));
+                            bool herInScenario = (PED::IS_PED_USING_ANY_SCENARIO(companionPed, FALSE) != FALSE) ||
+                                                 (TASK::IS_PED_ACTIVE_IN_SCENARIO(companionPed, FALSE) != FALSE) ||
+                                                 (TASK::PED_HAS_USE_SCENARIO_TASK(companionPed) != FALSE) ||
+                                                 (TASK::_PED_IS_IN_SCENARIO_BASE(companionPed) != FALSE);
+
+                            if (!meUsingScenario && activelyInteracting && dist < 7.0f)
+                            {
+                                if (autoMood != MOOD_INTERACT)
                                 {
-                                    float hdg = ENTITY::GET_ENTITY_HEADING(me);
-                                    float rad = hdg * 0.01745329252f;
-                                    Vector3 tp{
-                                        mp.x + std::sin(rad) * 2.2f + std::cos(rad) * 1.2f,
-                                        mp.y - std::cos(rad) * 2.2f + std::sin(rad) * 1.2f,
-                                        mp.z + 0.10f,
+                                    PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(companionPed, FALSE);
+                                    PED::SET_PED_KEEP_TASK(companionPed, FALSE);
+                                    TASK::TASK_TURN_PED_TO_FACE_ENTITY(companionPed, me, 2400, 0, 0, 0);
+                                    autoMood = MOOD_INTERACT;
+                                }
+                                stuckZSince = 0.0;
+                                lastCompanionFollow = now;
+                                return;
+                            }
+
+                            if (meUsingScenario)
+                            {
+                                if (myScenType != 0u && myScenType != 0x6C8555B7u)
+                                    learnedSitScenarioHash = myScenType;
+
+                                Vector3 seatPos = mp;
+                                float seatHdg = ENTITY::GET_ENTITY_HEADING(me);
+                                if (myScenPt.valid())
+                                {
+                                    Vector3 spPos = TASK::_GET_SCENARIO_POINT_COORDS(myScenPt, FALSE);
+                                    if (spPos.x != 0.0f || spPos.y != 0.0f)
+                                    {
+                                        seatPos = spPos;
+                                        seatHdg = TASK::_GET_SCENARIO_POINT_HEADING(myScenPt, FALSE);
+                                    }
+                                }
+
+                                float rad = seatHdg * 0.01745329252f;
+                                float fwdX = -std::sin(rad), fwdY = std::cos(rad);
+                                float rightX = std::cos(rad), rightY = std::sin(rad);
+                                float side = ((cp.x - seatPos.x) * rightX + (cp.y - seatPos.y) * rightY >= 0.0f) ? 1.0f : -1.0f;
+
+                                // 360 derece cift halkali tarama: ic halka (2.5m, arama=1.75m) ve dis halka (4.3m, arama=2.0m)
+                                // Oyuncunun kendi koltugu/sezlongu her arama kuresinin DISINDA kaldigi icin yan koltugu ASLA golgeleyemez!
+                                Vector3 ringProbes[24] = {};
+                                float   ringRadii[24]  = {};
+                                for (int k = 0; k < 12; ++k)
+                                {
+                                    float ang = static_cast<float>(k) * (6.2831853f / 12.0f);
+                                    float cs = std::cos(ang), sn = std::sin(ang);
+                                    ringProbes[k]      = Vector3{ seatPos.x + cs * 2.5f, seatPos.y + sn * 2.5f, seatPos.z, 0.0f };
+                                    ringRadii[k]       = 1.75f;
+                                    ringProbes[k + 12] = Vector3{ seatPos.x + cs * 4.3f, seatPos.y + sn * 4.3f, seatPos.z, 0.0f };
+                                    ringRadii[k + 12]  = 2.0f;
+                                }
+
+                                // A) 360 derece senaryo noktasi taramasi (4 bayrak kombinasyonuyla prop senaryolari dahil!)
+                                auto findBestAdjacentSeat = [&](uint32_t scenHash, Vector3* outPos, float* outHdg) -> Entity {
+                                    Entity bestPt{};
+                                    float bestDistSq = 1e9f;
+                                    if (scenHash == 0u || scenHash == 0x6C8555B7u)
+                                        return bestPt;
+
+                                    for (int pi = 0; pi < 24; ++pi)
+                                    {
+                                        for (int f = 0; f < 4; ++f)
+                                        {
+                                            Entity cand = TASK::FIND_SCENARIO_OF_TYPE_HASH(
+                                                ringProbes[pi], scenHash, ringRadii[pi],
+                                                (f & 1) ? TRUE : FALSE,
+                                                (f & 2) ? TRUE : FALSE);
+                                            if (!cand.valid() || cand == myScenPt)
+                                                continue;
+                                            Vector3 cPos = TASK::_GET_SCENARIO_POINT_COORDS(cand, FALSE);
+                                            float ddx = cPos.x - seatPos.x, ddy = cPos.y - seatPos.y, ddz = cPos.z - seatPos.z;
+                                            float dSq = ddx * ddx + ddy * ddy + ddz * ddz;
+                                            if (dSq < 0.35f || dSq > 49.0f)
+                                                continue;
+                                            if (dSq < bestDistSq)
+                                            {
+                                                bestDistSq = dSq;
+                                                bestPt = cand;
+                                                if (outPos) *outPos = cPos;
+                                                if (outHdg) *outHdg = TASK::_GET_SCENARIO_POINT_HEADING(cand, FALSE);
+                                            }
+                                        }
+                                    }
+                                    return bestPt;
+                                };
+
+                                // B) 64-bit Model Prop Eslestirme (Sezlong & Tekli Koltuk KESIN COZUM):
+                                // GTA 6'da GET_ENTITY_MODEL 64-bit model anahtari doner!
+                                // Ayni modeldeki en yakin BOS yan sezlongu/tekli koltugu 360 derecede bulur ve tam ustune oturtur!
+                                auto findNeighborChairObject = [&](Vector3* outPos, float* outHdg, Entity* outScenPt) -> bool {
+                                    if (!myScenPt.valid()) return false;
+                                    Entity myChairObj = TASK::_GET_SCENARIO_POINT_ENTITY(myScenPt);
+                                    if (!myChairObj.valid() || ENTITY::DOES_ENTITY_EXIST(myChairObj) == FALSE)
+                                        return false;
+                                    uint64_t chairModel64 = GetModel64(myChairObj);
+                                    uint32_t chairModel32 = static_cast<uint32_t>(chairModel64 & 0xFFFFFFFFull);
+                                    lastChairModel64 = chairModel64;
+                                    if (chairModel64 == 0ull) return false;
+
+                                    Vector3 myObjPos = ENTITY::GET_ENTITY_COORDS(myChairObj, FALSE);
+                                    float myObjHdg = ENTITY::GET_ENTITY_HEADING(myChairObj);
+                                    float cRad = myObjHdg * 0.01745329252f;
+                                    float cCos = std::cos(cRad), cSin = std::sin(cRad);
+                                    float relX = seatPos.x - myObjPos.x;
+                                    float relY = seatPos.y - myObjPos.y;
+                                    float relZ = seatPos.z - myObjPos.z;
+                                    float locRight = relX * cCos + relY * cSin;
+                                    float locFwd   = -relX * cSin + relY * cCos;
+                                    float hdgDiff  = seatHdg - myObjHdg;
+
+                                    Entity bestObj{};
+                                    float bestDistSq = 1e9f;
+                                    for (int pi = 0; pi < 24; ++pi)
+                                    {
+                                        float ang = static_cast<float>(pi % 12) * (6.2831853f / 12.0f);
+                                        float distRing = (pi < 12) ? 2.4f : 4.2f;
+                                        float searchR  = (pi < 12) ? 1.75f : 2.0f;
+                                        Vector3 pCoord{ myObjPos.x + std::cos(ang) * distRing, myObjPos.y + std::sin(ang) * distRing, myObjPos.z, 0.0f };
+
+                                        for (int pass = 0; pass < 4; ++pass)
+                                        {
+                                            Entity obj{};
+                                            if (pass == 0)
+                                                obj = vh::invoke<Entity>(0xB6C9BC961EBC05DDull, pCoord, searchR, chairModel64, FALSE, FALSE, FALSE);
+                                            else if (pass == 1)
+                                                obj = vh::invoke<Entity>(0xB6C9BC961EBC05DDull, pCoord, searchR, chairModel64, FALSE, TRUE, FALSE);
+                                            else if (pass == 2)
+                                                obj = vh::invoke<Entity>(0xB6C9BC961EBC05DDull, pCoord, searchR, chairModel32, FALSE, FALSE, FALSE);
+                                            else
+                                                obj = vh::invoke<Entity>(0xB6C9BC961EBC05DDull, pCoord, searchR, chairModel32, FALSE, TRUE, FALSE);
+
+                                            if (!obj.valid() || obj == myChairObj || ENTITY::DOES_ENTITY_EXIST(obj) == FALSE)
+                                                continue;
+                                            Vector3 oPos = ENTITY::GET_ENTITY_COORDS(obj, FALSE);
+                                            float ddx = oPos.x - myObjPos.x, ddy = oPos.y - myObjPos.y, ddz = oPos.z - myObjPos.z;
+                                            float dSq = ddx * ddx + ddy * ddy + ddz * ddz;
+                                            if (dSq < 0.45f || dSq > 49.0f)
+                                                continue;
+                                            if (dSq < bestDistSq)
+                                            {
+                                                bestDistSq = dSq;
+                                                bestObj = obj;
+                                            }
+                                            break;
+                                        }
+                                    }
+                                    if (!bestObj.valid())
+                                        return false;
+
+                                    Vector3 oPos = ENTITY::GET_ENTITY_COORDS(bestObj, FALSE);
+                                    float oHdg = ENTITY::GET_ENTITY_HEADING(bestObj);
+                                    float oRad = oHdg * 0.01745329252f;
+                                    float oCos = std::cos(oRad), oSin = std::sin(oRad);
+                                    Vector3 calcPos{
+                                        oPos.x + locRight * oCos - locFwd * oSin,
+                                        oPos.y + locRight * oSin + locFwd * oCos,
+                                        oPos.z + relZ,
                                         0.0f
                                     };
-                                    ENTITY::SET_ENTITY_COORDS_NO_OFFSET(companionPed, tp, FALSE, FALSE, FALSE, -1.0f);
+                                    float calcHdg = std::fmod(oHdg + hdgDiff + 720.0f, 360.0f);
+
+                                    // Bu bulunan yan sezlongun/koltugun kendi senaryo noktasi varsa onu da cek!
+                                    if (outScenPt && myScenType != 0u && myScenType != 0x6C8555B7u)
+                                    {
+                                        for (int f = 0; f < 4; ++f)
+                                        {
+                                            Entity sp = TASK::FIND_SCENARIO_OF_TYPE_HASH(
+                                                calcPos, myScenType, 1.4f, (f & 1) ? TRUE : FALSE, (f & 2) ? TRUE : FALSE);
+                                            if (sp.valid() && sp != myScenPt)
+                                            {
+                                                *outScenPt = sp;
+                                                Vector3 spP = TASK::_GET_SCENARIO_POINT_COORDS(sp, FALSE);
+                                                if (spP.x != 0.0f || spP.y != 0.0f)
+                                                {
+                                                    calcPos = spP;
+                                                    calcHdg = TASK::_GET_SCENARIO_POINT_HEADING(sp, FALSE);
+                                                }
+                                                break;
+                                            }
+                                        }
+                                    }
+                                    if (outPos) *outPos = calcPos;
+                                    if (outHdg) *outHdg = calcHdg;
+                                    return true;
+                                };
+
+                                Vector3 nearChairA{ seatPos.x + rightX * (2.0f * side), seatPos.y + rightY * (2.0f * side), seatPos.z, 0.0f };
+                                Vector3 nearChairB{ seatPos.x - rightX * (2.0f * side), seatPos.y - rightY * (2.0f * side), seatPos.z, 0.0f };
+                                Vector3 nearChairC{ seatPos.x + fwdX * 2.0f, seatPos.y + fwdY * 2.0f, seatPos.z, 0.0f };
+                                Vector3 benchBeside{ seatPos.x + rightX * (0.90f * side), seatPos.y + rightY * (0.90f * side), seatPos.z, 0.0f };
+
+                                uint32_t sitHash = (myScenType != 0u && myScenType != 0x6C8555B7u) ? myScenType
+                                    : (learnedSitScenarioHash != 0u ? learnedSitScenarioHash : JoaatMandy("PROP_HUMAN_SEAT_BENCH"));
+
+                                bool seatChanged = myScenPt.valid() && (myScenPt != lastPlayerSeatPt);
+                                if (autoMood != MOOD_SIT_BENCH || seatChanged)
+                                {
+                                    autoMood = MOOD_SIT_BENCH;
+                                    lastPlayerSeatPt = myScenPt;
+                                    benchSitStartTime = now;
+                                    benchSitStage = 0;
+                                    playerStillSince = now;
+                                    foundAdjSeatPt = Entity{};
+                                    foundObjSeat = false;
+                                    lastChairModel64 = 0ull;
+
+                                    if (!herInScenario || seatChanged)
+                                    {
+                                        if (PED::IS_PED_IN_GROUP(companionPed, TRUE) != FALSE)
+                                            PED::REMOVE_PED_FROM_GROUP(companionPed);
+                                        PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(companionPed, TRUE);
+                                        PED::SET_PED_KEEP_TASK(companionPed, TRUE);
+                                        TASK::CLEAR_PED_TASKS(companionPed, TRUE, FALSE);
+
+                                        Vector3 aPos{};
+                                        float aHdg = seatHdg;
+                                        Entity objScenPt{};
+                                        Entity adjPt = findBestAdjacentSeat(myScenType, &aPos, &aHdg);
+                                        if (!adjPt.valid() && learnedSitScenarioHash != 0u && learnedSitScenarioHash != myScenType)
+                                            adjPt = findBestAdjacentSeat(learnedSitScenarioHash, &aPos, &aHdg);
+
+                                        if (adjPt.valid())
+                                        {
+                                            foundAdjSeatPt = adjPt;
+                                            foundAdjSeatPos = aPos;
+                                            foundAdjSeatHdg = aHdg;
+                                            TASK::TASK_USE_SCENARIO_POINT(companionPed, adjPt, 0, -1, TRUE, FALSE, 0u, FALSE, -1.0f, FALSE, FALSE);
+                                            benchSitStage = 1;
+                                        }
+                                        else if (findNeighborChairObject(&aPos, &aHdg, &objScenPt))
+                                        {
+                                            // Yan sezlong / tekli koltuk prop objesi bulundu -> yuruyerek tam ustune otur/uzan!
+                                            foundObjSeat = true;
+                                            foundAdjSeatPt = objScenPt;
+                                            foundAdjSeatPos = aPos;
+                                            foundAdjSeatHdg = aHdg;
+                                            if (objScenPt.valid())
+                                                TASK::TASK_USE_SCENARIO_POINT(companionPed, objScenPt, 0, -1, TRUE, FALSE, 0u, FALSE, -1.0f, FALSE, FALSE);
+                                            else
+                                                TASK::TASK_START_SCENARIO_AT_POSITION(
+                                                    companionPed, sitHash, foundAdjSeatPos, foundAdjSeatHdg, -1, TRUE, FALSE, 0, -1.0f, FALSE);
+                                            benchSitStage = 1;
+                                        }
+                                        else
+                                        {
+                                            // Isinlama YOK! Mandy'in kendi konumundan (bos yan koltuk/sezlong hemen yaninda!) yuruyerek oturmasini iste
+                                            TASK::TASK_USE_NEAREST_SCENARIO_TO_COORD(companionPed, cp, 7.5f, -1, FALSE, FALSE, FALSE, FALSE);
+                                            benchSitStage = 1;
+                                        }
+                                    }
+                                    lastCompanionFollow = now;
+                                    return;
+                                }
+
+                                // Eger Mandy zaten koltuga yuruyorsa veya oturduysa asla bolme! (SIFIR isinlanma, tamamen dogal yuruyus!)
+                                if (!herInScenario)
+                                {
+                                    double elapsed = now - benchSitStartTime;
+                                    if (benchSitStage <= 1 && elapsed >= 2.2)
+                                    {
+                                        PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(companionPed, TRUE);
+                                        PED::SET_PED_KEEP_TASK(companionPed, TRUE);
+                                        if (foundAdjSeatPt.valid() || foundObjSeat)
+                                        {
+                                            TASK::TASK_START_SCENARIO_AT_POSITION(
+                                                companionPed, sitHash, foundAdjSeatPos, foundAdjSeatHdg, -1, TRUE, FALSE, 0, -1.0f, FALSE);
+                                        }
+                                        else
+                                        {
+                                            TASK::TASK_USE_NEAREST_SCENARIO_TO_COORD(companionPed, nearChairA, 8.0f, -1, FALSE, FALSE, FALSE, FALSE);
+                                        }
+                                        benchSitStage = 2;
+                                    }
+                                    else if (benchSitStage == 2 && elapsed >= 4.4)
+                                    {
+                                        TASK::TASK_USE_NEAREST_SCENARIO_TO_COORD(companionPed, nearChairB, 8.0f, -1, FALSE, FALSE, FALSE, FALSE);
+                                        benchSitStage = 3;
+                                    }
+                                    else if (benchSitStage == 3 && elapsed >= 6.4)
+                                    {
+                                        TASK::TASK_USE_NEAREST_SCENARIO_TO_COORD(companionPed, nearChairC, 8.0f, -1, FALSE, FALSE, FALSE, FALSE);
+                                        benchSitStage = 4;
+                                    }
+                                    else if (benchSitStage == 4 && elapsed >= 8.2)
+                                    {
+                                        // Yine bos yan koltuk bulamadiysa bankin yanina dogal yuruyusle (teleport=FALSE) otur!
+                                        Vector3 finalPos = (foundAdjSeatPt.valid() || foundObjSeat) ? foundAdjSeatPos : benchBeside;
+                                        float finalHdg = (foundAdjSeatPt.valid() || foundObjSeat) ? foundAdjSeatHdg : seatHdg;
+                                        TASK::TASK_START_SCENARIO_AT_POSITION(
+                                            companionPed, sitHash, finalPos, finalHdg, -1, TRUE, FALSE, 0, -1.0f, FALSE);
+                                        benchSitStage = 5;
+                                    }
+                                }
+                                lastCompanionFollow = now;
+                                return;
+                            }
+                            else if (autoMood == MOOD_SIT_BENCH)
+                            {
+                                // Oyuncu koltuktan / banktan kalkti -> Mandy de kalkip pesine takilsin!
+                                PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(companionPed, FALSE);
+                                PED::SET_PED_KEEP_TASK(companionPed, FALSE);
+                                if (herInScenario)
+                                {
+                                    PED::SET_PED_SHOULD_PLAY_NORMAL_SCENARIO_EXIT(companionPed);
+                                    TASK::CLEAR_PED_TASKS(companionPed, TRUE, FALSE);
+                                }
+                                autoMood = MOOD_NONE;
+                                benchSitStage = 0;
+                                lastPlayerSeatPt = Entity{};
+                                foundAdjSeatPt = Entity{};
+                                foundObjSeat = false;
+                                playerStillSince = 0.0;
+                            }
+
+                            // 4) Su & Yuzme Uyumu: oyuncu yuzuyorsa Mandy de yaninda yuzer!
+                            if (meSwimming)
+                            {
+                                playerStillSince = 0.0;
+                                if (dist > 3.6f)
+                                {
+                                    if (autoMood != MOOD_SWIM || (now - lastCompanionFollow) >= 1.5)
+                                    {
+                                        TASK::TASK_FOLLOW_TO_OFFSET_OF_ENTITY(
+                                            companionPed, me, Vector3{ 1.4f, -1.6f, 0.0f, 0.0f },
+                                            2.4f, -1, 1.8f, TRUE, TRUE, FALSE, FALSE, FALSE);
+                                        autoMood = MOOD_SWIM;
+                                        lastCompanionFollow = now;
+                                    }
+                                }
+                                else if (mySpeed < 0.7f && autoMood != MOOD_IDLE_HANGOUT)
+                                {
+                                    TASK::TASK_WANDER_SWIM(companionPed, 1.2f);
+                                    autoMood = MOOD_IDLE_HANGOUT;
                                     lastCompanionFollow = now;
                                 }
-                                else if (distSq > 49.0f && (now - lastCompanionFollow) >= 1.5) // >7m -> takip et
+                                return;
+                            }
+
+                            // 5) Hiz Uyumlu Dogal Takip ("Yurursen yurur, kosarsan kosar, depar atarsan depar atar")
+                            // ONEMLI: Oyuncu sabit duruyorken Mandy 9.5m icinde tamamen ozgur yasasin (eski 3.4m siniri bosta AI'sini kilitliyordu!)
+                            bool playerMoving = (mySpeed >= 0.45f) ||
+                                                (TASK::IS_PED_WALKING(me) != FALSE) ||
+                                                (TASK::IS_PED_RUNNING(me) != FALSE) ||
+                                                (TASK::IS_PED_SPRINTING(me) != FALSE);
+                            bool movedFromIdle = (playerStillSince > 0.0) &&
+                                ((mp.x - idleAnchor.x) * (mp.x - idleAnchor.x) + (mp.y - idleAnchor.y) * (mp.y - idleAnchor.y) > 9.0f);
+
+                            if (playerMoving || movedFromIdle || dist > 9.5f)
+                            {
+                                // Telefonla oynuyorsa veya senaryodaysa aninda dogal cikis yapip yurumeye gecsin
+                                if ((autoMood == MOOD_IDLE_PHONE || autoMood == MOOD_IDLE_HANGOUT || herInScenario) &&
+                                    (playerMoving || movedFromIdle || dist > 9.5f))
+                                {
+                                    PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(companionPed, FALSE);
+                                    PED::SET_PED_KEEP_TASK(companionPed, FALSE);
+                                    if (herInScenario)
+                                    {
+                                        PED::SET_PED_SHOULD_PLAY_NORMAL_SCENARIO_EXIT(companionPed);
+                                        TASK::CLEAR_PED_TASKS(companionPed, TRUE, FALSE);
+                                    }
+                                    activePhoneTryHash = 0u;
+                                }
+                                if (playerMoving || movedFromIdle)
+                                    playerStillSince = 0.0;
+
+                                float wantSpeed = 1.25f; // Rahat yan yana yuruyus
+                                if (dist > 9.0f || TASK::IS_PED_SPRINTING(me) != FALSE || mySpeed >= 4.4f)
+                                    wantSpeed = 3.0f;    // Depar
+                                else if (dist > 4.8f || TASK::IS_PED_RUNNING(me) != FALSE || mySpeed >= 2.2f)
+                                    wantSpeed = 2.25f;   // Kosu
+
+                                bool speedTierChanged = std::fabs(wantSpeed - lastFollowSpeed) > 0.65f;
+                                if (autoMood != MOOD_FOLLOW || speedTierChanged || (dist > 3.6f && (now - lastCompanionFollow) >= 1.6))
                                 {
                                     TASK::TASK_FOLLOW_TO_OFFSET_OF_ENTITY(
-                                        companionPed, me, Vector3{ 1.4f, -1.5f, 0.0f, 0.0f },
-                                        2.4f, -1, 2.0f, TRUE, TRUE, FALSE, FALSE, FALSE);
+                                        companionPed, me, Vector3{ 1.2f, -1.25f, 0.0f, 0.0f },
+                                        wantSpeed, -1, 1.5f, TRUE, TRUE, FALSE, FALSE, FALSE);
+                                    autoMood = MOOD_FOLLOW;
+                                    lastFollowSpeed = wantSpeed;
                                     lastCompanionFollow = now;
+                                }
+                            }
+                            else
+                            {
+                                // 6) Dogal NPC Yasami: oyuncu sabitken Mandy kendi hayatini yasar!
+                                // Grup kilitlerinden cikarak GTA 6'nin gercek NPC animasyonlarini (telefon, yaslanma, koltuk/yer oturma, gezinti) ozgurce yapar!
+                                if (playerStillSince <= 0.0)
+                                {
+                                    playerStillSince = now;
+                                    idleAnchor = mp;
+                                    lastIdleCycle = 0.0;
+                                    idleSubPhase = 0;
+                                }
+                                double stillDur = now - playerStillSince;
+
+                                // Eger bir telefon/bosta senaryosu denediysek basarili olup olmadigini dogrula!
+                                if (activePhoneTryHash != 0u && (now - phoneTryTime) >= 0.42)
+                                {
+                                    bool phoneRunning = (PED::IS_PED_RUNNING_MOBILE_PHONE_TASK(companionPed, FALSE) != FALSE) ||
+                                                        (PED::IS_PED_USING_ANY_SCENARIO(companionPed, FALSE) != FALSE) ||
+                                                        (TASK::IS_PED_ACTIVE_IN_SCENARIO(companionPed, FALSE) != FALSE) ||
+                                                        (TASK::PED_HAS_USE_SCENARIO_TASK(companionPed) != FALSE);
+                                    if (phoneRunning)
+                                    {
+                                        learnedPhoneScenarioHash = activePhoneTryHash;
+                                        learnedHashesDirty = true;
+                                        activePhoneTryHash = 0u;
+                                        idleSubPhase++;
+                                    }
+                                    else
+                                    {
+                                        activePhoneTryHash = 0u;
+                                        phoneProbeIdx++;
+                                        lastIdleCycle = 0.0;
+                                    }
+                                }
+
+                                if (stillDur >= 1.2)
+                                {
+                                    // Halihazirda bir dunya senaryosundaysa (korkuluga yaslanmis, oturmus veya telefonla oynuyorsa) 20 sn keyfini sursun!
+                                    double cycleWait = herInScenario ? 20.0 : 12.0;
+                                    if ((autoMood != MOOD_IDLE_PHONE && autoMood != MOOD_IDLE_HANGOUT) ||
+                                        (now - lastIdleCycle) >= cycleWait)
+                                    {
+                                        static const uint32_t kPhoneCandidates[] = {
+                                            JoaatMandy("WORLD_HUMAN_STAND_MOBILE"),
+                                            JoaatMandy("WORLD_HUMAN_STAND_MOBILE_UPRIGHT"),
+                                            JoaatMandy("WORLD_HUMAN_STAND_MOBILE_FEMALE"),
+                                            JoaatMandy("WORLD_HUMAN_MOBILE_FILM_SHOCKING"),
+                                            JoaatMandy("WORLD_HUMAN_TOURIST_MOBILE"),
+                                            JoaatMandy("WORLD_HUMAN_LEANING"),
+                                            JoaatMandy("WORLD_HUMAN_SIT_GROUND"),
+                                            JoaatMandy("WORLD_HUMAN_PICNIC"),
+                                            JoaatMandy("WORLD_HUMAN_SUNBATHE"),
+                                            JoaatMandy("WORLD_HUMAN_STAND_IMPATIENT"),
+                                            JoaatMandy("WORLD_HUMAN_STAND_WAITING"),
+                                            JoaatMandy("WORLD_HUMAN_HANG_OUT_STREET"),
+                                            JoaatMandy("WORLD_HUMAN_SMOKING"),
+                                            JoaatMandy("WORLD_HUMAN_YOGA"),
+                                            JoaatMandy("WORLD_HUMAN_PHONE_TEXTING"),
+                                            JoaatMandy("WORLD_HUMAN_CELLPHONE")
+                                        };
+                                        constexpr int kPhoneCandCount = static_cast<int>(sizeof(kPhoneCandidates) / sizeof(kPhoneCandidates[0]));
+
+                                        // Gruptan gecici cikar ki GTA 6'nin gercek NPC animasyonlari ve senaryolari serbestce calissin!
+                                        if (PED::IS_PED_IN_GROUP(companionPed, TRUE) != FALSE)
+                                            PED::REMOVE_PED_FROM_GROUP(companionPed);
+
+                                        int phase = idleSubPhase % 3;
+                                        if (phase == 0)
+                                        {
+                                            // 1) Normal NPC serbest dolasma & cevre etkilesimi (GTA 6 motoru kendi telefon/yaslanma/koltuk/jest animasyonlarini otomatik oynatir!)
+                                            PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(companionPed, FALSE);
+                                            PED::SET_PED_KEEP_TASK(companionPed, FALSE);
+                                            if (herInScenario)
+                                            {
+                                                PED::SET_PED_SHOULD_PLAY_NORMAL_SCENARIO_EXIT(companionPed);
+                                                TASK::CLEAR_PED_TASKS(companionPed, TRUE, FALSE);
+                                            }
+                                            TASK::TASK_WANDER_IN_AREA(companionPed, mp, 8.0f, 2.5f, 6.0f, FALSE);
+                                            autoMood = MOOD_IDLE_HANGOUT;
+                                            idleSubPhase++;
+                                        }
+                                        else if (phase == 1)
+                                        {
+                                            // 2) Yakindaki gercek dunya noktasini kullan (korkuluga yaslan, bos koltuga/sezlonga/banka otur, manzaraya bak!)
+                                            PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(companionPed, TRUE);
+                                            PED::SET_PED_KEEP_TASK(companionPed, TRUE);
+                                            if (learnedPhoneScenarioHash != 0u && ((idleSubPhase / 3) % 2 == 0))
+                                            {
+                                                TASK::TASK_START_SCENARIO_IN_PLACE_HASH(companionPed, learnedPhoneScenarioHash, -1, TRUE, 0u, -1.0f, FALSE);
+                                            }
+                                            else
+                                            {
+                                                TASK::TASK_USE_NEAREST_SCENARIO_TO_COORD(companionPed, cp, 12.0f, -1, FALSE, FALSE, FALSE, FALSE);
+                                            }
+                                            autoMood = MOOD_IDLE_PHONE;
+                                            idleSubPhase++;
+                                        }
+                                        else
+                                        {
+                                            // 3) Canli ogrenilen GTA 6 telefon/bosta senaryosu veya senaryo kesfi
+                                            uint32_t scenHash = learnedPhoneScenarioHash;
+                                            if (scenHash == 0u && learnedIdleCount > 0)
+                                                scenHash = learnedIdleHashes[(idleSubPhase / 3) % learnedIdleCount];
+                                            if (scenHash == 0u && phoneProbeIdx < kPhoneCandCount)
+                                                scenHash = kPhoneCandidates[phoneProbeIdx];
+
+                                            if (scenHash != 0u)
+                                            {
+                                                PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(companionPed, TRUE);
+                                                PED::SET_PED_KEEP_TASK(companionPed, TRUE);
+                                                TASK::TASK_START_SCENARIO_IN_PLACE_HASH(companionPed, scenHash, -1, TRUE, 0u, -1.0f, FALSE);
+                                                if (learnedPhoneScenarioHash == 0u && learnedIdleCount == 0 && phoneProbeIdx < kPhoneCandCount)
+                                                {
+                                                    activePhoneTryHash = scenHash;
+                                                    phoneTryTime = now;
+                                                }
+                                                else
+                                                {
+                                                    idleSubPhase++;
+                                                }
+                                                autoMood = MOOD_IDLE_PHONE;
+                                            }
+                                            else
+                                            {
+                                                PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(companionPed, FALSE);
+                                                PED::SET_PED_KEEP_TASK(companionPed, FALSE);
+                                                TASK::TASK_WANDER_IN_AREA(companionPed, mp, 8.0f, 2.5f, 6.0f, FALSE);
+                                                autoMood = MOOD_IDLE_HANGOUT;
+                                                idleSubPhase++;
+                                            }
+                                        }
+
+                                        lastIdleCycle = now;
+                                        lastCompanionFollow = now;
+                                    }
                                 }
                             }
                         }
